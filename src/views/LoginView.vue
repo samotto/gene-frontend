@@ -44,7 +44,7 @@
                   {{ loginError }}
                 </v-alert>
                 <v-btn type="submit" color="primary" size="large" block :loading="loading">Log in</v-btn>
-                <p class="mock-note mt-4">Initial account: sam@overtugroup.com / abc</p>
+                <p class="mock-note mt-4">Initial account: sam@overturegroup.com / abc</p>
               </v-form>
             </v-window-item>
 
@@ -115,7 +115,7 @@ const authStore = useAuthStore()
 const router = useRouter()
 
 const mode = ref<AuthMode>('login')
-const loginEmail = ref('sam@overtugroup.com')
+const loginEmail = ref('sam@overturegroup.com')
 const loginPassword = ref('abc')
 const signupEmail = ref('')
 const confirmEmail = ref('')
