@@ -1,8 +1,8 @@
 <template>
   <v-toolbar density="comfortable" class="toolbar-navy">
-    <v-toolbar-title>Family Layout</v-toolbar-title>
+    <v-toolbar-title>Family Tree</v-toolbar-title>
     <v-spacer />
-    <div class="toolbar-field mr-2">
+    <div class="toolbar-field">
       <PersonField
         :model-value="selectedPersonId"
         :persons="persons"
@@ -11,18 +11,24 @@
       />
     </div>
     <v-btn
+      icon="mdi-account-plus"
+      variant="text"
+      title="Create New Person"
+      @click="$emit('open-new-person')"
+    />
+    <v-btn
       icon="mdi-cog"
       variant="text"
       title="User Profile"
       @click="$emit('open-profile')"
     />
     <v-btn
-      icon="mdi-account-plus"
+      icon="mdi-logout"
       variant="text"
-      title="Create New Person"
-      @click="$emit('open-new-person')"
+      title="Logout"
+      aria-label="Logout"
+      @click="handleLogout"
     />
-    <v-btn prepend-icon="mdi-logout" variant="text" @click="handleLogout">Logout</v-btn>
   </v-toolbar>
 </template>
 
