@@ -177,8 +177,10 @@
             </v-col>
 
             <v-col cols="12" md="2" class="attachments-col pe-0">
-              <div class="attachments-panel">
-                <div class="attachments-title">Attachments</div>
+              <PersonAttachments v-if="isOpen && !isCreateMode" :person-id="form.id" />
+              <div v-else class="text-caption pa-2">Save the person before adding attachments.</div>
+              <div v-if="attachmentUrls.length" class="attachments-panel">
+                <div class="attachments-title">Existing links</div>
                 <div class="attachments-list">
                   <v-btn
                     v-for="(attachment, index) in attachmentUrls"
@@ -242,6 +244,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import PersonField from '../components/PersonField.vue'
+import PersonAttachments from '../components/PersonAttachments.vue'
 import { useDataStore } from '../stores/data'
 import type { Person } from '../types/models'
 import EventView from './EventView.vue'

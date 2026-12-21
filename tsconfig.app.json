@@ -28,6 +28,7 @@
       "vite/client"
     ]
   },
+  "exclude": ["src/**/* 2.*"],
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",
