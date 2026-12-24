@@ -10,6 +10,8 @@ import PersonView from '../src/views/PersonView.vue'
 import PersonAttachments from '../src/components/PersonAttachments.vue'
 import Avatar from './Avatar.vue'
 import Tree from './Tree.vue'
+import QuickAdd, { type Quick } from './QuickAdd.vue'
+import { useEdits, otherSlot, type Link, type Slot } from './edits'
 import { name, initials } from './names'
 
 const data = useDataStore()
@@ -27,7 +29,7 @@ const past = ref<string[]>([])
 const future = ref<string[]>([])
 const panel = ref<'people' | 'folder' | 'account' | null>(null)
 const editor = ref(false)
-const editing = ref<string | null>(null)
+const editingId = ref<string | null>(null)
 const person = ref<Person>()
 const query = ref('')
 const results = computed(() => data.persons
@@ -36,6 +38,34 @@ const results = computed(() => data.persons
 const events = computed(() => data.events
   .filter(e => e.pId === person.value?.id || e.oId === person.value?.id)
   .sort((a,b) => (a.date || '').localeCompare(b.date || '')))
+
+// Editing on the tree: Tree.vue reports what was dropped where; this decides what it means.
+const edits = useEdits()
+const editing = ref(false)
+const quick = ref<Quick>()
+const note = ref('')
+watch(editing, () => { quick.value = undefined; note.value = edits.message.value = '' })
+async function connect({ kind, from, to, x, y }: { kind: Link, from: Person, to: Person | null, x: number, y: number }) {
+  note.value = ''
+  if (to && kind === 'spouse') return edits.marry(from, to)
+  const [parent, child] = kind === 'child' ? [from, to] : [to, from]
+  const free: Slot[] = child ? edits.freeSlots(child) : ['dadId', 'momId']
+  const spouses = !to && kind === 'child' ? edits.spouses(from) : []
+  const co = spouses.length === 1 ? spouses[0] : null
+  const coRole = co && edits.roleOf(co)
+  const role = (parent && edits.roleOf(parent)) ?? (coRole ? otherSlot(coRole) : null) ?? (free.length === 1 ? free[0] : null)
+  if (parent && child && role) return edits.linkChild(parent, child, role)
+  quick.value = { kind, anchor: from, other: to, x, y, slot: role ?? 'dadId', askSlot: kind !== 'spouse' && !role, co,
+    last: kind === 'child' && !to ? from.last_name ?? '' : '' }
+}
+async function submitQuick(form: { first: string, last: string, slot: Slot, withCo: boolean }) {
+  const q = quick.value
+  if (!q) return
+  const done = q.other
+    ? await (q.kind === 'child' ? edits.linkChild(q.anchor, q.other, form.slot) : edits.linkChild(q.other, q.anchor, form.slot))
+    : await edits.create(q.kind, q.anchor, { ...form, co: form.withCo ? q.co : null })
+  if (done) quick.value = undefined
+}
 function otherName(id?: string) {
   const other = data.persons.find(p => p.id === id)
   return other ? name(other) : ''
@@ -102,7 +132,7 @@ function open(p: Person) {
 }
 function edit(p?: Person) {
   panel.value = null
-  editing.value = p?.id ?? null
+  editingId.value = p?.id ?? null
   editor.value = true
 }
 function select(p: Person) {
@@ -161,9 +191,25 @@ watch(() => data.persons, list => {
           <div class="topline">
             <h1>Family tree</h1>
             <div class="key"><span>Blood</span><i class="mdi mdi-crosshairs-gps" aria-hidden="true" /><span>By marriage</span></div>
+            <div class="tools">
+            <button v-if="canEdit" class="pill fit" :class="{ accent: editing }" :aria-pressed="editing" @click="editing = !editing">
+              <i class="mdi" :class="editing ? 'mdi-check' : 'mdi-vector-polyline-edit'" aria-hidden="true" />{{ editing ? 'Done' : 'Edit tree' }}
+            </button>
             <button class="pill fit" @click="tree?.fit()"><i class="mdi mdi-fit-to-screen-outline" aria-hidden="true" />Fit tree</button>
+            </div>
           </div>
-          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" @select="select" @open="open" />
+          <div v-if="editing" class="editbar">
+            <button class="new-card" title="Drag onto a person" @pointerdown.prevent="tree?.startNew($event)">
+              <i class="mdi mdi-drag-vertical" aria-hidden="true" /><i class="mdi mdi-account-plus-outline" aria-hidden="true" /> New person
+            </button>
+            <p v-if="edits.message.value || note" role="alert">{{ edits.message.value || note }}</p>
+            <p v-else>Drag a new card onto someone, or pull a line from a card’s dots: <b>top</b> parent, <b>bottom</b> child, <b>heart</b> marriage.</p>
+            <button class="pill fit" :disabled="!edits.history.value.length || edits.busy.value" :title="edits.history.value.at(-1)?.label" @click="edits.undo()">
+              <i class="mdi mdi-undo" aria-hidden="true" />Undo
+            </button>
+          </div>
+          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :blocked="edits.blocked"
+            @select="select" @open="open" @connect="connect" @reject="note = $event" />
           <footer class="dock">
             <div class="travel">
               <button aria-label="Previous person" title="Previous person" :disabled="!past.length" @click="travel(past, future)"><i class="mdi mdi-arrow-left" /></button>
@@ -248,6 +294,8 @@ watch(() => data.persons, list => {
         </template>
       </section>
     </v-dialog>
-    <PersonView v-if="canEdit" v-model="editor" :person-id="editing" />
+    <PersonView v-if="canEdit" v-model="editor" :person-id="editingId" />
+    <QuickAdd v-if="quick" :key="quick.x + ':' + quick.y" :request="quick" :busy="edits.busy.value" :error="edits.message.value"
+      @submit="submitQuick" @cancel="quick = undefined" />
   </v-app>
 </template>
