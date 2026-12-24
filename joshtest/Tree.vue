@@ -20,8 +20,18 @@ const observer = new ResizeObserver(([entry]) => {
   width.value = entry.contentRect.width
   height.value = entry.contentRect.height
 })
+// Two fingers zoom the tree itself rather than the whole page.
+let pinch: { spread: number, zoom: number } | null = null
+const spread = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
+function touch(event: TouchEvent) {
+  if (event.touches.length !== 2) return void (pinch = null)
+  if (event.type === 'touchstart' || !pinch) return void (pinch = { spread: spread(event.touches), zoom: zoom.value })
+  event.preventDefault()
+  zoom.value = Math.round(Math.min(160, Math.max(20, pinch.zoom * spread(event.touches) / pinch.spread)))
+}
 onMounted(() => {
   observer.observe(viewport.value!)
+  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) viewport.value!.addEventListener(type, touch, { passive: false })
   center()
 })
 onUnmounted(() => observer.disconnect())
@@ -39,7 +49,12 @@ const view = computed(() => {
 })
 const real = (person: Person) => data.persons.find(p => p.id === person.id) ?? person
 const tree = computed(() => layout(view.value.persons, view.value.events, props.focus, props.solo))
-const sideW = computed(() => props.solo && width.value >= 740 && tree.value.lists.length ? 214 : 0)
+const narrow = computed(() => width.value < 740)
+const sideW = computed(() => props.solo && !narrow.value && tree.value.lists.length ? 214 : 0)
+// On a phone the lists live in a sheet opened from a button, so the tree keeps the screen.
+const sheet = ref(false)
+const listed = computed(() => tree.value.lists.reduce((n, list) => n + list.people.length, 0) + tree.value.loose.length)
+watch(() => [props.solo, props.focus.id], () => { sheet.value = false })
 const rulerW = computed(() => width.value < 740 ? 26 : 36)
 const scale = computed(() => zoom.value / 100)
 const margin = computed(() => sideW.value ? rulerW.value + sideW.value + 22 : rulerW.value + 10)
@@ -239,18 +254,52 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
   <section ref="viewport" class="viewport" aria-label="Family tree by generation" tabindex="0"
     @pointerdown="startPan" @pointermove="pan" @lostpointercapture="drag = null">
     <div class="canvas" :style="{ width: 2 * halfWidth * scale + 'px', height: boardH * scale + 'px' }">
-      <div v-if="sideW" class="pins">
-        <aside v-for="side in (['blood', 'water'] as const)" :key="side" class="side"
-          :style="{ left: (side === 'blood' ? rulerW + 4 : width - sideW - 8) + 'px', width: sideW + 'px', maxHeight: height - 12 + 'px' }">
-          <article v-for="list in tree.lists.filter(list => list.side === side)" :key="list.key" class="roster">
-            <span class="tab">{{ list.title }}<b>{{ list.people.length }}</b></span>
-            <div class="names">
-              <button v-for="{ person, label } in list.people" :key="person.id" :title="label + ': show ' + name(person) + '’s family'" @click="emit('select', real(person))">
-                <span>{{ name(person) }}</span><small>{{ list.uniform ? years(person) : label }}</small>
-              </button>
-            </div>
-          </article>
-        </aside>
+      <div v-if="sideW || listed" class="pins">
+        <template v-if="!narrow">
+          <aside v-for="side in (['blood', 'water'] as const)" :key="side" class="side" :class="{ low: !sideW }"
+            :style="{ left: (side === 'blood' ? rulerW + 4 : width - 222) + 'px', width: '214px', top: (sideW ? 6 : height - 8) + 'px', maxHeight: (sideW ? height - 12 : 220) + 'px' }">
+            <template v-if="sideW">
+              <article v-for="list in tree.lists.filter(list => list.side === side)" :key="list.key" class="roster">
+                <span class="tab">{{ list.title }}<b>{{ list.people.length }}</b></span>
+                <div class="names">
+                  <button v-for="{ person, label } in list.people" :key="person.id" :title="label + ': show ' + name(person) + '’s family'" @click="emit('select', real(person))">
+                    <span>{{ name(person) }}</span><small>{{ list.uniform ? years(person) : label }}</small>
+                  </button>
+                </div>
+              </article>
+            </template>
+            <article v-if="side === 'blood' && tree.loose.length" class="roster loose">
+              <span class="tab">Not connected<b>{{ tree.loose.length }}</b></span>
+              <div class="names">
+                <button v-for="person in tree.loose" :key="person.id" title="Not linked to anyone on this tree. Open to connect them." @click="emit('open', real(person))">
+                  <span>{{ name(person) }}</span><small>{{ years(person) }}</small>
+                </button>
+              </div>
+            </article>
+          </aside>
+        </template>
+        <template v-else-if="listed">
+          <button v-if="!sheet" class="lists-toggle" :style="{ top: height - 10 + 'px' }" @click="sheet = true">
+            <i class="mdi mdi-format-list-bulleted" /> {{ solo && tree.lists.length ? 'Relatives' : 'Not connected' }} <b>{{ listed }}</b>
+          </button>
+          <aside v-else class="side tray" :style="{ left: '6px', width: width - 12 + 'px', top: height - 6 + 'px', maxHeight: Math.round(height * .66) + 'px' }">
+            <button class="circle" aria-label="Close list" @click="sheet = false"><i class="mdi mdi-close" /></button>
+            <article v-for="list in (solo ? tree.lists : [])" :key="list.key" class="roster">
+              <span class="tab">{{ list.title }}<b>{{ list.people.length }}</b></span>
+              <div class="names">
+                <button v-for="{ person, label } in list.people" :key="person.id" @click="emit('select', real(person))">
+                  <span>{{ name(person) }}</span><small>{{ list.uniform ? years(person) : label }}</small>
+                </button>
+              </div>
+            </article>
+            <article v-if="tree.loose.length" class="roster loose">
+              <span class="tab">Not connected<b>{{ tree.loose.length }}</b></span>
+              <div class="names">
+                <button v-for="person in tree.loose" :key="person.id" @click="emit('open', real(person))"><span>{{ name(person) }}</span><small>{{ years(person) }}</small></button>
+              </div>
+            </article>
+          </aside>
+        </template>
       </div>
       <div class="ruler" :style="{ width: rulerW + 'px' }">
         <div v-for="level in tree.levels" :key="level" class="generation" :class="{ current: level === 0 }"

@@ -213,5 +213,7 @@ export function layout(people: Person[], events: Event[], focus: Person, solo = 
   const lists = [...rosters.values()].sort((a, b) => a.level - b.level)
   const levels = [...rows.keys()].sort((a, b) => a - b)
   const parents = new Set(edges.filter(edge => !edge.marriage).map(edge => edge.from.person.id))
-  return { folders, edges, levels, parents, adoptees, lists }
+  // People with no recorded link to anyone on this tree.
+  const loose = people.filter(p => !all.has(p.id))
+  return { folders, edges, levels, parents, adoptees, lists, loose }
 }

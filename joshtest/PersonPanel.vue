@@ -5,12 +5,14 @@ import type { Event, Person } from '../src/types/models'
 import PersonAttachments from '../src/components/PersonAttachments.vue'
 import Avatar from './Avatar.vue'
 import { name } from './names'
-import { SLOTS, type Edits } from './edits'
+import { SLOTS, type Edits, type Link } from './edits'
 import type { Relink } from './LinkEditor.vue'
 
 /** `id` null means a new person is being created. */
 const props = defineProps<{ id: string | null, focusId?: string, canEdit: boolean, startEditing?: boolean, tools: Edits }>()
-const emit = defineEmits<{ close: [], open: [person: Person], center: [person: Person], relink: [link: Relink], created: [person: Person] }>()
+const emit = defineEmits<{ close: [], open: [person: Person], center: [person: Person], relink: [link: Relink], created: [person: Person],
+  add: [link: { kind: Link, anchor: Person, x: number, y: number }] }>()
+const adds: [Link, string][] = [['parent', 'Parent'], ['sibling', 'Sibling'], ['spouse', 'Partner'], ['child', 'Child']]
 const data = useDataStore()
 const person = computed(() => data.persons.find(p => p.id === props.id))
 const find = (id?: string) => data.persons.find(p => p.id === id)
@@ -161,7 +163,13 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
               @click="emit('relink', { ...link, x: ($event as MouseEvent).clientX, y: ($event as MouseEvent).clientY })"><i class="mdi mdi-link-variant" /></button>
           </div>
         </section>
-        <p v-if="!family.length" class="empty">No family connections recorded yet.</p>
+        <p v-if="!family.length" class="empty">No family connections recorded yet{{ canEdit ? '. Add one to place them on the tree.' : '.' }}</p>
+        <div v-if="canEdit" class="add-kin">
+          <span>Add</span>
+          <button v-for="[kind, label] in adds" :key="kind" class="pill" @click="emit('add', { kind, anchor: person, x: ($event as MouseEvent).clientX, y: ($event as MouseEvent).clientY })">
+            <i class="mdi mdi-plus" />{{ label }}
+          </button>
+        </div>
 
         <section>
           <h3>Timeline</h3>
