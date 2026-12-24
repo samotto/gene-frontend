@@ -12,7 +12,7 @@ import QuickAdd, { type Quick } from './QuickAdd.vue'
 import PersonPanel from './PersonPanel.vue'
 import LinkEditor, { type Relink } from './LinkEditor.vue'
 import { useEdits, type Link, type LinkForm } from './edits'
-import { name, initials } from './names'
+import { name, initials, tell } from './names'
 import { testFamily, otherTree } from './mode'
 import { resetTestFamily } from './demo/api'
 
@@ -34,7 +34,7 @@ const drawer = ref<{ id: string | null, editing: boolean } | null>(null)
 const relink = ref<Relink>()
 const query = ref('')
 const results = computed(() => data.persons
-  .filter(p => [p.first_name, p.last_name, p.middle_name, p.nickname].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))
+  .filter(p => [p.first_name, p.last_name, p.middle_name, p.nickname, p.maiden_name].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))
   .sort(comparePeopleByListName))
 // Editing on the tree: Tree.vue reports what was dropped where; this decides what it means.
 const edits = useEdits()
@@ -199,9 +199,9 @@ watch(() => data.persons, list => {
                 <i class="mdi mdi-history" aria-hidden="true" /><span class="menu-only">Go back in time</span>
               </button>
               <div class="zoom" @click.stop>
-                <button aria-label="Zoom out" :disabled="zoom <= 20" @click="zoom = Math.max(20, zoom - 10)"><i class="mdi mdi-minus" /></button>
-                <button class="percentage" aria-label="Reset zoom and center tree" title="Reset and center" @click="zoom = 80; tree?.center()">{{ zoom }}%</button>
-                <button aria-label="Zoom in" :disabled="zoom >= 160" @click="zoom = Math.min(160, zoom + 10)"><i class="mdi mdi-plus" /></button>
+                <button aria-label="Zoom out" :disabled="zoom <= 15" @click="tree?.zoomBy(-10)"><i class="mdi mdi-minus" /></button>
+                <button class="percentage" aria-label="Reset zoom and center tree" title="Reset and center" @click="tree?.resetZoom()">{{ Math.round(zoom) }}%</button>
+                <button aria-label="Zoom in" :disabled="zoom >= 200" @click="tree?.zoomBy(10)"><i class="mdi mdi-plus" /></button>
               </div>
               <button class="pill" aria-label="Fit tree" title="Fit the whole tree on screen" @click="tree?.fit()"><i class="mdi mdi-fit-to-screen-outline" aria-hidden="true" /><span class="menu-only">Fit tree</span></button>
               <button class="pill" :class="{ lit: solo }" :aria-pressed="solo" aria-label="Solo view" title="Show only this person’s household; list everyone else" @click="solo = !solo">
@@ -226,7 +226,6 @@ watch(() => data.persons, list => {
       <div class="workspace">
         <template v-if="state === 'ready' && focus">
           <h1 class="sr-only">Family tree</h1>
-          <div v-if="!editing" class="key"><span>Blood</span><i class="mdi mdi-crosshairs-gps" aria-hidden="true" /><span>By marriage</span></div>
           <div v-if="editing" class="editbar">
             <button class="new-card" title="Drag onto a person" @pointerdown.prevent="tree?.startNew($event)">
               <i class="mdi mdi-drag-vertical" aria-hidden="true" /><i class="mdi mdi-account-plus-outline" aria-hidden="true" /> New person
@@ -238,7 +237,7 @@ watch(() => data.persons, list => {
             </button>
           </div>
           <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :solo="solo" :year="year" :blocked="edits.blocked"
-            @select="select" @open="open" @connect="connect" @relink="relink = $event" @reject="note = $event" />
+            @select="select" @open="open" @connect="connect" @relink="relink = $event" @reject="note = $event" @full="solo = false" />
           <div v-if="year !== null" class="timebar">
             <button aria-label="Back to today" title="Back to today" @click="year = null"><i class="mdi mdi-close" /></button>
             <input v-model.number="year" type="range" :min="span.min" :max="span.max" step="1" aria-label="Year to show" />
@@ -279,7 +278,7 @@ watch(() => data.persons, list => {
           <input v-model="query" autofocus class="filter" type="search" aria-label="Search by name" placeholder="Search by name" @keydown.enter="results[0] && select(results[0])" />
           <div class="list">
             <button v-for="p in results" :key="p.id" @click="select(p)">
-              <Avatar :person="p" />{{ name(p) }} <i :class="['mdi', p.id === focus?.id ? 'mdi-crosshairs-gps' : 'mdi-arrow-right']" />
+              <Avatar :person="p" /><span>{{ name(p) }}<small v-if="p.maiden_name"> née {{ p.maiden_name }}</small><small v-if="tell(p, data.persons)"> · {{ tell(p, data.persons) }}</small></span> <i :class="['mdi', p.id === focus?.id ? 'mdi-crosshairs-gps' : 'mdi-arrow-right']" />
             </button>
             <p v-if="!results.length">No matching people.</p>
           </div>

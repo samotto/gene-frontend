@@ -11,7 +11,7 @@ export const otherSlot = (slot: Slot): Slot => slot === 'dadId' ? 'momId' : 'dad
 
 /** Everything the add/connect form can say about one new relationship. */
 export interface LinkForm {
-  first: string, last: string, born: string, died: string
+  first: string, last: string, maiden: string, born: string, died: string
   /** Parent slot being filled (parent and child links). */
   slot: Slot
   /** The child's other parent, when adding a child. */
@@ -111,6 +111,7 @@ export function useEdits() {
   function apply(kind: Link, anchor: Person, other: Person | null, form: LinkForm) {
     const fresh = !other
     const person: Person = other ? { ...other } : { id: crypto.randomUUID(), first_name: form.first.trim(), last_name: form.last.trim() }
+    if (fresh && form.maiden.trim()) person.maiden_name = form.maiden.trim()
     if (fresh && form.born) person.dob = form.born
     if (fresh && form.died) person.dod = form.died
     const event = async (undo: (step: () => Promise<unknown>) => void, fields: { type: string, pId: string, oId: string, date?: string }) => {

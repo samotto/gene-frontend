@@ -11,30 +11,28 @@ export interface Folder {
 export interface Roster {
   key: string
   title: string
-  level: number
-  side: 'blood' | 'water'
+  order: number
   /** True when everyone listed has the same relationship, so the label needn't be repeated. */
   uniform: boolean
   people: Folder[]
 }
 
 // Solo view keeps the focus person's own household as cards: grandparents to
-// grandchildren, siblings, partners and co-parents. Everyone else is filed
-// into a list beside the generation they belong to.
+// grandchildren, siblings, partners and co-parents. The next ring out (aunts,
+// uncles, first cousins, nieces, nephews and the nearest in-laws) is listed
+// beside the tree. Anyone further away is left to the full tree.
 const DIRECT_BLOOD = ['', 'U', 'UU', 'D', 'DD', 'UD']
 const DIRECT_MARRIAGE = ['M', 'DU']
-function rosterFor(folder: Folder): [key: string, title: string, level: number] {
-  const label = folder.label
-  if (folder.side === 'blood') {
-    if (/aunt/i.test(label)) return ['aunts', 'Aunts & uncles', -1]
-    if (label === 'Cousin') return ['cousins', 'Cousins', 0]
-    if (/niece/i.test(label)) return ['nieces', 'Nieces & nephews', 1]
-    return folder.level < 0 ? ['earlier', 'Earlier generations', -2] : ['later', 'Later generations', 2]
-  }
-  if (label === 'Parent-in-law' || label === 'Stepparent') return ['parents-in-law', 'Parents-in-law', -1]
-  if (label === 'Sibling-in-law') return ['siblings-in-law', 'Siblings-in-law', 0]
-  if (label === 'Child-in-law' || label === 'Stepchild' || label === 'Step-grandchild') return ['children-in-law', 'Children-in-law', 1]
-  return folder.level < 0 ? ['marriage-up', 'More by marriage', -2] : ['marriage-down', 'More by marriage', 2]
+const ROSTERS: Record<string, [title: string, order: number]> = {
+  aunts: ['Aunts & uncles', 1], 'parents-in-law': ['Parents-in-law', 2], cousins: ['Cousins', 3],
+  'siblings-in-law': ['Siblings-in-law', 4], nieces: ['Nieces & nephews', 5], 'children-in-law': ['Children-in-law', 6],
+}
+const BY_MARRIAGE: Record<string, string> = { MU: 'parents-in-law', UM: 'parents-in-law', UUDM: 'aunts', MUD: 'siblings-in-law', UDM: 'siblings-in-law',
+  MUDM: 'siblings-in-law', MUDD: 'nieces', UDMD: 'nieces', DM: 'children-in-law', MD: 'children-in-law' }
+function rosterFor(steps: string, blood: boolean): string | null {
+  if (!blood) return BY_MARRIAGE[steps] ?? null
+  const up = steps.lastIndexOf('U') + 1, down = steps.length - up
+  return up === 2 && down === 1 ? 'aunts' : up === 2 && down === 2 ? 'cousins' : up === 1 && down === 2 ? 'nieces' : null
 }
 
 interface Path {
@@ -118,13 +116,15 @@ export function layout(people: Person[], events: Event[], focus: Person, solo = 
   const folders: Folder[] = []
   const rows = new Map<number, Folder[]>()
   const rosters = new Map<string, Roster>()
+  let hidden = 0
   for (const [id, path] of all) {
     const route = blood.get(id) ?? path
     const folder: Folder = { person: records.get(id)!, level: route.level, x: 0,
       label: relation(route, blood.has(id)), side: id === focus.id ? 'focus' : blood.has(id) ? 'blood' : 'water' }
     if (solo && !(blood.has(id) ? DIRECT_BLOOD.includes(route.steps) : DIRECT_MARRIAGE.includes(path.steps))) {
-      const [key, title, level] = rosterFor(folder)
-      const roster = rosters.get(key) ?? { key, title, level, side: folder.side as 'blood' | 'water', uniform: true, people: [] }
+      const key = rosterFor(route.steps, blood.has(id))
+      if (!key) { hidden++; continue }
+      const roster = rosters.get(key) ?? { key, title: ROSTERS[key][0], order: ROSTERS[key][1], uniform: true, people: [] }
       roster.uniform &&= !roster.people.length || roster.people[0].label === folder.label
       roster.people.push(folder)
       rosters.set(key, roster)
@@ -136,14 +136,31 @@ export function layout(people: Person[], events: Event[], focus: Person, solo = 
     folders.push(folder)
   }
 
-  // Order each wing from the center out. Keep members of the same branch
-  // together, with a larger gutter before more distant relatives. Blood stays
-  // left and marriage right, always; within a side a married couple sits
-  // together, current partners first and former ones after.
+  // Order each wing from the center out. Blood stays left and marriage right,
+  // always; within a side a married couple sits together, current partners
+  // first and former ones after. Space between neighbours shows how close they
+  // are: siblings touch, other blood relatives get a small gap, and families
+  // with no blood between them get a wide one.
   const mates = new Map<string, { id: string, ended: boolean }[]>()
   for (const [a, b] of marriages) {
     for (const [one, two] of [[a, b], [b, a]]) mates.set(one, [...mates.get(one) ?? [], { id: two, ended: divorced.has(pair(a, b)) }])
   }
+  const lineage = new Map<string, Set<string>>()
+  const line = (id: string): Set<string> => {
+    let known = lineage.get(id)
+    if (known) return known
+    known = new Set([id])
+    lineage.set(id, known)
+    const person = records.get(id)
+    for (const parent of [person?.dadId, person?.momId]) if (parent && records.has(parent)) for (const ancestor of line(parent)) known.add(ancestor)
+    return known
+  }
+  const sharesParent = (a: Person, b: Person) => (!!a.dadId && a.dadId === b.dadId) || (!!a.momId && a.momId === b.momId)
+  const kin = (a: Person, b: Person) => { const mine = line(a.id); for (const id of line(b.id)) if (mine.has(id)) return true; return false }
+  // Two people who each married the same person (a spouse and a former spouse) belong to one household.
+  const sharesPartner = (a: Person, b: Person) => (mates.get(a.id) ?? []).some(one => (mates.get(b.id) ?? []).some(two => one.id === two.id))
+  const gapAfter = (group: Folder[], next: Folder) => !group.length || group.some(g => sharesParent(g.person, next.person) || sharesPartner(g.person, next.person)) ? 0
+    : group.some(g => kin(g.person, next.person)) ? .35 : .85
   const exOfFocus = (f: Folder) => +divorced.has(pair(focus.id, f.person.id))
   for (const [level, row] of rows) {
     const here = new Map(row.map(f => [f.person.id, f]))
@@ -153,7 +170,7 @@ export function layout(people: Person[], events: Event[], focus: Person, solo = 
       const wing = row.filter(f => f.side === side)
         .sort((a, b) => route(a).distance - route(b).distance || exOfFocus(a) - exOfFocus(b))
       let x = level === 0 ? 1.16 : .58
-      let wasClose = true
+      let group: Folder[] = []
       const place = (folder: Folder) => {
         placed.add(folder)
         folder.x = side === 'blood' ? -x : x
@@ -161,12 +178,8 @@ export function layout(people: Person[], events: Event[], focus: Person, solo = 
       }
       const seat = (folder: Folder) => {
         if (placed.has(folder)) return
-        const path = route(folder)
-        const close = side === 'blood'
-          ? path.distance === Math.abs(level) || path.steps === 'UD'
-          : path.steps === 'M' || path.steps === 'MD'
-        if (!close && wasClose) x += .4
-        wasClose = close
+        x += gapAfter(group, folder)
+        group = [folder]
         place(folder)
         // Their own partners come first, then those partners' other partners.
         const queue = [folder]
@@ -175,7 +188,7 @@ export function layout(people: Person[], events: Event[], focus: Person, solo = 
             .map(mate => ({ folder: here.get(mate.id), ended: mate.ended }))
             .filter((mate): mate is { folder: Folder, ended: boolean } => !!mate.folder && mate.folder.side === side && !placed.has(mate.folder))
             .sort((a, b) => +a.ended - +b.ended)
-          for (const mate of partners) { place(mate.folder); queue.push(mate.folder) }
+          for (const mate of partners) { place(mate.folder); queue.push(mate.folder); group.push(mate.folder) }
         }
       }
       for (const folder of wing) seat(folder)
@@ -210,10 +223,10 @@ export function layout(people: Person[], events: Event[], focus: Person, solo = 
     if (!edges.some(e => e.marriage && e.from === from && e.to === to)) edges.push({ from, to, marriage: true, lane: 0, ended: divorced.has(pair(a, b)), adoptive: false, year: wed, endYear: divorced.get(pair(a, b)) ?? '' })
   }
   // Lists are pinned to the screen edges, ordered from the oldest generation down.
-  const lists = [...rosters.values()].sort((a, b) => a.level - b.level)
+  const lists = [...rosters.values()].sort((a, b) => a.order - b.order)
   const levels = [...rows.keys()].sort((a, b) => a - b)
   const parents = new Set(edges.filter(edge => !edge.marriage).map(edge => edge.from.person.id))
   // People with no recorded link to anyone on this tree.
   const loose = people.filter(p => !all.has(p.id))
-  return { folders, edges, levels, parents, adoptees, lists, loose }
+  return { folders, edges, levels, parents, adoptees, lists, loose, hidden }
 }

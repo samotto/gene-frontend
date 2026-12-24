@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import type { Person } from '../src/types/models'
 import { SLOTS, otherSlot, type Edits, type Link, type LinkForm, type Slot } from './edits'
-import { name } from './names'
+import { name, option } from './names'
 import { useDataStore } from '../src/stores/data'
 
 export interface Quick {
@@ -24,7 +24,7 @@ const other = computed(() => tools.find(picked.value) ?? null)
 const everyone = computed(() => data.persons.filter(p => p.id !== anchor.id).sort((a, b) => name(a).localeCompare(name(b))))
 const kind = ref<Link>(props.request.kind)
 const kinds: [Link, string][] = [['parent', 'Parent'], ['sibling', 'Sibling'], ['spouse', 'Spouse'], ['child', 'Child']]
-const form = reactive({ first: '', last: '', born: '', died: '', slot: 'dadId' as Slot, coId: '', adopted: false, adoptedOn: '',
+const form = reactive({ first: '', last: '', maiden: '', born: '', died: '', slot: 'dadId' as Slot, coId: '', adopted: false, adoptedOn: '',
   wedOn: '', divorced: false, divorcedOn: '', share: { dadId: true, momId: true } })
 const partners = tools.spouses(anchor)
 if (partners.length === 1) form.coId = partners[0].id
@@ -55,7 +55,7 @@ const ready = computed(() => !why(kind.value) && (!!other.value || !!(form.first
   && (kind.value !== 'sibling' || sharing.value.length > 0) && (!['parent', 'child'].includes(kind.value) || slots.value.length > 0))
 function submit() {
   if (!ready.value || props.busy) return
-  emit('submit', kind.value, other.value, { first: form.first, last: form.last, born: form.born, died: form.died, slot: form.slot, co: co.value,
+  emit('submit', kind.value, other.value, { first: form.first, last: form.last, maiden: form.maiden, born: form.born, died: form.died, slot: form.slot, co: co.value,
     adopted: form.adopted, adoptedOn: form.adoptedOn, wedOn: form.wedOn, divorced: form.divorced, divorcedOn: form.divorcedOn, share: sharing.value })
 }
 
@@ -88,7 +88,7 @@ const role = (slot: Slot) => slot === 'dadId' ? 'Father' : 'Mother'
       <label v-if="!request.other">Who
         <select v-model="picked" name="who">
           <option value="">A new person</option>
-          <option v-for="p in everyone" :key="p.id" :value="p.id">{{ name(p) }}{{ p.dob ? ' (b. ' + p.dob.slice(0, 4) + ')' : '' }}</option>
+          <option v-for="p in everyone" :key="p.id" :value="p.id">{{ option(p, data.persons) }}</option>
         </select>
       </label>
       <fieldset>
@@ -105,6 +105,7 @@ const role = (slot: Slot) => slot === 'dadId' ? 'Father' : 'Mother'
           <label>Born<input v-model="form.born" name="born" type="date" /></label>
           <label>Died<input v-model="form.died" name="died" type="date" /></label>
         </div>
+        <label>Birth surname <small>if different, e.g. a maiden name</small><input v-model="form.maiden" name="maiden" autocomplete="off" /></label>
       </template>
 
       <fieldset v-if="(kind === 'parent' || kind === 'child') && slots.length > 1">
@@ -114,7 +115,7 @@ const role = (slot: Slot) => slot === 'dadId' ? 'Father' : 'Mother'
       <label v-if="kind === 'child' && !other && partners.length">Other parent
         <select v-model="form.coId" name="co">
           <option value="">Not recorded</option>
-          <option v-for="p in partners" :key="p.id" :value="p.id">{{ name(p) }}</option>
+          <option v-for="p in partners" :key="p.id" :value="p.id">{{ option(p, data.persons) }}</option>
         </select>
       </label>
       <template v-if="kind === 'parent' || kind === 'child'">

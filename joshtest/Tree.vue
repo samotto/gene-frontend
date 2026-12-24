@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, markRaw, onMounted, onUnmounted, ref, watch, nextTick } from 'vue'
+import { computed, markRaw, onMounted, onUnmounted, reactive, ref, watch, nextTick } from 'vue'
 import type { Person } from '../src/types/models'
 import { useDataStore } from '../src/stores/data'
 import { layout, type Folder } from './tree'
@@ -9,7 +9,7 @@ import Avatar from './Avatar.vue'
 
 const props = defineProps<{ focus: Person, editing?: boolean, solo?: boolean, year?: number | null, blocked?: (kind: Link, from: Person, to: Person | null) => string }>()
 const zoom = defineModel<number>('zoom', { required: true })
-const emit = defineEmits<{ select: [person: Person], open: [person: Person],
+const emit = defineEmits<{ select: [person: Person], open: [person: Person], full: [],
   connect: [link: { kind: Link, from: Person, to: Person | null, x: number, y: number }], reject: [reason: string],
   relink: [link: { kind: 'marriage' | 'parent', a: Person, b: Person, x: number, y: number }] }>()
 const data = useDataStore()
@@ -20,18 +20,34 @@ const observer = new ResizeObserver(([entry]) => {
   width.value = entry.contentRect.width
   height.value = entry.contentRect.height
 })
-// Two fingers zoom the tree itself rather than the whole page.
+// Two fingers zoom the tree itself rather than the whole page, around the point between them.
 let pinch: { spread: number, zoom: number } | null = null
 const spread = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
 function touch(event: TouchEvent) {
-  if (event.touches.length !== 2) return void (pinch = null)
-  if (event.type === 'touchstart' || !pinch) return void (pinch = { spread: spread(event.touches), zoom: zoom.value })
+  if (event.touches.length !== 2) return void (pinch = pinned = null)
+  const middle = within((event.touches[0].clientX + event.touches[1].clientX) / 2, (event.touches[0].clientY + event.touches[1].clientY) / 2)
+  if (event.type === 'touchstart' || !pinch) {
+    const el = viewport.value!, s = scale.value
+    pinch = { spread: spread(event.touches), zoom: zoom.value }
+    pinned = { tx: (el.scrollLeft + middle.x) / s - halfAt(s), ty: (el.scrollTop + middle.y) / s - originAt(s) }
+    return
+  }
   event.preventDefault()
-  zoom.value = Math.round(Math.min(160, Math.max(20, pinch.zoom * spread(event.touches) / pinch.spread)))
+  cancelAnimationFrame(frame)
+  aim = middle
+  const next = clamp(pinch.zoom * spread(event.touches) / pinch.spread)
+  if (next !== zoom.value) zoom.value = next
+  else if (pinned) {
+    // Same zoom, fingers moved together: drag the tree along with them.
+    const el = viewport.value!, s = scale.value
+    el.scrollLeft = (pinned.tx + halfAt(s)) * s - middle.x
+    el.scrollTop = (pinned.ty + originAt(s)) * s - middle.y
+  }
 }
 onMounted(() => {
   observer.observe(viewport.value!)
   for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) viewport.value!.addEventListener(type, touch, { passive: false })
+  viewport.value!.addEventListener('wheel', wheel, { passive: false })
   center()
 })
 onUnmounted(() => observer.disconnect())
@@ -54,10 +70,13 @@ const sideW = computed(() => props.solo && !narrow.value && tree.value.lists.len
 // On a phone the lists live in a sheet opened from a button, so the tree keeps the screen.
 const sheet = ref(false)
 const listed = computed(() => tree.value.lists.reduce((n, list) => n + list.people.length, 0) + tree.value.loose.length)
+// Lists open and close; long ones start closed so the column stays scannable.
+const shut = reactive<Record<string, boolean>>({})
+const isOpen = (list: { key: string, people: unknown[] }) => shut[list.key] === undefined ? list.people.length <= 6 : !shut[list.key]
 watch(() => [props.solo, props.focus.id], () => { sheet.value = false })
 const rulerW = computed(() => width.value < 740 ? 26 : 36)
 const scale = computed(() => zoom.value / 100)
-const margin = computed(() => sideW.value ? rulerW.value + sideW.value + 22 : rulerW.value + 10)
+const margin = computed(() => sideW.value ? sideW.value + 22 : rulerW.value + 10)
 const extent = computed(() => Math.max(...tree.value.folders.map(f => Math.abs(f.x))) + .5)
 // Cards keep a readable size instead of shrinking to fit; wide generations scroll, and Fit tree shows everything.
 const gap = computed(() => width.value < 740 ? 30 : 34)
@@ -68,10 +87,14 @@ const cardW = computed(() => Math.round(pitch.value - gap.value))
 const size = (f: Folder) => cardW.value + (f.side === 'focus' ? 24 : 0)
 const yMin = computed(() => tree.value.levels[0])
 const yMax = computed(() => tree.value.levels[tree.value.levels.length - 1])
-const halfWidth = computed(() => Math.max(width.value / 2 / scale.value, extent.value * pitch.value + margin.value / scale.value))
-const boardH = computed(() => (yMax.value - yMin.value) * row.value + height.value / scale.value)
-const posX = (x: number) => halfWidth.value + x * pitch.value
-const posY = (level: number) => height.value / 2 / scale.value + (level - yMin.value) * row.value
+// Positions on the board never depend on the zoom level, so zooming only moves
+// and scales the board as one piece instead of restyling every card and line.
+const half = computed(() => extent.value * pitch.value)
+const boardH = computed(() => (yMax.value - yMin.value) * row.value)
+const padX = computed(() => Math.max(width.value / 2 - half.value * scale.value, margin.value))
+const padY = computed(() => height.value / 2)
+const posX = (x: number) => half.value + x * pitch.value
+const posY = (level: number) => (level - yMin.value) * row.value
 const isFocus = (folder: Folder) => folder.side === 'focus'
 
 function center() {
@@ -84,6 +107,7 @@ function center() {
 async function fit() {
   const horizontal = (width.value / 2 - margin.value) / (extent.value * pitch.value)
   const vertical = height.value / ((yMax.value - yMin.value + 1) * row.value)
+  cancelAnimationFrame(frame)
   zoom.value = Math.max(1, Math.floor(100 * Math.min(horizontal, vertical, 1)))
   await nextTick()
   const el = viewport.value
@@ -93,16 +117,68 @@ async function fit() {
   }
 }
 watch([width, height, () => props.focus.id, yMin, yMax, extent], center, { flush: 'post' })
-// Keep the same point in the viewport when zooming a distant branch.
-watch(scale, (value, old) => {
+// Zooming keeps one point of the tree fixed on screen: the pointer for a
+// trackpad or mouse wheel, the midpoint of two fingers, or the middle of the
+// view for the buttons. The board's own padding depends on the zoom level, so
+// the point is remembered in tree coordinates (pixels from the selected person
+// at 100%) and the scroll position is rebuilt from it once the page has resized.
+const LIMITS = [15, 200]
+const clamp = (value: number) => Math.min(LIMITS[1], Math.max(LIMITS[0], value))
+const halfAt = (s: number) => Math.max(width.value / 2 / s, extent.value * pitch.value + margin.value / s)
+const originAt = (s: number) => height.value / 2 / s - yMin.value * row.value
+let aim: { x: number, y: number } | null = null
+let pinned: { tx: number, ty: number } | null = null
+let hold: { ax: number, ay: number, tx: number, ty: number } | null = null
+const zooming = ref(false)
+let settle = 0
+watch(scale, (_, old) => {
   const el = viewport.value
   if (!el) return
-  const oldCenter = Math.max(0, extent.value * pitch.value * old + margin.value - width.value / 2)
-  const x = el.scrollLeft - oldCenter
-  el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2 + x * value / old
-  el.scrollTop *= value / old
+  const ax = aim?.x ?? width.value / 2, ay = aim?.y ?? height.value / 2
+  hold = { ax, ay, tx: pinned?.tx ?? (el.scrollLeft + ax) / old - halfAt(old), ty: pinned?.ty ?? (el.scrollTop + ay) / old - originAt(old) }
+  // Cards would otherwise glide to their new spots half a second behind the zoom.
+  zooming.value = true
+  clearTimeout(settle)
+  settle = window.setTimeout(() => { zooming.value = false }, 220)
+}, { flush: 'sync' })
+watch(scale, value => {
+  const el = viewport.value
+  if (!el || !hold) return
+  el.scrollLeft = (hold.tx + halfAt(value)) * value - hold.ax
+  el.scrollTop = (hold.ty + originAt(value)) * value - hold.ay
+  hold = null
 }, { flush: 'post' })
+const within = (clientX: number, clientY: number) => { const r = viewport.value!.getBoundingClientRect(); return { x: clientX - r.left, y: clientY - r.top } }
 
+// Buttons ease to the next step instead of jumping.
+let frame = 0
+function glide(target: number) {
+  cancelAnimationFrame(frame)
+  const from = zoom.value, to = clamp(target), start = performance.now()
+  aim = pinned = null
+  const step = (now: number) => {
+    const t = Math.min(1, (now - start) / 170)
+    zoom.value = from + (to - from) * (1 - (1 - t) ** 3)
+    if (t < 1) frame = requestAnimationFrame(step)
+  }
+  frame = requestAnimationFrame(step)
+}
+const zoomBy = (points: number) => glide(Math.round((zoom.value + points) / 10) * 10)
+async function resetZoom() {
+  cancelAnimationFrame(frame)
+  zoom.value = 80
+  await nextTick()
+  center()
+}
+// A trackpad pinch arrives as a wheel event with Ctrl held; so does Ctrl or Cmd plus the mouse wheel.
+function wheel(event: WheelEvent) {
+  if (!event.ctrlKey && !event.metaKey) return
+  event.preventDefault()
+  cancelAnimationFrame(frame)
+  pinned = null
+  aim = within(event.clientX, event.clientY)
+  zoom.value = clamp(zoom.value * Math.exp(-event.deltaY * (event.deltaMode ? .05 : .01)))
+}
 
 let drag: { x: number, y: number, left: number, top: number } | null = null
 function startPan(event: PointerEvent) {
@@ -235,7 +311,7 @@ const hint = computed(() => {
   return link.kind === 'spouse' ? 'Marry ' + from + ' and ' + target : link.kind === 'sibling' ? target + ' becomes ' + from + '’s sibling'
     : link.kind === 'child' ? target + ' becomes ' + from + '’s child' : target + ' becomes ' + from + '’s parent'
 })
-defineExpose({ center, fit, startNew: (event: PointerEvent) => begin(null, null, event) })
+defineExpose({ center, fit, zoomBy, resetZoom, startNew: (event: PointerEvent) => begin(null, null, event) })
 
 function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
   const x = posX(a.x), y = posY(a.level), tx = posX(b.x), ty = posY(b.level)
@@ -253,42 +329,40 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
 <template>
   <section ref="viewport" class="viewport" aria-label="Family tree by generation" tabindex="0"
     @pointerdown="startPan" @pointermove="pan" @lostpointercapture="drag = null">
-    <div class="canvas" :style="{ width: 2 * halfWidth * scale + 'px', height: boardH * scale + 'px' }">
+    <div class="canvas" :style="{ width: 2 * (half * scale + padX) + 'px', height: boardH * scale + 2 * padY + 'px' }">
       <div v-if="sideW || listed" class="pins">
-        <template v-if="!narrow">
-          <aside v-for="side in (['blood', 'water'] as const)" :key="side" class="side" :class="{ low: !sideW }"
-            :style="{ left: (side === 'blood' ? rulerW + 4 : width - 222) + 'px', width: '214px', top: (sideW ? 6 : height - 8) + 'px', maxHeight: (sideW ? height - 12 : 220) + 'px' }">
-            <template v-if="sideW">
-              <article v-for="list in tree.lists.filter(list => list.side === side)" :key="list.key" class="roster">
-                <span class="tab">{{ list.title }}<b>{{ list.people.length }}</b></span>
-                <div class="names">
-                  <button v-for="{ person, label } in list.people" :key="person.id" :title="label + ': show ' + name(person) + '’s family'" @click="emit('select', real(person))">
-                    <span>{{ name(person) }}</span><small>{{ list.uniform ? years(person) : label }}</small>
-                  </button>
-                </div>
-              </article>
-            </template>
-            <article v-if="side === 'blood' && tree.loose.length" class="roster loose">
-              <span class="tab">Not connected<b>{{ tree.loose.length }}</b></span>
-              <div class="names">
-                <button v-for="person in tree.loose" :key="person.id" title="Not linked to anyone on this tree. Open to connect them." @click="emit('open', real(person))">
-                  <span>{{ name(person) }}</span><small>{{ years(person) }}</small>
-                </button>
-              </div>
-            </article>
-          </aside>
-        </template>
-        <template v-else-if="listed">
+        <aside v-if="!narrow && sideW" class="side" :style="{ left: width - 222 + 'px', width: '214px', top: '6px', maxHeight: height - 12 + 'px' }">
+          <article v-for="list in tree.lists" :key="list.key" class="roster" :class="{ shut: !isOpen(list) }">
+            <button class="tab" :aria-expanded="isOpen(list)" @click="shut[list.key] = isOpen(list)">{{ list.title }}<b>{{ list.people.length }}</b><i class="mdi" :class="isOpen(list) ? 'mdi-chevron-up' : 'mdi-chevron-down'" /></button>
+            <div v-if="isOpen(list)" class="names">
+              <button v-for="{ person, label, side } in list.people" :key="person.id" :title="label + (side === 'blood' ? ' (by blood)' : ' (by marriage)')" @click="emit('select', real(person))">
+                <i v-if="side === 'blood'" class="mdi mdi-water blood" aria-label="By blood" /><span>{{ name(person) }}</span><small>{{ list.uniform ? years(person) : label }}</small>
+              </button>
+            </div>
+          </article>
+          <button v-if="tree.hidden" class="more-kin" @click="emit('full')">+ {{ tree.hidden }} more distant in the full tree</button>
+        </aside>
+        <aside v-if="!narrow && tree.loose.length" class="side low" :style="{ left: rulerW + 4 + 'px', width: '214px', top: height - 8 + 'px', maxHeight: '220px' }">
+          <article class="roster loose">
+            <span class="tab">Not connected<b>{{ tree.loose.length }}</b></span>
+            <div class="names">
+              <button v-for="person in tree.loose" :key="person.id" title="Not linked to anyone on this tree. Open to connect them." @click="emit('open', real(person))">
+                <span>{{ name(person) }}</span><small>{{ years(person) }}</small>
+              </button>
+            </div>
+          </article>
+        </aside>
+        <template v-if="narrow && listed">
           <button v-if="!sheet" class="lists-toggle" :style="{ top: height - 10 + 'px' }" @click="sheet = true">
             <i class="mdi mdi-format-list-bulleted" /> {{ solo && tree.lists.length ? 'Relatives' : 'Not connected' }} <b>{{ listed }}</b>
           </button>
           <aside v-else class="side tray" :style="{ left: '6px', width: width - 12 + 'px', top: height - 6 + 'px', maxHeight: Math.round(height * .66) + 'px' }">
             <button class="circle" aria-label="Close list" @click="sheet = false"><i class="mdi mdi-close" /></button>
-            <article v-for="list in (solo ? tree.lists : [])" :key="list.key" class="roster">
-              <span class="tab">{{ list.title }}<b>{{ list.people.length }}</b></span>
-              <div class="names">
-                <button v-for="{ person, label } in list.people" :key="person.id" @click="emit('select', real(person))">
-                  <span>{{ name(person) }}</span><small>{{ list.uniform ? years(person) : label }}</small>
+            <article v-for="list in (solo ? tree.lists : [])" :key="list.key" class="roster" :class="{ shut: !isOpen(list) }">
+              <button class="tab" :aria-expanded="isOpen(list)" @click="shut[list.key] = isOpen(list)">{{ list.title }}<b>{{ list.people.length }}</b><i class="mdi" :class="isOpen(list) ? 'mdi-chevron-up' : 'mdi-chevron-down'" /></button>
+              <div v-if="isOpen(list)" class="names">
+                <button v-for="{ person, label, side } in list.people" :key="person.id" @click="emit('select', real(person))">
+                  <i v-if="side === 'blood'" class="mdi mdi-water blood" aria-label="By blood" /><span>{{ name(person) }}</span><small>{{ list.uniform ? years(person) : label }}</small>
                 </button>
               </div>
             </article>
@@ -303,11 +377,11 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
       </div>
       <div class="ruler" :style="{ width: rulerW + 'px' }">
         <div v-for="level in tree.levels" :key="level" class="generation" :class="{ current: level === 0 }"
-          :style="{ top: posY(level) * scale + 'px' }" :aria-label="level ? Math.abs(level) + (level < 0 ? ' generations above' : ' generations below') : 'Selected generation'">
+          :style="{ top: padY + posY(level) * scale + 'px' }" :aria-label="level ? Math.abs(level) + (level < 0 ? ' generations above' : ' generations below') : 'Selected generation'">
           <i v-if="level < 0" class="mdi mdi-menu-up" />{{ String(Math.abs(level) + 1).padStart(2, '0') }}<i v-if="level > 0" class="mdi mdi-menu-down" />
         </div>
       </div>
-      <div ref="board" class="board" :class="{ linking: wire, editing, spot: near && !wire }" :style="{ width: 2 * halfWidth + 'px', height: boardH + 'px', transform: 'scale(' + scale + ')' }">
+      <div ref="board" class="board" :class="{ linking: wire, editing, zooming, spot: near && !wire }" :style="{ width: 2 * half + 'px', height: boardH + 'px', transform: 'translate(' + padX + 'px,' + padY + 'px) scale(' + scale + ')' }">
         <div v-for="level in tree.levels.slice(1)" :key="level" class="gen-line" :style="{ top: posY(level) - row / 2 + 'px' }" />
         <svg class="wires" width="100%" height="100%" aria-hidden="true">
           <g :key="focus.id" class="paths">

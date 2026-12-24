@@ -4,7 +4,7 @@ import { useDataStore } from '../src/stores/data'
 import type { Event, Person } from '../src/types/models'
 import PersonAttachments from '../src/components/PersonAttachments.vue'
 import Avatar from './Avatar.vue'
-import { name } from './names'
+import { name, option } from './names'
 import { SLOTS, type Edits, type Link } from './edits'
 import type { Relink } from './LinkEditor.vue'
 
@@ -88,7 +88,7 @@ const editing = ref(false)
 const saving = ref(false)
 const problem = ref('')
 const sure = ref(false)
-const form = reactive({ first_name: '', middle_name: '', last_name: '', nickname: '', dob: '', dod: '', pic: '', note: '' })
+const form = reactive({ first_name: '', middle_name: '', last_name: '', maiden_name: '', nickname: '', dob: '', dod: '', pic: '', note: '' })
 const fields = Object.keys(form) as (keyof typeof form)[]
 function begin() {
   for (const key of fields) form[key] = (person.value?.[key] as string | undefined) ?? ''
@@ -143,7 +143,9 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
           <Avatar :person="person" />
           <div>
             <h2>{{ name(person) }}</h2>
-            <p v-if="person.nickname && person.first_name" class="aka">“{{ person.nickname }}”</p>
+            <p v-if="person.maiden_name || (person.nickname && person.first_name)" class="aka">
+              <template v-if="person.maiden_name">née {{ person.maiden_name }}</template>{{ person.maiden_name && person.nickname && person.first_name ? ' · ' : '' }}<template v-if="person.nickname && person.first_name">“{{ person.nickname }}”</template>
+            </p>
             <p class="life">{{ life }}</p>
           </div>
         </header>
@@ -198,8 +200,9 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
         </div>
         <div class="pair">
           <label>Last name<input v-model="form.last_name" name="last_name" autocomplete="off" /></label>
-          <label>Nickname<input v-model="form.nickname" name="nickname" autocomplete="off" /></label>
+          <label>Birth surname<input v-model="form.maiden_name" name="maiden_name" autocomplete="off" placeholder="If different" /></label>
         </div>
+        <label>Nickname<input v-model="form.nickname" name="nickname" autocomplete="off" /></label>
         <div class="pair">
           <label>Born<input v-model="form.dob" name="dob" placeholder="YYYY-MM-DD" :aria-invalid="!okDate(form.dob)" /></label>
           <label>Died<input v-model="form.dod" name="dod" placeholder="YYYY-MM-DD" :aria-invalid="!okDate(form.dod)" /></label>
@@ -220,7 +223,7 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
               <label>Type<select v-model="draft.type" name="type"><option v-for="type in types" :key="type">{{ type }}</option></select></label>
               <label>Date<input v-model="draft.date" name="event-date" placeholder="YYYY-MM-DD" :aria-invalid="!okDate(draft.date ?? '')" /></label>
             </div>
-            <label>With<select v-model="draft.oId" name="oId"><option value="">Nobody else</option><option v-for="p in others" :key="p.id" :value="p.id">{{ name(p) }}</option></select></label>
+            <label>With<select v-model="draft.oId" name="oId"><option value="">Nobody else</option><option v-for="p in others" :key="p.id" :value="p.id">{{ option(p, data.persons) }}</option></select></label>
             <label v-if="data.locations.length">Place<select v-model="draft.locId" name="locId"><option value="">Not recorded</option>
               <option v-for="l in data.locations" :key="l.id" :value="l.id">{{ [l.name, l.city].filter(Boolean).join(', ') }}</option></select></label>
             <label>Note<input v-model="draft.note" name="event-note" /></label>

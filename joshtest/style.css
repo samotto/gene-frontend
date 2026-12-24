@@ -134,8 +134,8 @@ h1, .sheet h3 { font-size: 28px; line-height: 1.12; font-weight: 540; letter-spa
 }
 .viewport:active { cursor: grabbing; }
 .canvas { position: relative; overflow: clip; }
-.board { position: absolute; inset: 0; transform-origin: 0 0; }
-.wires { position: absolute; inset: 0; pointer-events: none; }
+.board { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.wires { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .paths { stroke: #7b8693; stroke-width: 1.6; fill: none; animation: connect .5s var(--ease); }
 .paths .marriage { stroke: var(--blue); stroke-dasharray: 4 3; }
 .paths .marriage.ended { stroke: #8b8e87; stroke-dasharray: 2 6; }
@@ -163,10 +163,19 @@ h1, .sheet h3 { font-size: 28px; line-height: 1.12; font-weight: 540; letter-spa
 /* Solo view: relatives outside the household, in lists pinned to the screen edges. */
 .pins { position: sticky; top: 0; left: 0; width: 0; height: 0; z-index: 6; }
 .side { position: absolute; top: 6px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-.roster { position: relative; display: flex; flex: 0 1 auto; min-height: 62px; margin-top: 24px; pointer-events: auto;
+.roster { position: relative; display: flex; flex: 0 1 auto; min-height: 42px; margin-top: 24px; pointer-events: auto;
   filter: drop-shadow(0 2px 1px #2426240b) drop-shadow(0 4px 10px #24262410); }
 .roster .tab { height: 24px; font-size: 12.5px; }
 .roster .tab:after { clip-path: path('M 0 0 C 12 0 12 24 26 24 L 0 24 Z'); }
+.roster.shut { min-height: 0; }
+.roster button.tab { cursor: pointer; }
+.roster .tab i { margin-left: 6px; font-size: 15px; }
+.roster .names .blood { flex: none; margin-right: -4px; color: #c2382d; font-size: 13px; }
+.more-kin { flex: none; margin-top: 4px; padding: 8px 10px; border-radius: 12px; color: var(--muted); font-size: 13px; font-weight: 580; text-align: left; pointer-events: auto; cursor: pointer; }
+.more-kin:hover { background: #fbfbf8b3; color: var(--ink); }
+.quick label small { color: var(--muted); font-weight: 450; }
+.list button span { min-width: 0; }
+.list button small { margin: 0; color: var(--muted); font-size: 13px; }
 .roster .tab b { margin-left: 7px; padding: 0 6px; border-radius: 8px; background: #fbfbf8b3; font-size: 11.5px; font-weight: 700; }
 .roster .names {
   flex: 1;
@@ -195,6 +204,7 @@ h1, .sheet h3 { font-size: 28px; line-height: 1.12; font-weight: 540; letter-spa
 .roster .names button:hover { background: var(--paper); }
 .roster .names span, .roster .names small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .roster .names span { flex: 0 1 auto; }
+.roster .names button { justify-content: flex-start; }
 .roster .names small { flex: 1 1 0; text-align: right; color: #53564f; font-size: 12px; font-weight: 500; }
 /* Clicking a relationship in edit mode */
 .hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
@@ -401,7 +411,7 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
   font-variant-numeric: tabular-nums;
 }
 .generation i { font-size: 13px; line-height: .7; }
-.gen-line { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid #2426240f; pointer-events: none; }
+.gen-line { position: absolute; left: -30000px; right: -30000px; height: 0; border-top: 1px solid #2426240f; pointer-events: none; }
 .generation.current { color: white; background: var(--blue); }
 
 .folder {
@@ -642,6 +652,8 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .quick-actions .pill.accent { background: var(--blue); }
 .quick-actions .pill:disabled { opacity: .4; cursor: default; }
 .person-move { transition: transform .48s var(--ease); }
+.board.zooming .person-move { transition: none; }
+.board { will-change: transform; }
 .person-enter-active, .person-leave-active { transition: opacity .25s, scale .32s var(--ease); }
 .person-enter-from, .person-leave-to { opacity: 0; scale: .88; }
 .person-leave-active { pointer-events: none; }

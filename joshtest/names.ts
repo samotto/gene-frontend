@@ -28,3 +28,17 @@ export function dates(person: Person, asOf?: number | null) {
   else if (asOf != null && born) parts.push('age ' + (asOf - +born))
   return parts.join(' · ')
 }
+
+/** A short detail that tells two people with the same name apart: birth year, then a parent or child. */
+export function tell(person: Person, people: Person[]) {
+  const born = person.dob?.slice(0, 4)
+  if (!people.some(p => p.id !== person.id && name(p) === name(person))) return born ? 'b. ' + born : ''
+  const parent = people.find(p => p.id === person.dadId) ?? people.find(p => p.id === person.momId)
+  const child = people.find(p => p.dadId === person.id || p.momId === person.id)
+  return [born && 'b. ' + born, parent ? 'child of ' + name(parent) : child ? 'parent of ' + name(child) : ''].filter(Boolean).join(', ')
+}
+/** A person's name for a menu, with enough detail to pick the right one. */
+export function option(person: Person, people: Person[]) {
+  const detail = tell(person, people)
+  return name(person) + (detail ? ' (' + detail + ')' : '')
+}
