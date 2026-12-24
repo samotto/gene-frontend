@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -26,6 +28,21 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: cp dist/index.html dist/404.html
+      # Ship the reviewed Josh preview separately; never merge its app into the homepage.
+      - name: Check out pinned preview
+        uses: actions/checkout@v4
+        with:
+          ref: 064598e9031b6c1531cc051021aa54e1d7242f9f
+          path: preview-source
+          persist-credentials: false
+      - name: Install preview dependencies
+        working-directory: preview-source
+        run: npm ci
+      - name: Build the preview for /joshtest/
+        working-directory: preview-source
+        run: npm run build:preview
+      - name: Include only the preview's public files
+        run: cp -R preview-source/dist/joshtest dist/joshtest
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
