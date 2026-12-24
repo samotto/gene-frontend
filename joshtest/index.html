@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gene — Josh's studio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#faf7ef;color:#252e26;font:16px system-ui}
+header,nav{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:24px 5%;border-bottom:1px solid #dedbd0}
+header strong{font:italic 36px Georgia}
+small{font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+nav{margin:24px auto;max-width:1050px;padding:0 16px}
+nav button,select{border:1px solid #b9bdb1;border-radius:24px;background:white;padding:9px 14px;font:inherit}
+main{max-width:1100px;margin:auto;padding:0 16px}
+section{display:grid;grid-template-columns:1fr minmax(110px,24%) 1fr;align-items:center;gap:12px;min-height:118px}
+.side{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.right{justify-content:flex-start}
+.label{text-align:center;color:#646c60;font-size:13px}
+.person{background:#e1ebdd;border-radius:20px;padding:15px;min-width:125px;transition:transform .25s,box-shadow .25s}
+.right .person{background:#f5ddcb}
+.person:hover{transform:translateY(-4px);box-shadow:0 8px 16px #24372818}
+.person b{display:block;font:20px Georgia;margin-bottom:5px}
+.hero{background:#244839;color:white;padding:28px 8px;border-radius:48px 48px 14px 14px}
+.hero b{font-size:clamp(20px,3vw,36px)}
+.head{min-height:42px;text-align:center;color:#526353}
+dialog{border:none;border-radius:24px;padding:30px;color:inherit}
+dialog::backdrop{background:#17261e66}
+dialog button{background:#244839;color:white;border-radius:25px;padding:12px 20px}
+@media(max-width:620px){.person{min-width:0;width:100%;padding:10px 4px}.person b{font-size:16px}section{gap:6px;grid-template-columns:1fr 32% 1fr}small{font-size:10px}}
+</style>
+<header><strong>Gene</strong><small>Josh’s studio · Sample family</small></header>
+<nav><button id="back">← Back</button><select aria-label="Center on person"></select></nav>
+<main>
+<section class="head"><small>Blood</small><span></span><small>Water</small></section>
+<div id="tree"></div>
+</main>
+<dialog><form method="dialog"><button>Close</button></form><h2></h2><p></p><button id="center">Center on this person</button></dialog>
+<script>
+const people = [
+ ['Alice Reed',1930],['James Reed',1928],['June Park',1934],['Henry Park',1932],
+ ['Ellen Reed',1955,0,1],['David Park',1953,2,3],['Alex Park',1978,4,5],
+ ['Robin Park',1980,4,5],['Jamie Bell',1979,9,10],['Ruth Bell',1952],['Peter Bell',1951],
+ ['Theo Park',2002,6,8],['Millie Park',2005,6,8],['Rose Park',2024,11],['Morgan Lee',2001],
+ ['Joan Bell',1929],['Paul Bell',1928]
+]
+people[9].push(15,16)
+const couples=[[6,8],[11,14]]
+const parents=i=>people[i].slice(2)
+const children=i=>people.flatMap((p,j)=>parents(j).includes(i)?[j]:[])
+const partners=i=>couples.filter(pair=>pair.includes(i)).flat().filter(j=>j!==i)
+const unique=list=>[...new Set(list)]
+const tree=document.querySelector('#tree'), picker=document.querySelector('select'), modal=document.querySelector('dialog')
+let current=6,selected=6
+const trail=[]
+people.forEach(([name],i)=>picker.add(new Option(name,i)))
+function focus(i){
+ if(i!==current)trail.push(current)
+ current=i
+ render()
+}
+picker.onchange=()=>focus(Number(picker.value))
+document.querySelector('#back').onclick=()=>{if(trail.length){current=trail.pop();render()}}
+document.querySelector('#center').onclick=()=>{modal.close();focus(selected)}
+function folder(i,hero=false){
+ const card=document.createElement('button')
+ card.className='person'+(hero?' hero':'')
+ card.innerHTML='<b>'+people[i][0]+'</b>'+people[i][1]
+ card.onclick=()=>{
+  selected=i
+  modal.querySelector('h2').textContent=people[i][0]
+  modal.querySelector('p').textContent='Born '+people[i][1]
+  modal.showModal()
+ }
+ return card
+}
+function render(){
+ picker.value=current
+ const p=parents(current), kids=children(current), spouses=partners(current)
+ const inlaws=spouses.flatMap(parents)
+ const rows=[
+ ['Grandparents',p.flatMap(parents),inlaws.flatMap(parents)],
+ ['Parents',p,inlaws],
+ ['Selected',p.flatMap(children).filter(i=>i!==current),spouses],
+ ['Children',kids,kids.flatMap(partners)],
+ ['Grandchildren',kids.flatMap(children),[]]
+ ]
+ tree.replaceChildren()
+ rows.forEach(([label,left,right],index)=>{
+  const row=document.createElement('section')
+  row.innerHTML='<div class="side"></div><div class="label"></div><div class="side right"></div>'
+  const [a,b,c]=row.children
+  unique(left).forEach(i=>a.append(folder(i)))
+  if(index===2)b.append(folder(current,true))
+  else b.textContent=label
+  unique(right).filter(i=>!left.includes(i)).forEach(i=>c.append(folder(i)))
+  tree.append(row)
+ })
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+ tree.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:340,easing:'ease-out'})
+}
+render()
+</script>
+</html>
