@@ -11,7 +11,6 @@ import PersonAttachments from '../src/components/PersonAttachments.vue'
 import Avatar from './Avatar.vue'
 import Tree from './Tree.vue'
 import { name, initials } from './names'
-import type { Folder } from './tree'
 
 const data = useDataStore()
 const state = ref<'loading' | 'login' | 'ready' | 'error'>('loading')
@@ -23,7 +22,6 @@ const message = ref('')
 const canEdit = computed(() => ['Owner', 'Admin'].includes(account.value?.role ?? ''))
 const tree = ref<InstanceType<typeof Tree>>()
 const zoom = ref(100)
-const extended = ref(true)
 const focus = computed(() => data.persons.find(p => p.id === data.selectedPersonId))
 const past = ref<string[]>([])
 const future = ref<string[]>([])
@@ -31,9 +29,8 @@ const panel = ref<'people' | 'folder' | 'account' | null>(null)
 const editor = ref(false)
 const editing = ref<string | null>(null)
 const person = ref<Person>()
-const group = ref<Folder>()
 const query = ref('')
-const results = computed(() => (group.value?.people || data.persons)
+const results = computed(() => data.persons
   .filter(p => [p.first_name, p.last_name, p.middle_name, p.nickname].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))
   .sort(comparePeopleByListName))
 const events = computed(() => data.events
@@ -95,8 +92,7 @@ async function signOut() {
   }
 }
 
-function browse(folder?: Folder) {
-  group.value = folder
+function browse() {
   query.value = ''
   panel.value = 'people'
 }
@@ -154,7 +150,7 @@ watch(() => data.persons, list => {
           <button class="pill search" aria-label="Search people" @click="browse()">
             <i class="mdi mdi-magnify" /><span>Search people</span><small>{{ data.persons.length }}</small>
           </button>
-          <button v-if="canEdit" class="pill lime" aria-label="Add person" @click="edit()"><i class="mdi mdi-plus" /><span>Add person</span></button>
+          <button v-if="canEdit" class="pill accent" aria-label="Add person" @click="edit()"><i class="mdi mdi-plus" /><span>Add person</span></button>
           <button class="pill account" :aria-label="'Account: ' + account.name" :title="account.email" @click="panel = 'account'">
             {{ initials(account.name || account.email) }}
           </button>
@@ -164,12 +160,10 @@ watch(() => data.persons, list => {
         <template v-if="state === 'ready' && focus">
           <div class="topline">
             <h1>Family tree</h1>
-            <div class="segment" aria-label="Relatives shown">
-              <button :aria-pressed="!extended" @click="extended = false">Direct</button>
-              <button :aria-pressed="extended" @click="extended = true">Extended</button>
-            </div>
+            <div class="key"><span>Blood</span><i class="mdi mdi-crosshairs-gps" aria-hidden="true" /><span>By marriage</span></div>
+            <button class="pill fit" @click="tree?.fit()"><i class="mdi mdi-fit-to-screen-outline" aria-hidden="true" />Fit tree</button>
           </div>
-          <Tree ref="tree" :focus="focus" :zoom="zoom" :extended="extended" @select="select" @open="open" @browse="browse" />
+          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" @select="select" @open="open" />
           <footer class="dock">
             <div class="travel">
               <button aria-label="Previous person" title="Previous person" :disabled="!past.length" @click="travel(past, future)"><i class="mdi mdi-arrow-left" /></button>
@@ -179,9 +173,9 @@ watch(() => data.persons, list => {
               <i class="mdi mdi-folder-open-outline" /> <span>{{ name(focus) }}</span> <i class="mdi mdi-chevron-up" />
             </button>
             <div class="zoom">
-              <button aria-label="Zoom out" :disabled="zoom <= 60" @click="zoom -= 10"><i class="mdi mdi-minus" /></button>
+              <button aria-label="Zoom out" :disabled="zoom <= 20" @click="zoom = Math.max(20, zoom - 10)"><i class="mdi mdi-minus" /></button>
               <button class="percentage" aria-label="Reset zoom and center tree" title="Reset and center" @click="zoom = 100; tree?.center()">{{ zoom }}%</button>
-              <button aria-label="Zoom in" :disabled="zoom >= 150" @click="zoom += 10"><i class="mdi mdi-plus" /></button>
+              <button aria-label="Zoom in" :disabled="zoom >= 160" @click="zoom = Math.min(160, zoom + 10)"><i class="mdi mdi-plus" /></button>
             </div>
           </footer>
         </template>
@@ -192,7 +186,7 @@ watch(() => data.persons, list => {
             <label>Email<input v-model="email" type="email" name="email" autocomplete="username" required /></label>
             <label>Password<input v-model="password" name="password" type="password" autocomplete="current-password" required /></label>
             <p v-if="message" role="alert">{{ message }}</p>
-            <button class="pill lime" :disabled="busy">{{ busy ? 'Signing in…' : 'Sign in' }} <i class="mdi mdi-arrow-right" aria-hidden="true" /></button>
+            <button class="pill accent" :disabled="busy">{{ busy ? 'Signing in…' : 'Sign in' }} <i class="mdi mdi-arrow-right" aria-hidden="true" /></button>
           </form>
           <div v-else-if="state === 'error'" role="alert">
             <p>{{ message }}</p>
@@ -211,7 +205,7 @@ watch(() => data.persons, list => {
     <v-dialog :model-value="Boolean(panel)" max-width="480" scrollable @update:model-value="panel = null">
       <section class="sheet" v-if="panel">
         <div class="sheet-heading">
-          <h2>{{ panel === 'people' ? group?.label || 'All people' : panel === 'folder' ? 'Person folder' : 'Account' }}</h2>
+          <h2>{{ panel === 'people' ? 'All people' : panel === 'folder' ? 'Person folder' : 'Account' }}</h2>
           <button class="circle" aria-label="Close" @click="panel = null"><i class="mdi mdi-close" /></button>
         </div>
         <template v-if="panel === 'people'">
@@ -239,7 +233,7 @@ watch(() => data.persons, list => {
             </div>
           </div>
           <div class="actions">
-            <button v-if="person.id !== focus?.id" class="pill lime" @click="select(person)"><i class="mdi mdi-crosshairs-gps" /> Center on tree</button>
+            <button v-if="person.id !== focus?.id" class="pill accent" @click="select(person)"><i class="mdi mdi-crosshairs-gps" /> Center on tree</button>
             <button v-if="canEdit" class="pill dark" @click="edit(person)"><i class="mdi mdi-pencil-outline" />Edit details</button>
           </div>
           <p v-if="person.note" class="note">{{ person.note }}</p>
