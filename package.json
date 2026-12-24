@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
-    "build:preview": "vue-tsc -p joshtest/tsconfig.json && vite build joshtest --base=/joshtest/ --config vite.config.ts --outDir ../dist/joshtest",
+    "build:preview": "vue-tsc -p joshtest/tsconfig.json && vite build joshtest --base=/joshtest/ --config vite.config.ts --outDir ../dist/joshtest && mkdir -p dist/joshtest/family && cp dist/joshtest/index.html dist/joshtest/family/index.html",
     "preview": "vite preview",
     "type-check": "vue-tsc --build --force"
   },
