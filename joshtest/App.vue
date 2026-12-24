@@ -12,7 +12,7 @@ import QuickAdd, { type Quick } from './QuickAdd.vue'
 import PersonPanel from './PersonPanel.vue'
 import LinkEditor, { type Relink } from './LinkEditor.vue'
 import { useEdits, type Link, type LinkForm } from './edits'
-import { name, initials, tell } from './names'
+import { name, initials, tell, birthName } from './names'
 import { testFamily, otherTree } from './mode'
 import { resetTestFamily } from './demo/api'
 
@@ -34,7 +34,7 @@ const drawer = ref<{ id: string | null, editing: boolean } | null>(null)
 const relink = ref<Relink>()
 const query = ref('')
 const results = computed(() => data.persons
-  .filter(p => [p.first_name, p.last_name, p.middle_name, p.nickname, p.maiden_name].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))
+  .filter(p => [p.first_name, p.last_name, p.middle_name, p.nickname, birthName(p, data.persons)?.surname].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))
   .sort(comparePeopleByListName))
 // Editing on the tree: Tree.vue reports what was dropped where; this decides what it means.
 const edits = useEdits()
@@ -278,7 +278,7 @@ watch(() => data.persons, list => {
           <input v-model="query" autofocus class="filter" type="search" aria-label="Search by name" placeholder="Search by name" @keydown.enter="results[0] && select(results[0])" />
           <div class="list">
             <button v-for="p in results" :key="p.id" @click="select(p)">
-              <Avatar :person="p" /><span>{{ name(p) }}<small v-if="p.maiden_name"> née {{ p.maiden_name }}</small><small v-if="tell(p, data.persons)"> · {{ tell(p, data.persons) }}</small></span> <i :class="['mdi', p.id === focus?.id ? 'mdi-crosshairs-gps' : 'mdi-arrow-right']" />
+              <Avatar :person="p" /><span>{{ name(p) }}<small v-if="birthName(p, data.persons)"> née {{ birthName(p, data.persons)!.surname }}</small><small v-if="tell(p, data.persons)"> · {{ tell(p, data.persons) }}</small></span> <i :class="['mdi', p.id === focus?.id ? 'mdi-crosshairs-gps' : 'mdi-arrow-right']" />
             </button>
             <p v-if="!results.length">No matching people.</p>
           </div>

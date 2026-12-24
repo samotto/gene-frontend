@@ -42,3 +42,22 @@ export function option(person: Person, people: Person[]) {
   const detail = tell(person, people)
   return name(person) + (detail ? ' (' + detail + ')' : '')
 }
+
+/**
+ * The surname someone was born with. Uses the one entered for them; otherwise, when their
+ * current surname differs from their parents', takes the father's (or the mother's if no
+ * father is recorded). `guessed` marks the second case so screens can say where it came from.
+ */
+export function birthName(person: Person, people: Person[]): { surname: string, guessed: boolean } | null {
+  const own = String(person.maiden_name ?? '').trim()
+  if (own) return own.toLowerCase() === (person.last_name ?? '').trim().toLowerCase() ? null : { surname: own, guessed: false }
+  const now = (person.last_name ?? '').trim().toLowerCase()
+  if (!now) return null
+  const parents = [person.dadId, person.momId].map(id => people.find(p => p.id === id)).filter((p): p is Person => !!p)
+  const names = parents.map(p => (birthNameOf(p) || p.last_name || '').trim()).filter(Boolean)
+  if (!names.length) return null
+  // Sharing a surname with either parent, or carrying it in a double-barrelled one, means nothing changed.
+  if (names.some(n => now.split(/[\s-]+/).includes(n.toLowerCase()) || n.toLowerCase() === now)) return null
+  return { surname: names[0], guessed: true }
+}
+const birthNameOf = (person: Person) => String(person.maiden_name ?? '').trim()

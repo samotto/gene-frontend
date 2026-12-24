@@ -99,13 +99,13 @@ const role = (slot: Slot) => slot === 'dadId' ? 'Father' : 'Mother'
       <template v-if="!other">
         <div class="pair">
           <label>First name<input v-model="form.first" name="first" autocomplete="off" /></label>
-          <label>Last name<input v-model="form.last" name="last" autocomplete="off" @input="typedLast = true" /></label>
+          <label>Last name <small>current</small><input v-model="form.last" name="last" autocomplete="off" @input="typedLast = true" /></label>
         </div>
         <div class="pair">
           <label>Born<input v-model="form.born" name="born" type="date" /></label>
           <label>Died<input v-model="form.died" name="died" type="date" /></label>
         </div>
-        <label>Birth surname <small>if different, e.g. a maiden name</small><input v-model="form.maiden" name="maiden" autocomplete="off" /></label>
+        <label>Birth surname <small>maiden name, if different</small><input v-model="form.maiden" name="maiden" autocomplete="off" placeholder="Blank uses the parents’ surname" /></label>
       </template>
 
       <fieldset v-if="(kind === 'parent' || kind === 'child') && slots.length > 1">

@@ -4,7 +4,7 @@ import { useDataStore } from '../src/stores/data'
 import type { Event, Person } from '../src/types/models'
 import PersonAttachments from '../src/components/PersonAttachments.vue'
 import Avatar from './Avatar.vue'
-import { name, option } from './names'
+import { name, option, birthName } from './names'
 import { SLOTS, type Edits, type Link } from './edits'
 import type { Relink } from './LinkEditor.vue'
 
@@ -16,6 +16,7 @@ const adds: [Link, string][] = [['parent', 'Parent'], ['sibling', 'Sibling'], ['
 const data = useDataStore()
 const person = computed(() => data.persons.find(p => p.id === props.id))
 const find = (id?: string) => data.persons.find(p => p.id === id)
+const born = computed(() => person.value ? birthName(person.value, data.persons) : null)
 
 // ---- Reading ----
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -143,8 +144,8 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
           <Avatar :person="person" />
           <div>
             <h2>{{ name(person) }}</h2>
-            <p v-if="person.maiden_name || (person.nickname && person.first_name)" class="aka">
-              <template v-if="person.maiden_name">née {{ person.maiden_name }}</template>{{ person.maiden_name && person.nickname && person.first_name ? ' · ' : '' }}<template v-if="person.nickname && person.first_name">“{{ person.nickname }}”</template>
+            <p v-if="born || (person.nickname && person.first_name)" class="aka">
+              <span v-if="born" :title="born.guessed ? 'Taken from their parents’ surname. Enter a birth surname in Edit details to change it.' : undefined">née {{ born.surname }}</span>{{ born && person.nickname && person.first_name ? ' · ' : '' }}<template v-if="person.nickname && person.first_name">“{{ person.nickname }}”</template>
             </p>
             <p class="life">{{ life }}</p>
           </div>
@@ -199,8 +200,8 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
           <label>Middle name<input v-model="form.middle_name" name="middle_name" autocomplete="off" /></label>
         </div>
         <div class="pair">
-          <label>Last name<input v-model="form.last_name" name="last_name" autocomplete="off" /></label>
-          <label>Birth surname<input v-model="form.maiden_name" name="maiden_name" autocomplete="off" placeholder="If different" /></label>
+          <label>Last name <small>the one they use now</small><input v-model="form.last_name" name="last_name" autocomplete="off" /></label>
+          <label>Birth surname <small>if different</small><input v-model="form.maiden_name" name="maiden_name" autocomplete="off" :placeholder="born?.guessed ? born.surname + ' (from parents)' : 'Blank uses the parents’ surname'" /></label>
         </div>
         <label>Nickname<input v-model="form.nickname" name="nickname" autocomplete="off" /></label>
         <div class="pair">
