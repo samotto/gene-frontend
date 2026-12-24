@@ -46,6 +46,9 @@ export function layout(people: Person[], events: Event[], focus: Person) {
   const records = new Map(people.map(p => [p.id, p]))
   const neighbors = new Map(people.map(p => [p.id, [] as { id: string, step: string }[]]))
   const marriages: [string, string][] = []
+  const pair = (a: string, b: string) => [a, b].sort().join('/')
+  const divorced = new Set(events.filter(e => e.type === 'Divorce' && e.pId && e.oId).map(e => pair(e.pId!, e.oId!)))
+  const adopted = new Set(events.filter(e => e.type === 'Adopted By' && e.pId && e.oId).map(e => e.pId + '/' + e.oId))
   for (const child of people) {
     for (const parent of new Set([child.dadId, child.momId])) {
       if (!parent || !records.has(parent) || parent === child.id) continue
@@ -113,7 +116,7 @@ export function layout(people: Person[], events: Event[], focus: Person) {
     }
   }
   const byId = new Map(folders.map(f => [f.person.id, f]))
-  const edges: { from: Folder, to: Folder, marriage: boolean, lane: number }[] = []
+  const edges: { from: Folder, to: Folder, marriage: boolean, lane: number, ended: boolean, adoptive: boolean }[] = []
   // Give each household its own curved rail. Siblings share a rail, but
   // overlapping paths to unrelated children shouldn't read as one line.
   const households = new Map<number, Map<string, number>>()
@@ -127,7 +130,7 @@ export function layout(people: Person[], events: Event[], focus: Person) {
     if (!rails.has(key)) rails.set(key, rails.size)
     for (const id of parents) {
       const from = byId.get(id)!
-      if (from.level !== to.level) edges.push({ from, to, marriage: false, lane: rails.get(key)! })
+      if (from.level !== to.level) edges.push({ from, to, marriage: false, lane: rails.get(key)!, ended: false, adoptive: adopted.has(to.person.id + '/' + id) })
     }
   }
   for (const edge of edges) {
@@ -138,7 +141,7 @@ export function layout(people: Person[], events: Event[], focus: Person) {
     const left = byId.get(a), right = byId.get(b)
     if (!left || !right || left.level !== right.level) continue
     const [from, to] = left.x < right.x ? [left, right] : [right, left]
-    if (!edges.some(e => e.marriage && e.from === from && e.to === to)) edges.push({ from, to, marriage: true, lane: 0 })
+    if (!edges.some(e => e.marriage && e.from === from && e.to === to)) edges.push({ from, to, marriage: true, lane: 0, ended: divorced.has(pair(a, b)), adoptive: false })
   }
   const levels = [...rows.keys()].sort((a, b) => a - b)
   const parents = new Set(edges.filter(edge => !edge.marriage).map(edge => edge.from.person.id))

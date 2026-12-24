@@ -13,6 +13,8 @@ import Tree from './Tree.vue'
 import QuickAdd, { type Quick } from './QuickAdd.vue'
 import { useEdits, otherSlot, type Link, type Slot } from './edits'
 import { name, initials } from './names'
+import { testFamily, otherTree } from './mode'
+import { resetTestFamily } from './demo/api'
 
 const data = useDataStore()
 const state = ref<'loading' | 'login' | 'ready' | 'error'>('loading')
@@ -112,6 +114,11 @@ async function signIn() {
     busy.value = false
   }
 }
+function resetTest() {
+  resetTestFamily()
+  sessionStorage.removeItem(storageKey())
+  window.location.reload()
+}
 async function signOut() {
   try {
     await logout()
@@ -182,14 +189,14 @@ watch(() => data.persons, list => {
           </button>
           <button v-if="canEdit" class="pill accent" aria-label="Add person" @click="edit()"><i class="mdi mdi-plus" /><span>Add person</span></button>
           <button class="pill account" :aria-label="'Account: ' + account.name" :title="account.email" @click="panel = 'account'">
-            {{ initials(account.name || account.email) }}
+            <i v-if="testFamily" class="mdi mdi-test-tube" /><template v-else>{{ initials(account.name || account.email) }}</template>
           </button>
         </nav>
       </header>
       <div class="workspace">
         <template v-if="state === 'ready' && focus">
           <div class="topline">
-            <h1>Family tree</h1>
+            <h1>Family tree<span v-if="testFamily" class="test-chip">Test family</span></h1>
             <div class="key"><span>Blood</span><i class="mdi mdi-crosshairs-gps" aria-hidden="true" /><span>By marriage</span></div>
             <div class="tools">
             <button v-if="canEdit" class="pill fit" :class="{ accent: editing }" :aria-pressed="editing" @click="editing = !editing">
@@ -227,6 +234,7 @@ watch(() => data.persons, list => {
         </template>
         <div v-else class="gate">
           <form v-if="state === 'login'" @submit.prevent="signIn">
+            <a :href="otherTree">Looking for the test family?</a>
             <i class="badge mdi mdi-family-tree" />
             <h1>Sign in to Gene</h1>
             <label>Email<input v-model="email" type="email" name="email" autocomplete="username" required /></label>
@@ -264,10 +272,19 @@ watch(() => data.persons, list => {
           </div>
         </template>
         <template v-else-if="panel === 'account' && account">
-          <h3>{{ account.name }}</h3>
-          <p>{{ account.email }} · {{ account.role }}</p>
-          <p v-if="message" role="alert">{{ message }}</p>
-          <button class="pill dark" @click="signOut"><i class="mdi mdi-logout" /> Sign out</button>
+          <template v-if="testFamily">
+            <h3>Test family</h3>
+            <p>Everyone here is made up. Changes are kept only in this browser and never reach a real family.</p>
+            <button class="pill dark" @click="resetTest"><i class="mdi mdi-restore" /> Reset test family</button>
+            <a class="pill" :href="otherTree"><i class="mdi mdi-account-group-outline" /> Open my real family</a>
+          </template>
+          <template v-else>
+            <h3>{{ account.name }}</h3>
+            <p>{{ account.email }} · {{ account.role }}</p>
+            <p v-if="message" role="alert">{{ message }}</p>
+            <button class="pill dark" @click="signOut"><i class="mdi mdi-logout" /> Sign out</button>
+            <a class="pill" :href="otherTree"><i class="mdi mdi-test-tube" /> Open the test family</a>
+          </template>
         </template>
         <template v-else-if="person">
           <div class="summary">

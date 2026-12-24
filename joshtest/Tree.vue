@@ -207,15 +207,15 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
       <div ref="board" class="board" :class="{ linking: wire, editing }" :style="{ width: 2 * halfWidth + 'px', height: boardH + 'px', transform: 'scale(' + scale + ')' }">
         <svg class="wires" width="100%" height="100%" aria-hidden="true">
           <g :key="focus.id" class="paths">
-            <path v-for="{ from, to, marriage, lane } in tree.edges" :key="from.person.id + '/' + to.person.id"
-              :class="{ marriage }" :d="curve(from, to, marriage, lane)" />
+            <path v-for="{ from, to, marriage, lane, ended, adoptive } in tree.edges" :key="from.person.id + '/' + to.person.id"
+              :class="{ marriage, ended, adoptive }" :d="curve(from, to, marriage, lane)" />
           </g>
           <path v-if="rubber" class="rubber" :class="[wire!.kind, { blocked: wire!.reason }]" :d="rubber" />
         </svg>
-        <template v-for="{from, to, marriage} in tree.edges" :key="from.person.id + '/' + to.person.id">
-          <span v-if="marriage && to.x - from.x < 1.4" class="union"
-            :style="{ top: posY(from.level) + 'px', left: (posX(from.x) + posX(to.x) + (size(from) - size(to))/2) / 2 + 'px' }" title="Marriage">
-            <i class="mdi mdi-heart-outline" />
+        <template v-for="{from, to, marriage, ended} in tree.edges" :key="from.person.id + '/' + to.person.id">
+          <span v-if="marriage && to.x - from.x < 1.4" class="union" :class="{ ended }"
+            :style="{ top: posY(from.level) + 'px', left: (posX(from.x) + posX(to.x) + (size(from) - size(to))/2) / 2 + 'px' }" :title="ended ? 'Divorced' : 'Marriage'">
+            <i class="mdi" :class="ended ? 'mdi-heart-broken-outline' : 'mdi-heart-outline'" />
           </span>
         </template>
         <TransitionGroup name="person">

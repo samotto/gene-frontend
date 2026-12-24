@@ -114,6 +114,12 @@ h1, .sheet h3 { font-size: 28px; line-height: 1.12; font-weight: 540; letter-spa
 .wires { position: absolute; inset: 0; pointer-events: none; }
 .paths { stroke: #7b8693; stroke-width: 1.6; fill: none; animation: connect .5s var(--ease); }
 .paths .marriage { stroke: var(--blue); stroke-dasharray: 4 3; }
+.paths .marriage.ended { stroke: #8b8e87; stroke-dasharray: 2 6; }
+.paths .adoptive { stroke-dasharray: 8 5; }
+.union.ended { background: #8b8e87; }
+.test-chip { margin-left: 12px; padding: 4px 11px; border-radius: 50px; background: var(--ink); color: white; font-size: 13px; font-weight: 600; letter-spacing: 0; vertical-align: middle; }
+.sheet a.pill { text-decoration: none; color: var(--ink); background: var(--paper); align-self: flex-start; }
+.sheet .pill { align-self: flex-start; }
 .connected::after {
   content: '';
   position: absolute;
