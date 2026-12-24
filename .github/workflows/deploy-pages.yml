@@ -25,28 +25,40 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # The homepage is the Josh redesign, built from the pinned commit below.
+      # The original app in this branch's src/ is unchanged and is published under /dad/.
       - run: npm ci
-      - run: npm run build
-      - run: cp dist/index.html dist/404.html
-      # Ship the reviewed Josh preview separately; never merge its app into the homepage.
-      - name: Check out pinned preview
+      - name: Build the original app for /dad/
+        run: |
+          # Built copy only: lets its page addresses work from inside /dad/. The source in the repo is not changed.
+          sed -i 's/createWebHistory()/createWebHistory(import.meta.env.BASE_URL)/' src/router/index.ts
+          grep -q 'createWebHistory(import.meta.env.BASE_URL)' src/router/index.ts
+          npm run build -- --base=/dad/
+          mkdir site
+          mv dist site/dad
+      - name: Check out pinned redesign
         uses: actions/checkout@v4
         with:
-          ref: 39a4812f063107a9287cd243e3c5c3c47c2024e1
+          ref: 65ed2fefc6eefa285c860d1232e61814eaa90d34
           path: preview-source
           persist-credentials: false
-      - name: Install preview dependencies
+      - name: Install redesign dependencies
         working-directory: preview-source
         run: npm ci
-      - name: Build the preview for /joshtest/
+      - name: Build the redesign for the homepage
         working-directory: preview-source
-        run: npm run build:preview
-      - name: Include only the preview's public files
-        run: cp -R preview-source/dist/joshtest dist/joshtest
+        run: npm run build:site
+      - name: Assemble the site
+        run: |
+          cp -R preview-source/dist/site/. site/
+          # Addresses that don't exist as files: anything under /dad/ opens the original app;
+          # old links to the original app's pages are sent on to /dad/.
+          sed 's#<head>#<head><script>if(!location.pathname.startsWith("/dad/"))location.replace("/dad"+location.pathname+location.search+location.hash)</script>#' site/dad/index.html > site/404.html
+          grep -q 'location.replace("/dad"' site/404.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: site
   deploy:
     environment:
       name: github-pages
