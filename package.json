@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
     "build:preview": "vue-tsc -p joshtest/tsconfig.json && vite build joshtest --base=/joshtest/ --config vite.config.ts --outDir ../dist/joshtest && mkdir -p dist/joshtest/family && cp dist/joshtest/index.html dist/joshtest/family/index.html",
+    "build:site": "vue-tsc -p joshtest/tsconfig.json && VITE_SITE=root vite build joshtest --base=/ --config vite.config.ts --outDir ../dist/site && mkdir -p dist/site/joshtest/family && cp dist/site/index.html dist/site/joshtest/index.html && cp dist/site/index.html dist/site/joshtest/family/index.html",
     "preview": "vite preview",
     "type-check": "vue-tsc --build --force"
   },
