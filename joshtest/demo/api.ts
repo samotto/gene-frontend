@@ -6,7 +6,7 @@ import http from '../../src/api/http'
 import type { DataResponse } from '../../src/types/models'
 import { buildFamily, demoAccount } from './family'
 
-const KEY = 'gene:joshtest:test-family:v1'
+const KEY = 'gene:joshtest:test-family:v2'
 type Collection = 'persons' | 'events' | 'locations'
 
 function load(): DataResponse {

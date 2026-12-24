@@ -4,7 +4,7 @@
 // tree gets exercised on the hard cases before real families hit them.
 import type { DataResponse, Event, Location, Person } from '../../src/types/models'
 
-type Opt = { mid?: string, nick?: string, b?: string, d?: string, dad?: Person, mom?: Person, note?: string }
+type Opt = { mid?: string, nick?: string, maiden?: string, b?: string, d?: string, dad?: Person, mom?: Person, note?: string }
 
 export function buildFamily(): DataResponse {
   const persons: Person[] = [], events: Event[] = [], locations: Location[] = []
@@ -13,6 +13,7 @@ export function buildFamily(): DataResponse {
   function P(first: string, last: string, o: Opt = {}) {
     const person: Person = { id: id(), first_name: first, last_name: last, middle_name: o.mid ?? '', nickname: o.nick ?? '',
       dob: o.b ?? '', dod: o.d ?? '', dadId: o.dad?.id ?? '', momId: o.mom?.id ?? '', note: o.note ?? '' }
+    if (o.maiden) person.maiden_name = o.maiden
     persons.push(person)
     return person
   }
@@ -135,7 +136,7 @@ export function buildFamily(): DataResponse {
   const kenji = P('Kenji', 'Nakamura', { b: '1875', d: '1950', dad: hiroshi, mom: clementine })
   P('Sakura', 'Nakamura', { nick: 'Sadie', b: '1878', d: '1969', dad: hiroshi, mom: clementine })
   const gustav = P('Gustav', 'Brandt', { b: '1840', d: '1905' })
-  const mathilde = P('Mathilde', 'Brandt', { b: '1846', d: '1931', note: 'Maiden name not recorded.' })
+  const mathilde = P('Mathilde', 'Brandt', { maiden: 'Vogel', b: '1846', d: '1931' })
   wed(gustav, mathilde, '1866')
   const ottilie = P('Ottilie', 'Brandt', { b: '1868', d: '1951', dad: gustav, mom: mathilde })
   const wilhelmina = P('Wilhelmina', 'Brandt', { nick: 'Minna', b: '1872', d: '1960', dad: gustav, mom: mathilde })
@@ -175,6 +176,7 @@ export function buildFamily(): DataResponse {
 
   // Generation 10
   const samuel = P('Samuel', 'Okonkwo', { b: '1920', d: '1998' })
+  P('Walter', 'Ashgrove', { b: '1963', dad: walter, mom: agnes, note: 'Named for his father, who was 71 when he was born.' })
   wed(dorothy, samuel, '1946-06-01', { loc: city })
   const grace = P('Grace', 'Okonkwo', { b: '1948-10-10', dad: samuel, mom: dorothy })
   P('Michael', 'Okonkwo', { b: '1951', d: '2019', dad: samuel, mom: dorothy, note: 'Parkinson’s disease.' })
