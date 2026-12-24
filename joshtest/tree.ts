@@ -222,11 +222,25 @@ export function layout(people: Person[], events: Event[], focus: Person, solo = 
     const [from, to] = left.x < right.x ? [left, right] : [right, left]
     if (!edges.some(e => e.marriage && e.from === from && e.to === to)) edges.push({ from, to, marriage: true, lane: 0, ended: divorced.has(pair(a, b)), adoptive: false, year: wed, endYear: divorced.get(pair(a, b)) ?? '' })
   }
+  // Long marriage lines run under a row of cards. Where two of them would cover the same
+  // stretch they are stacked on separate tracks, nearest-first, so each can be followed.
+  const tracks = new Map<number, number>()
+  const long = edges.filter(e => e.marriage && e.to.x - e.from.x >= 1.4).sort((a, b) => a.from.x - b.from.x || a.to.x - b.to.x)
+  const ends = new Map<number, number[]>()
+  for (const edge of long) {
+    const used = ends.get(edge.from.level) ?? []
+    ends.set(edge.from.level, used)
+    let track = used.findIndex(end => end < edge.from.x)
+    if (track < 0) track = used.length
+    used[track] = edge.to.x
+    edge.lane = track
+    tracks.set(edge.from.level, used.length)
+  }
   // Lists are pinned to the screen edges, ordered from the oldest generation down.
   const lists = [...rosters.values()].sort((a, b) => a.order - b.order)
   const levels = [...rows.keys()].sort((a, b) => a - b)
   const parents = new Set(edges.filter(edge => !edge.marriage).map(edge => edge.from.person.id))
   // People with no recorded link to anyone on this tree.
   const loose = people.filter(p => !all.has(p.id))
-  return { folders, edges, levels, parents, adoptees, lists, loose, hidden }
+  return { folders, edges, levels, parents, adoptees, lists, loose, hidden, tracks }
 }

@@ -138,6 +138,11 @@ h1, .sheet h3 { font-size: 28px; line-height: 1.12; font-weight: 540; letter-spa
 .wires { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .paths { stroke: #7b8693; stroke-width: 1.6; fill: none; animation: connect .5s var(--ease); }
 .paths .marriage { stroke: var(--blue); stroke-dasharray: 4 3; }
+/* Stacked marriage lines each get their own tint, shared with their label. */
+.paths .marriage.t1 { stroke: #0b8577; }
+.paths .marriage.t2 { stroke: #7d4fd0; }
+.wed-note.t1:not(.ended) { color: #0b8577; }
+.wed-note.t2:not(.ended) { color: #7d4fd0; }
 .paths .marriage.ended { stroke: #8b8e87; stroke-dasharray: 2 6; }
 .paths .adoptive { stroke-dasharray: 8 5; }
 .union.ended { background: #8b8e87; }

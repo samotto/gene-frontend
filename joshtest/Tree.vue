@@ -214,7 +214,8 @@ const apart = (from: Folder, to: Folder) => to.x - from.x >= 1.4
 const over = ref('')
 const revise = (kind: 'marriage' | 'parent', a: Folder, b: Folder, event: MouseEvent) =>
   props.editing && emit('relink', { kind, a: real(a.person), b: real(b.person), x: event.clientX, y: event.clientY })
-const railY = (f: Folder) => posY(f.level) + cardH.value / 2 + 10
+const STEP = 13
+const railY = (f: Folder, track = 0) => posY(f.level) + cardH.value / 2 + 10 + Math.min(track, 3) * STEP
 // Several long marriage lines can leave one card; their labels would pile up there, so each is named at its far end instead.
 const alone = (f: Folder, end: 'from' | 'to') => tree.value.edges.filter(e => e.marriage && apart(e.from, e.to) && e[end] === f).length === 1
 
@@ -316,7 +317,9 @@ defineExpose({ center, fit, zoomBy, resetZoom, startNew: (event: PointerEvent) =
 function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
   const x = posX(a.x), y = posY(a.level), tx = posX(b.x), ty = posY(b.level)
   if (marriage && b.x - a.x < 1.4) return `M${x} ${y} H${tx}`
-  const mid = marriage ? y + cardH.value / 2 + 10 : (y + ty) / 2 - 2 + lane * (row.value - cardH.value - 48)
+  // Lines down to children give way to any stacked marriage lines under the parents' row.
+  const extra = marriage ? 0 : Math.min((tree.value.tracks.get(Math.min(a.level, b.level)) ?? 1) - 1, 3) * STEP * Math.sign(ty - y)
+  const mid = marriage ? railY(a, lane) : (y + ty) / 2 - 2 + extra / 2 + lane * (row.value - cardH.value - 48 - Math.abs(extra))
   const radius = Math.min(20, Math.abs(tx - x) / 2, Math.abs(mid - y) - cardH.value / 2 - 2, Math.abs(ty - mid) - cardH.value / 2 - 2)
   const dx = Math.sign(tx - x) * radius
   if (!dx) return 'M' + x + ' ' + y + 'V' + ty
@@ -386,7 +389,7 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
         <svg class="wires" width="100%" height="100%" aria-hidden="true">
           <g :key="focus.id" class="paths">
             <path v-for="{ from, to, marriage, lane, ended, adoptive } in drawn" :key="from.person.id + '/' + to.person.id"
-              :class="{ marriage, ended, adoptive, lit: lit(from, to), over: over === from.person.id + '/' + to.person.id }" :d="curve(from, to, marriage, lane)" />
+              :class="[{ marriage, ended, adoptive, lit: lit(from, to), over: over === from.person.id + '/' + to.person.id }, marriage && 't' + lane % 3]" :d="curve(from, to, marriage, lane)" />
           </g>
           <g v-if="editing && !wire">
             <path v-for="{ from, to, marriage, lane } in tree.edges" :key="from.person.id + '/' + to.person.id" class="hit" :d="curve(from, to, marriage, lane)"
@@ -396,12 +399,12 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
           </g>
           <path v-if="rubber" class="rubber" :class="[wire!.kind, { blocked: wire!.reason }]" :d="rubber" />
         </svg>
-        <template v-for="{from, to, marriage, ended, year, endYear} in tree.edges" :key="from.person.id + '/' + to.person.id">
+        <template v-for="{from, to, marriage, ended, year, endYear, lane} in tree.edges" :key="from.person.id + '/' + to.person.id">
           <template v-if="marriage && apart(from, to)">
-            <span v-if="alone(from, 'from')" class="wed-note" :class="{ ended, lit: lit(from, to) }" @click="revise('marriage', from, to, $event)" :style="{ top: railY(from) + 'px', left: posX(from.x) + 14 + 'px' }">
+            <span v-if="alone(from, 'from')" class="wed-note" :class="[{ ended, lit: lit(from, to) }, 't' + lane % 3]" @click="revise('marriage', from, to, $event)" :style="{ top: railY(from, lane) + 'px', left: posX(from.x) + 14 + 'px' }">
               <i class="mdi" :class="ended ? 'mdi-heart-broken' : 'mdi-heart'" /> {{ name(to.person) }}<template v-if="ended"> · div. {{ endYear }}</template><template v-else-if="year"> · {{ year }}</template>
             </span>
-            <span v-if="alone(to, 'to')" class="wed-note end" :class="{ ended, lit: lit(from, to) }" @click="revise('marriage', from, to, $event)" :style="{ top: railY(from) + 'px', left: posX(to.x) - 14 + 'px' }">
+            <span v-if="alone(to, 'to')" class="wed-note end" :class="[{ ended, lit: lit(from, to) }, 't' + lane % 3]" @click="revise('marriage', from, to, $event)" :style="{ top: railY(from, lane) + 'px', left: posX(to.x) - 14 + 'px' }">
               <i class="mdi" :class="ended ? 'mdi-heart-broken' : 'mdi-heart'" /> {{ name(from.person) }}<template v-if="ended"> · div. {{ endYear }}</template><template v-else-if="year"> · {{ year }}</template>
             </span>
           </template>
