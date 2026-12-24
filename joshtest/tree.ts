@@ -251,31 +251,62 @@ export function layout(people: Person[], events: Event[], focus: Person, solo = 
       if (groupOf.get(prev) === groupOf.get(f)) return 1 + wide
       return 1 + wide + gapBetween(seats.filter(g => groupOf.get(g) === groupOf.get(prev)), seats.filter(g => groupOf.get(g) === groupOf.get(f)))
     })
-    // As close to where each should line up as the neighbours allow: pushed outward from
-    // the left, then from the right, and settled halfway between the two.
-    // A couple lines up as one: centred on where its members agree they belong.
+    // Brothers and sisters (with their partners) line up as one set, centred on where
+    // they belong: under their parents, or over their children.
     const lead = new Map<number, Folder>()
     for (const f of households.keys()) lead.set(groupOf.get(f)!, f)
     const want: (number | undefined)[] = seats.map(() => undefined)
-    for (const [group, leader] of lead) {
-      const target = aim(leader)
-      if (target === undefined) continue
-      const members = seats.map((f, i) => ({ f, i })).filter(s => groupOf.get(s.f) === group)
-      const agree = members.filter(s => s.f === leader || Math.abs((own.get(s.f) ?? Infinity) - target) < 1.5)
-      const centre = agree.reduce((sum, s) => sum + (s.f === leader ? target : own.get(s.f)!), 0) / agree.length
-      // Offsets inside the couple follow the room each card needs, so nobody is squeezed.
-      const offset = new Map<number, number>()
-      members.forEach((s, n) => offset.set(s.i, n ? offset.get(members[n - 1].i)! + room[s.i] : 0))
-      const middle = agree.reduce((sum, s) => sum + offset.get(s.i)!, 0) / agree.length
-      for (const s of members) want[s.i] = centre + (offset.get(s.i)! - middle)
+    for (let start = 0; start < seats.length;) {
+      const target = aim(lead.get(groupOf.get(seats[start])!)!)
+      let end = start
+      while (end + 1 < seats.length && (groupOf.get(seats[end + 1]) === groupOf.get(seats[end])
+        || (target !== undefined && aim(lead.get(groupOf.get(seats[end + 1])!)!) === target))) end++
+      if (target !== undefined) {
+        // Offsets follow the room each card needs, so nobody is squeezed.
+        const offset: number[] = []
+        for (let i = start; i <= end; i++) offset[i] = i === start ? 0 : offset[i - 1] + room[i]
+        const agree: number[] = []
+        for (let i = start; i <= end; i++) if (Math.abs((own.get(seats[i]) ?? Infinity) - target) < 1.5) agree.push(i)
+        if (!agree.length) agree.push(start)
+        const middle = agree.reduce((sum, i) => sum + offset[i], 0) / agree.length
+        for (let i = start; i <= end; i++) want[i] = target + offset[i] - middle
+      }
+      start = end + 1
     }
-    const fromLeft: number[] = [], fromRight: number[] = []
-    for (let i = 0; i < seats.length; i++) fromLeft[i] = Math.max(want[i] ?? -Infinity, i ? fromLeft[i - 1] + room[i] : -Infinity)
-    for (let i = seats.length - 1; i >= 0; i--) fromRight[i] = Math.min(want[i] ?? Infinity, i < seats.length - 1 ? fromRight[i + 1] - room[i + 1] : Infinity)
-    seats.forEach((f, i) => {
-      const lo = fromLeft[i], hi = fromRight[i]
-      f.x = Number.isFinite(lo) && Number.isFinite(hi) ? (lo + hi) / 2 : Number.isFinite(lo) ? lo : Number.isFinite(hi) ? hi : i
-    })
+    // The selected person's own line is seated first, exactly where it lines up: their
+    // children under them, their parents over them. Everyone else in the row then takes
+    // the nearest free seat working outward, so a crowded branch never shoves the direct
+    // line aside.
+    const direct = (f: Folder) => f.side === 'focus' || (level > 0 ? lineage.get(f.person.id)?.has(focus.id) ?? line(f.person.id).has(focus.id) : line(focus.id).has(f.person.id))
+    const known = seats.map((_, i) => i).filter(i => want[i] !== undefined)
+    let core = known.filter(i => direct(seats[i]))
+    if (!core.length && known.length) core = [known.reduce((best, i) => Math.abs(want[i]!) < Math.abs(want[best]!) ? i : best)]
+    const first = core.length ? Math.min(...core) : 0, last = core.length ? Math.max(...core) : 0
+    const xs: number[] = []
+    xs[first] = want[first] ?? 0
+    for (let i = first + 1; i <= last; i++) xs[i] = Math.max(want[i] ?? -Infinity, xs[i - 1] + room[i])
+    // Each side beyond them settles halfway between "as far in as it can go" and "as far
+    // out as it gets pushed", but never closer than the cards in between allow.
+    const settle = (from: number, to: number, step: 1 | -1) => {
+      const ids: number[] = []
+      for (let i = from; step > 0 ? i <= to : i >= to; i += step) ids.push(i)
+      if (!ids.length) return
+      const gap = (n: number) => step > 0 ? room[ids[n]] : room[ids[n - 1]]
+      const aimAt = (n: number) => want[ids[n]] === undefined ? undefined : step * want[ids[n]]!
+      const edge = step * xs[from - step]
+      const packed: number[] = [], near: number[] = [], far: number[] = []
+      ids.forEach((_, n) => { packed[n] = (n ? packed[n - 1] : edge) + (n ? gap(n) : step > 0 ? room[ids[0]] : room[from + 1]) })
+      ids.forEach((_, n) => { near[n] = Math.max(aimAt(n) ?? -Infinity, n ? near[n - 1] + gap(n) : -Infinity) })
+      for (let n = ids.length - 1; n >= 0; n--) far[n] = Math.min(aimAt(n) ?? Infinity, n < ids.length - 1 ? far[n + 1] - gap(n + 1) : Infinity)
+      ids.forEach((i, n) => {
+        const lo = near[n], hi = far[n]
+        const middle = Number.isFinite(lo) && Number.isFinite(hi) ? (lo + hi) / 2 : Number.isFinite(lo) ? lo : Number.isFinite(hi) ? hi : packed[n]
+        xs[i] = step * Math.max(middle, packed[n])
+      })
+    }
+    settle(last + 1, seats.length - 1, 1)
+    settle(first - 1, 0, -1)
+    seats.forEach((f, i) => { f.x = xs[i] })
     for (const f of row) seated.set(f.person.id, f)
   }
   const byId = new Map(folders.map(f => [f.person.id, f]))
