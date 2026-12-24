@@ -137,8 +137,9 @@ export function layout(people: Person[], events: Event[], focus: Person, solo = 
   }
 
   // Order each wing from the center out. Keep members of the same branch
-  // together, with a larger gutter before more distant relatives. A married
-  // couple always sits side by side: current partners first, former ones after.
+  // together, with a larger gutter before more distant relatives. Blood stays
+  // left and marriage right, always; within a side a married couple sits
+  // together, current partners first and former ones after.
   const mates = new Map<string, { id: string, ended: boolean }[]>()
   for (const [a, b] of marriages) {
     for (const [one, two] of [[a, b], [b, a]]) mates.set(one, [...mates.get(one) ?? [], { id: two, ended: divorced.has(pair(a, b)) }])
@@ -172,7 +173,7 @@ export function layout(people: Person[], events: Event[], focus: Person, solo = 
         for (let current = queue.shift(); current; current = queue.shift()) {
           const partners = (mates.get(current.person.id) ?? [])
             .map(mate => ({ folder: here.get(mate.id), ended: mate.ended }))
-            .filter((mate): mate is { folder: Folder, ended: boolean } => !!mate.folder && mate.folder.side !== 'focus' && !placed.has(mate.folder))
+            .filter((mate): mate is { folder: Folder, ended: boolean } => !!mate.folder && mate.folder.side === side && !placed.has(mate.folder))
             .sort((a, b) => +a.ended - +b.ended)
           for (const mate of partners) { place(mate.folder); queue.push(mate.folder) }
         }
