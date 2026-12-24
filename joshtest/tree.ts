@@ -136,14 +136,22 @@ export function layout(people: Person[], events: Event[], focus: Person, solo = 
     folders.push(folder)
   }
 
-  // Order each wing from the center out. Blood stays left and marriage right,
-  // always; within a side a married couple sits together, current partners
-  // first and former ones after. Space between neighbours shows how close they
-  // are: siblings touch, other blood relatives get a small gap, and families
-  // with no blood between them get a wide one.
+  // Seating. The selected person is the centre; their father's family spreads to the
+  // left and their mother's to the right. Brothers and sisters sit just left of them and
+  // partners just right, with a partner's own family beyond. Every other row lines up
+  // with the row nearer the centre: children under their parents, parents over their
+  // children. A married couple sits together, current partners before former ones.
+  // Space between neighbours shows how close they are: siblings and couples touch,
+  // other blood relatives get a small gap, unrelated families a wide one.
   const mates = new Map<string, { id: string, ended: boolean }[]>()
   for (const [a, b] of marriages) {
     for (const [one, two] of [[a, b], [b, a]]) mates.set(one, [...mates.get(one) ?? [], { id: two, ended: divorced.has(pair(a, b)) }])
+  }
+  // Two people with a child together sit together too, married or not.
+  for (const child of people) {
+    const a = child.dadId, b = child.momId
+    if (!a || !b || a === b || !records.has(a) || !records.has(b) || (mates.get(a) ?? []).some(mate => mate.id === b)) continue
+    for (const [one, two] of [[a, b], [b, a]]) mates.set(one, [...mates.get(one) ?? [], { id: two, ended: false }])
   }
   const lineage = new Map<string, Set<string>>()
   const line = (id: string): Set<string> => {
@@ -159,69 +167,115 @@ export function layout(people: Person[], events: Event[], focus: Person, solo = 
   const kin = (a: Person, b: Person) => { const mine = line(a.id); for (const id of line(b.id)) if (mine.has(id)) return true; return false }
   // Two people who each married the same person (a spouse and a former spouse) belong to one household.
   const sharesPartner = (a: Person, b: Person) => (mates.get(a.id) ?? []).some(one => (mates.get(b.id) ?? []).some(two => one.id === two.id))
-  const gapAfter = (group: Folder[], next: Folder) => !group.length || group.some(g => sharesParent(g.person, next.person) || sharesPartner(g.person, next.person)) ? 0
-    : group.some(g => kin(g.person, next.person)) ? .35 : .85
+  const married = (a: Person, b: Person) => (mates.get(a.id) ?? []).some(mate => mate.id === b.id)
+  const close = (a: Person, b: Person) => sharesParent(a, b) || sharesPartner(a, b) || married(a, b)
+  const gapBetween = (before: Folder[], after: Folder[]) => before.some(a => after.some(b => close(a.person, b.person))) ? 0
+    : before.some(a => after.some(b => kin(a.person, b.person))) ? .35 : .85
+
+  // Which part of the family each person belongs to, as a position from left to right:
+  // -2 father's side, -1 brothers and sisters, 0 the selected person and their descendants,
+  // 1 partners and their families, 2 mother's side. People who married in take the part
+  // of whoever they are attached to.
+  const part = new Map<string, number>()
+  const fathers = focus.dadId && records.has(focus.dadId) ? line(focus.dadId) : new Set<string>()
+  const mothers = focus.momId && records.has(focus.momId) ? line(focus.momId) : new Set<string>()
+  const shares = (mine: Set<string>, theirs: Set<string>) => { for (const id of theirs) if (mine.has(id)) return true; return false }
+  for (const id of blood.keys()) {
+    const theirs = line(id)
+    const viaDad = shares(fathers, theirs), viaMom = shares(mothers, theirs)
+    part.set(id, id === focus.id || theirs.has(focus.id) ? 0 : viaDad && viaMom ? -1 : viaDad ? -2 : viaMom ? 2 : -1)
+  }
+  // The parents themselves always take their own sides, even when the two families are related.
+  if (focus.dadId && part.has(focus.dadId)) part.set(focus.dadId, -2)
+  if (focus.momId && part.has(focus.momId) && focus.momId !== focus.dadId) part.set(focus.momId, 2)
+  for (const [id, path] of [...all].sort((p, q) => p[1].distance - q[1].distance)) {
+    if (part.has(id)) continue
+    const via = (neighbors.get(id) ?? []).map(n => n.id).filter(n => part.has(n) && all.get(n)!.distance < path.distance)
+      .sort((p, q) => all.get(p)!.distance - all.get(q)!.distance)[0]
+    const from = via === undefined ? 1 : part.get(via)!
+    part.set(id, via === focus.id || (from === 0 && path.steps.startsWith('M')) ? 1 : from)
+  }
+  const partOf = (f: Folder) => part.get(f.person.id) ?? 1
   const exOfFocus = (f: Folder) => +divorced.has(pair(focus.id, f.person.id))
-  // Rows are seated from the selected person's row outward, so each row can line up with
-  // the one before it: children sit under their parents and parents over their children.
-  // A row only drifts from that when the seats are already taken (or the blood-left,
-  // marriage-right rule says otherwise).
+
   const seated = new Map<string, Folder>()
   const order = [...rows.keys()].sort((p, q) => Math.abs(p) - Math.abs(q) || p - q)
   for (const level of order) {
     const row = rows.get(level)!
     const here = new Map(row.map(f => [f.person.id, f]))
-    const placed = new Set<Folder>()
-    for (const side of ['blood', 'water'] as const) {
-      const route = (f: Folder) => (side === 'blood' ? blood : all).get(f.person.id)!
-      // Where this person's parents (rows below the centre) or children (rows above it) already sit, on this side.
-      const anchors = (f: Folder) => {
-        const ids = level > 0 ? [f.person.dadId, f.person.momId]
-          : level < 0 ? people.filter(p => p.dadId === f.person.id || p.momId === f.person.id).map(p => p.id) : []
-        return ids.map(id => id && seated.get(id)).filter((s): s is Folder => !!s && Math.abs(s.level - level) === 1 && (s.side === side || s.side === 'focus'))
-      }
-      const own = new Map<Folder, number>()
-      for (const f of row) {
-        const list = f.side === side ? anchors(f) : []
-        if (list.length) own.set(f, list.reduce((sum, s) => sum + Math.abs(s.x), 0) / list.length)
-      }
-      // Someone with nobody to line up with stays beside a brother or sister who has.
-      const aim = (f: Folder) => own.get(f) ?? row.map(s => s.side === side && sharesParent(s.person, f.person) ? own.get(s) : undefined).find(v => v !== undefined)
-      const wing = row.filter(f => f.side === side)
-        .sort((a, b) => (aim(a) ?? Infinity) - (aim(b) ?? Infinity) || route(a).distance - route(b).distance || exOfFocus(a) - exOfFocus(b))
-      let x = level === 0 ? 1.16 : .58
-      let group: Folder[] = []
-      const place = (folder: Folder) => {
-        placed.add(folder)
-        folder.x = side === 'blood' ? -x : x
-        x += 1
-      }
-      const partnersOf = (folder: Folder) => (mates.get(folder.person.id) ?? [])
-        .map(mate => ({ folder: here.get(mate.id), ended: mate.ended }))
-        .filter((mate): mate is { folder: Folder, ended: boolean } => !!mate.folder && mate.folder.side === side && !placed.has(mate.folder))
-        .sort((a, b) => +a.ended - +b.ended)
-      let run: number | undefined
-      const seat = (folder: Folder) => {
-        if (placed.has(folder)) return
-        x += gapAfter(group, folder)
-        // The first of a set of brothers and sisters starts far enough out that the set is centred on its anchor.
-        const target = aim(folder)
-        if (target !== undefined && target !== run) {
-          const set = new Set<Folder>()
-          for (const f of wing) if (!placed.has(f) && aim(f) === target) { set.add(f); for (const mate of partnersOf(f)) set.add(mate.folder) }
-          x = Math.max(x, target - (set.size - 1) / 2)
-        }
-        run = target
-        group = [folder]
-        place(folder)
-        // Their own partners come first, then those partners' other partners.
-        const queue = [folder]
-        for (let current = queue.shift(); current; current = queue.shift()) {
-          for (const mate of partnersOf(current)) { place(mate.folder); queue.push(mate.folder); group.push(mate.folder) }
-        }
-      }
-      for (const folder of wing) seat(folder)
+    // Where this person's parents (rows below the centre) or children (rows above it) already sit.
+    const own = new Map<Folder, number>()
+    for (const f of row) {
+      if (f.side === 'focus') { own.set(f, 0); continue }
+      const ids = level > 0 ? [f.person.dadId, f.person.momId]
+        : level < 0 ? people.filter(p => p.dadId === f.person.id || p.momId === f.person.id).map(p => p.id) : []
+      const list = ids.map(id => id && seated.get(id)).filter((s): s is Folder => !!s && Math.abs(s.level - level) === 1)
+      if (list.length) own.set(f, list.reduce((sum, s) => sum + s.x, 0) / list.length)
     }
+    // Someone with nobody to line up with stays beside a brother or sister who has.
+    const aim = (f: Folder) => own.get(f) ?? (level === 0 ? undefined : row.map(s => sharesParent(s.person, f.person) ? own.get(s) : undefined).find(v => v !== undefined))
+    const distance = (f: Folder) => (blood.get(f.person.id) ?? all.get(f.person.id)!).distance
+    // Left to right: by where they line up, then by part of the family, nearest the centre innermost.
+    const key = (f: Folder) => level === 0 ? partOf(f) * 1e3 : aim(f) ?? Math.sign(partOf(f) || 1) * 1e6
+    const inward = (f: Folder) => (partOf(f) < 0 ? -1 : 1) * (distance(f) + exOfFocus(f) / 2)
+    const sorted = [...row].sort((a, b) => key(a) - key(b) || partOf(a) - partOf(b) || inward(a) - inward(b))
+    // Each couple or household is built around its member nearest the selected person.
+    const nearest = [...row].sort((a, b) => +(a.side === 'water') - +(b.side === 'water') || distance(a) - distance(b))
+    // Couples are kept together: a partner sits on the outer side, unless they belong further in.
+    const seats: Folder[] = [], groupOf = new Map<Folder, number>(), taken = new Set<Folder>()
+    let groups = 0
+    const partners = (f: Folder) => (mates.get(f.person.id) ?? [])
+      .map(mate => ({ folder: here.get(mate.id), ended: mate.ended }))
+      .filter((mate): mate is { folder: Folder, ended: boolean } => !!mate.folder && !taken.has(mate.folder) && mate.folder.side !== 'focus')
+      .sort((a, b) => +a.ended - +b.ended)
+    const gather = (f: Folder, group: number): Folder[] => {
+      taken.add(f)
+      groupOf.set(f, group)
+      const before: Folder[] = [], after: Folder[] = []
+      for (const mate of partners(f)) {
+        if (taken.has(mate.folder)) continue
+        const outerLeft = partOf(mate.folder) !== partOf(f) ? partOf(mate.folder) < partOf(f) : partOf(f) < 0
+        const set = gather(mate.folder, group)
+        if (outerLeft) before.unshift(...set); else after.push(...set)
+      }
+      return [...before, f, ...after]
+    }
+    const households = new Map<Folder, Folder[]>()
+    for (const f of nearest) if (!taken.has(f)) households.set(f, gather(f, groups++))
+    for (const f of sorted) if (households.has(f)) seats.push(...households.get(f)!)
+    // Room each card needs from the one before it.
+    const room = seats.map((f, i) => {
+      if (!i) return 0
+      const prev = seats[i - 1]
+      const wide = f.side === 'focus' || prev.side === 'focus' ? .16 : 0
+      if (groupOf.get(prev) === groupOf.get(f)) return 1 + wide
+      return 1 + wide + gapBetween(seats.filter(g => groupOf.get(g) === groupOf.get(prev)), seats.filter(g => groupOf.get(g) === groupOf.get(f)))
+    })
+    // As close to where each should line up as the neighbours allow: pushed outward from
+    // the left, then from the right, and settled halfway between the two.
+    // A couple lines up as one: centred on where its members agree they belong.
+    const lead = new Map<number, Folder>()
+    for (const f of households.keys()) lead.set(groupOf.get(f)!, f)
+    const want: (number | undefined)[] = seats.map(() => undefined)
+    for (const [group, leader] of lead) {
+      const target = aim(leader)
+      if (target === undefined) continue
+      const members = seats.map((f, i) => ({ f, i })).filter(s => groupOf.get(s.f) === group)
+      const agree = members.filter(s => s.f === leader || Math.abs((own.get(s.f) ?? Infinity) - target) < 1.5)
+      const centre = agree.reduce((sum, s) => sum + (s.f === leader ? target : own.get(s.f)!), 0) / agree.length
+      // Offsets inside the couple follow the room each card needs, so nobody is squeezed.
+      const offset = new Map<number, number>()
+      members.forEach((s, n) => offset.set(s.i, n ? offset.get(members[n - 1].i)! + room[s.i] : 0))
+      const middle = agree.reduce((sum, s) => sum + offset.get(s.i)!, 0) / agree.length
+      for (const s of members) want[s.i] = centre + (offset.get(s.i)! - middle)
+    }
+    const fromLeft: number[] = [], fromRight: number[] = []
+    for (let i = 0; i < seats.length; i++) fromLeft[i] = Math.max(want[i] ?? -Infinity, i ? fromLeft[i - 1] + room[i] : -Infinity)
+    for (let i = seats.length - 1; i >= 0; i--) fromRight[i] = Math.min(want[i] ?? Infinity, i < seats.length - 1 ? fromRight[i + 1] - room[i + 1] : Infinity)
+    seats.forEach((f, i) => {
+      const lo = fromLeft[i], hi = fromRight[i]
+      f.x = Number.isFinite(lo) && Number.isFinite(hi) ? (lo + hi) / 2 : Number.isFinite(lo) ? lo : Number.isFinite(hi) ? hi : i
+    })
     for (const f of row) seated.set(f.person.id, f)
   }
   const byId = new Map(folders.map(f => [f.person.id, f]))
