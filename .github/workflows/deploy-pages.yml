@@ -39,7 +39,7 @@ jobs:
       - name: Check out pinned redesign
         uses: actions/checkout@v4
         with:
-          ref: e04ca590b4064935596df0f761656e0d31ff2436
+          ref: 5bf52d0197b8da63aee3810ffe4d93b42d9e2f22
           path: preview-source
           persist-credentials: false
       - name: Install redesign dependencies
