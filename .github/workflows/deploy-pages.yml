@@ -2,7 +2,7 @@ name: Deploy frontend
 
 on:
   push:
-    branches: [Josh]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -19,12 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: main
-      - uses: actions/checkout@v4
-        with:
-          ref: Josh
-          path: sandbox
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -32,7 +26,6 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: cp dist/index.html dist/404.html
-      - run: cp -R sandbox/joshtest dist/joshtest
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
