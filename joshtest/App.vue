@@ -6,11 +6,11 @@ import http from '../src/api/http'
 import { useDataStore } from '../src/stores/data'
 import type { Person } from '../src/types/models'
 import { comparePeopleByListName } from '../src/utils/person'
-import PersonView from '../src/views/PersonView.vue'
-import PersonAttachments from '../src/components/PersonAttachments.vue'
 import Avatar from './Avatar.vue'
 import Tree from './Tree.vue'
 import QuickAdd, { type Quick } from './QuickAdd.vue'
+import PersonPanel from './PersonPanel.vue'
+import LinkEditor, { type Relink } from './LinkEditor.vue'
 import { useEdits, type Link, type LinkForm } from './edits'
 import { name, initials } from './names'
 import { testFamily, otherTree } from './mode'
@@ -29,18 +29,13 @@ const zoom = ref(80)
 const focus = computed(() => data.persons.find(p => p.id === data.selectedPersonId))
 const past = ref<string[]>([])
 const future = ref<string[]>([])
-const panel = ref<'people' | 'folder' | 'account' | null>(null)
-const editor = ref(false)
-const editingId = ref<string | null>(null)
-const person = ref<Person>()
+const panel = ref<'people' | 'account' | null>(null)
+const drawer = ref<{ id: string | null, editing: boolean } | null>(null)
+const relink = ref<Relink>()
 const query = ref('')
 const results = computed(() => data.persons
   .filter(p => [p.first_name, p.last_name, p.middle_name, p.nickname].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))
   .sort(comparePeopleByListName))
-const events = computed(() => data.events
-  .filter(e => e.pId === person.value?.id || e.oId === person.value?.id)
-  .sort((a,b) => (a.date || '').localeCompare(b.date || '')))
-
 // Editing on the tree: Tree.vue reports what was dropped where; this decides what it means.
 const edits = useEdits()
 const editing = ref(false)
@@ -70,11 +65,6 @@ function timeTravel() {
   year.value = year.value === null ? span.value.max : null
   if (year.value !== null) editing.value = false
 }
-function otherName(id?: string) {
-  const other = data.persons.find(p => p.id === id)
-  return other ? name(other) : ''
-}
-
 function storageKey() {
   return 'gene:joshtest:focus:' + account.value?.id
 }
@@ -136,13 +126,19 @@ function browse() {
   panel.value = 'people'
 }
 function open(p: Person) {
-  person.value = p
-  panel.value = 'folder'
+  panel.value = null
+  drawer.value = { id: p.id, editing: false }
 }
 function edit(p?: Person) {
   panel.value = null
-  editingId.value = p?.id ?? null
-  editor.value = true
+  drawer.value = { id: p?.id ?? null, editing: true }
+}
+function center(p: Person) {
+  if (p.id !== focus.value?.id) data.setSelectedPersonId(p.id)
+}
+function created(p: Person) {
+  data.setSelectedPersonId(p.id)
+  drawer.value = { id: p.id, editing: false }
 }
 function select(p: Person) {
   panel.value = null
@@ -220,7 +216,7 @@ watch(() => data.persons, list => {
             </button>
           </div>
           <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :solo="solo" :year="year" :blocked="edits.blocked"
-            @select="select" @open="open" @connect="connect" @reject="note = $event" />
+            @select="select" @open="open" @connect="connect" @relink="relink = $event" @reject="note = $event" />
           <footer class="dock">
             <div class="travel">
               <button aria-label="Previous person" title="Previous person" :disabled="!past.length" @click="travel(past, future)"><i class="mdi mdi-arrow-left" /></button>
@@ -274,7 +270,7 @@ watch(() => data.persons, list => {
     <v-dialog :model-value="Boolean(panel)" max-width="480" scrollable @update:model-value="panel = null">
       <section class="sheet" v-if="panel">
         <div class="sheet-heading">
-          <h2>{{ panel === 'people' ? 'All people' : panel === 'folder' ? 'Person folder' : 'Account' }}</h2>
+          <h2>{{ panel === 'people' ? 'All people' : 'Account' }}</h2>
           <button class="circle" aria-label="Close" @click="panel = null"><i class="mdi mdi-close" /></button>
         </div>
         <template v-if="panel === 'people'">
@@ -301,32 +297,11 @@ watch(() => data.persons, list => {
             <a class="pill" :href="otherTree"><i class="mdi mdi-test-tube" /> Open the test family</a>
           </template>
         </template>
-        <template v-else-if="person">
-          <div class="summary">
-            <Avatar :person="person" />
-            <div><h3>{{ name(person) }}</h3>
-              <p v-if="person.nickname">{{ person.nickname }}</p>
-              <small v-if="person.dob">Born {{ person.dob }} </small>
-              <small v-if="person.dod">Died {{ person.dod }}</small>
-            </div>
-          </div>
-          <div class="actions">
-            <button v-if="person.id !== focus?.id" class="pill accent" @click="select(person)"><i class="mdi mdi-crosshairs-gps" /> Center on tree</button>
-            <button v-if="canEdit" class="pill dark" @click="edit(person)"><i class="mdi mdi-pencil-outline" />Edit details</button>
-          </div>
-          <p v-if="person.note" class="note">{{ person.note }}</p>
-          <h4>Events</h4>
-          <p v-if="!events.length">No events recorded.</p>
-          <div v-for="event in events" :key="event.id" class="event">
-            <strong>{{ event.type || event.category }}</strong>
-            {{ otherName(event.pId === person.id ? event.oId : event.pId) }}
-            <small>{{ event.date }}</small>
-          </div>
-          <PersonAttachments :key="person.id" :person-id="person.id" />
-        </template>
       </section>
     </v-dialog>
-    <PersonView v-if="canEdit" v-model="editor" :person-id="editingId" />
+    <PersonPanel v-if="drawer" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
+      @close="drawer = null" @open="open" @center="center" @relink="relink = $event" @created="created" />
+    <LinkEditor v-if="relink" :key="relink.a.id + relink.b.id + relink.x" :request="relink" :tools="edits" @close="relink = undefined" />
     <QuickAdd v-if="quick" :key="quick.x + ':' + quick.y" :request="quick" :tools="edits" :busy="edits.busy.value" :error="edits.message.value"
       @submit="submitQuick" @cancel="quick = undefined" />
   </v-app>

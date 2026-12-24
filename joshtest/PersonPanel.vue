@@ -1,0 +1,240 @@
+<script setup lang="ts">
+import { computed, reactive, ref, watch } from 'vue'
+import { useDataStore } from '../src/stores/data'
+import type { Event, Person } from '../src/types/models'
+import PersonAttachments from '../src/components/PersonAttachments.vue'
+import Avatar from './Avatar.vue'
+import { name } from './names'
+import { SLOTS, type Edits } from './edits'
+import type { Relink } from './LinkEditor.vue'
+
+/** `id` null means a new person is being created. */
+const props = defineProps<{ id: string | null, focusId?: string, canEdit: boolean, startEditing?: boolean, tools: Edits }>()
+const emit = defineEmits<{ close: [], open: [person: Person], center: [person: Person], relink: [link: Relink], created: [person: Person] }>()
+const data = useDataStore()
+const person = computed(() => data.persons.find(p => p.id === props.id))
+const find = (id?: string) => data.persons.find(p => p.id === id)
+
+// ---- Reading ----
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+function pretty(date?: string) {
+  const [, y, m, d] = date?.match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?/) ?? []
+  return !y ? '' : [d && +d, m && months[+m - 1], y].filter(Boolean).join(' ')
+}
+const year = (date?: string) => date?.match(/^\d{4}/)?.[0] ?? ''
+function ageAt(dob?: string, at?: string) {
+  if (!year(dob)) return null
+  const end = at || new Date().toISOString().slice(0, 10)
+  if (!year(end)) return null
+  const whole = dob!.length >= 10 && end.length >= 10
+  return +year(end) - +year(dob) - (whole && end.slice(5) < dob!.slice(5) ? 1 : 0)
+}
+const life = computed(() => {
+  const p = person.value
+  if (!p) return ''
+  const age = ageAt(p.dob, p.dod)
+  if (p.dod) return [pretty(p.dob) || '?', pretty(p.dod)].join(' – ') + (age != null ? ' · aged ' + age : '')
+  return p.dob ? 'Born ' + pretty(p.dob) + (age != null ? ' · age ' + age : '') : 'No dates recorded'
+})
+
+const family = computed(() => {
+  const p = person.value
+  if (!p) return []
+  const parents = SLOTS.map(slot => ({ slot, who: find(p[slot]) })).filter((x): x is { slot: typeof SLOTS[number], who: Person } => !!x.who)
+  const partners = props.tools.spouses(p)
+  const children = data.persons.filter(c => c.dadId === p.id || c.momId === p.id)
+  const siblings = parents.length ? data.persons.filter(s => s.id !== p.id && parents.some(({ slot, who }) => s[slot] === who.id)) : []
+  const adopted = (parent: Person, child: Person) => { const a = props.tools.adoptionOf(parent, child); return a ? ' · adopted' + (year(a.date) ? ' ' + year(a.date) : '') : '' }
+  const row = (who: Person, detail: string, link?: Relink) => ({ who, detail, link })
+  return [
+    { title: 'Parents', rows: parents.map(({ slot, who }) => row(who, (slot === 'dadId' ? 'Father' : 'Mother') + adopted(who, p), { kind: 'parent', a: who, b: p, x: 0, y: 0 })) },
+    { title: 'Partners', rows: partners.map(who => {
+      const { wed, split } = props.tools.marriageOf(p, who)
+      return row(who, ['Married' + (year(wed?.date) ? ' ' + year(wed?.date) : ''), split && 'divorced' + (year(split.date) ? ' ' + year(split.date) : '')].filter(Boolean).join(' · '),
+        { kind: 'marriage', a: p, b: who, x: 0, y: 0 })
+    }) },
+    { title: 'Siblings', rows: siblings.map(who => row(who, parents.every(({ slot, who: parent }) => who[slot] === parent.id) ? '' : 'Half-sibling')) },
+    { title: 'Children', rows: children.map(who => row(who, (year(who.dob) ? 'b. ' + year(who.dob) : '') + adopted(p, who), { kind: 'parent', a: p, b: who, x: 0, y: 0 })) },
+  ].filter(group => group.rows.length)
+})
+
+const icons: Record<string, string> = { Birth: 'mdi-baby-face-outline', Death: 'mdi-flower-outline', Marriage: 'mdi-heart', Divorce: 'mdi-heart-broken',
+  'Adopted By': 'mdi-home-heart', Baptism: 'mdi-water-outline', Confirmation: 'mdi-water-outline', Move: 'mdi-map-marker-path', Enlist: 'mdi-shield-outline',
+  Graduation: 'mdi-school-outline', Employment: 'mdi-briefcase-outline', Retirement: 'mdi-briefcase-outline', Citizenship: 'mdi-passport', Funeral: 'mdi-candle' }
+function headline(e: Event, p: Person) {
+  const other = find(e.pId === p.id ? e.oId : e.pId)
+  const who = other ? name(other) : ''
+  if (e.type === 'Marriage') return 'Married ' + who
+  if (e.type === 'Divorce') return 'Divorced from ' + who
+  if (e.type === 'Adopted By') return e.pId === p.id ? 'Adopted by ' + who : 'Adopted ' + who
+  return (e.type || e.category || 'Event') + (who ? ' · with ' + who : '')
+}
+const place = (e: Event) => { const l = data.locations.find(l => l.id === e.locId); return l ? [l.name, l.city, l.state].filter(Boolean).join(', ') : '' }
+const mine = computed(() => data.events.filter(e => e.pId === props.id || e.oId === props.id))
+const timeline = computed(() => {
+  const p = person.value
+  if (!p) return []
+  const has = (type: string) => mine.value.some(e => e.type === type && e.pId === p.id)
+  const items = mine.value.map(e => ({ key: e.id, date: e.date ?? '', icon: icons[e.type ?? ''] ?? 'mdi-calendar-blank-outline', title: headline(e, p), where: place(e), note: e.note ?? '', event: e as Event | null }))
+  if (p.dob && !has('Birth')) items.push({ key: 'born', date: p.dob, icon: icons.Birth, title: 'Born', where: '', note: '', event: null })
+  if (p.dod && !has('Death')) items.push({ key: 'died', date: p.dod, icon: icons.Death, title: 'Died', where: '', note: '', event: null })
+  return items.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'))
+})
+
+// ---- Editing ----
+const editing = ref(false)
+const saving = ref(false)
+const problem = ref('')
+const sure = ref(false)
+const form = reactive({ first_name: '', middle_name: '', last_name: '', nickname: '', dob: '', dod: '', pic: '', note: '' })
+const fields = Object.keys(form) as (keyof typeof form)[]
+function begin() {
+  for (const key of fields) form[key] = (person.value?.[key] as string | undefined) ?? ''
+  problem.value = ''
+  sure.value = false
+  draft.value = null
+  editing.value = true
+}
+watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!props.id || props.startEditing) begin() }, { immediate: true })
+const okDate = (date: string) => !date || /^\d{4}(-\d{2}(-\d{2})?)?$/.test(date)
+async function attempt(action: () => Promise<unknown>) {
+  saving.value = true
+  problem.value = ''
+  try { await action(); return true } catch { problem.value = 'Couldn’t save. Check your connection and try again.'; return false } finally { saving.value = false }
+}
+async function save() {
+  if (!okDate(form.dob) || !okDate(form.dod)) return void (problem.value = 'Dates need to be a year or YYYY-MM-DD.')
+  if (!form.first_name.trim() && !form.last_name.trim() && !form.nickname.trim()) return void (problem.value = 'Add at least a name.')
+  const next: Person = { ...(person.value ?? { id: crypto.randomUUID() }), ...form }
+  if (!await attempt(() => data.savePerson(next))) return
+  if (!props.id) emit('created', next)
+  else editing.value = false
+}
+async function remove() {
+  const p = person.value
+  if (p && await attempt(() => data.deletePerson(p.id))) emit('close')
+}
+function cancel() { if (props.id) editing.value = false; else emit('close') }
+
+const types = ['Adopted By', 'Baptism', 'Birth', 'Citizenship', 'Confirmation', 'Death', 'Marriage', 'Divorce', 'Employment', 'Enlist', 'Funeral', 'Graduation', 'Move', 'Retirement']
+const draft = ref<Event | null>(null)
+const others = computed(() => [...data.persons].filter(p => p.id !== props.id).sort((a, b) => name(a).localeCompare(name(b))))
+function editEvent(e?: Event | null) {
+  draft.value = e ? { ...e } : { id: '', type: 'Birth', date: '', pId: props.id!, oId: '', locId: '', note: '' }
+}
+async function saveEvent() {
+  const e = draft.value
+  if (!e || !okDate(e.date ?? '')) return void (problem.value = 'Dates need to be a year or YYYY-MM-DD.')
+  if (await attempt(() => data.saveEvent({ ...e, id: e.id || crypto.randomUUID() }))) draft.value = null
+}
+async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id)) }
+</script>
+
+<template>
+  <div class="drawer-scrim" @pointerdown.self="emit('close')">
+    <aside class="drawer" :aria-label="person ? name(person) : 'New person'" @keydown.esc="emit('close')">
+      <button class="circle close" aria-label="Close" @click="emit('close')"><i class="mdi mdi-close" /></button>
+
+      <!-- Reading -->
+      <template v-if="person && !editing">
+        <header class="hero">
+          <Avatar :person="person" />
+          <div>
+            <h2>{{ name(person) }}</h2>
+            <p v-if="person.nickname && person.first_name" class="aka">“{{ person.nickname }}”</p>
+            <p class="life">{{ life }}</p>
+          </div>
+        </header>
+        <div class="actions">
+          <button v-if="person.id !== focusId" class="pill accent" @click="emit('center', person)"><i class="mdi mdi-crosshairs-gps" /> Center on tree</button>
+          <button v-if="canEdit" class="pill dark" @click="begin"><i class="mdi mdi-pencil-outline" /> Edit details</button>
+        </div>
+        <p v-if="person.note" class="note">{{ person.note }}</p>
+
+        <section v-for="group in family" :key="group.title">
+          <h3>{{ group.title }}</h3>
+          <div v-for="{ who, detail, link } in group.rows" :key="who.id" class="kin">
+            <button class="kin-main" @click="emit('open', who)">
+              <Avatar :person="who" /><span><strong>{{ name(who) }}</strong><small v-if="detail">{{ detail }}</small></span>
+            </button>
+            <button v-if="canEdit && link" class="circle" :aria-label="'Edit relationship with ' + name(who)" title="Edit this relationship"
+              @click="emit('relink', { ...link, x: ($event as MouseEvent).clientX, y: ($event as MouseEvent).clientY })"><i class="mdi mdi-link-variant" /></button>
+          </div>
+        </section>
+        <p v-if="!family.length" class="empty">No family connections recorded yet.</p>
+
+        <section>
+          <h3>Timeline</h3>
+          <p v-if="!timeline.length" class="empty">No dates or events recorded.</p>
+          <ol class="timeline">
+            <li v-for="item in timeline" :key="item.key">
+              <time>{{ year(item.date) || '—' }}</time>
+              <i class="mdi" :class="item.icon" aria-hidden="true" />
+              <div><strong>{{ item.title }}</strong>
+                <small v-if="pretty(item.date) && pretty(item.date) !== year(item.date)">{{ pretty(item.date) }}</small>
+                <small v-if="item.where">{{ item.where }}</small>
+                <p v-if="item.note">{{ item.note }}</p>
+              </div>
+            </li>
+          </ol>
+        </section>
+        <section><h3>Files</h3><PersonAttachments :key="person.id" :person-id="person.id" /></section>
+      </template>
+
+      <!-- Editing -->
+      <form v-else class="edit" @submit.prevent="save">
+        <h2>{{ person ? 'Edit ' + name(person) : 'New person' }}</h2>
+        <div class="pair">
+          <label>First name<input v-model="form.first_name" name="first_name" autocomplete="off" /></label>
+          <label>Middle name<input v-model="form.middle_name" name="middle_name" autocomplete="off" /></label>
+        </div>
+        <div class="pair">
+          <label>Last name<input v-model="form.last_name" name="last_name" autocomplete="off" /></label>
+          <label>Nickname<input v-model="form.nickname" name="nickname" autocomplete="off" /></label>
+        </div>
+        <div class="pair">
+          <label>Born<input v-model="form.dob" name="dob" placeholder="YYYY-MM-DD" :aria-invalid="!okDate(form.dob)" /></label>
+          <label>Died<input v-model="form.dod" name="dod" placeholder="YYYY-MM-DD" :aria-invalid="!okDate(form.dod)" /></label>
+        </div>
+        <label>Photo link<input v-model="form.pic" name="pic" placeholder="https://…" /></label>
+        <label>Notes<textarea v-model="form.note" name="note" rows="4" /></label>
+
+        <template v-if="person">
+          <h3>Events</h3>
+          <div v-for="item in timeline.filter(i => i.event)" :key="item.key" class="kin">
+            <button type="button" class="kin-main" @click="editEvent(item.event)">
+              <i class="mdi" :class="item.icon" /><span><strong>{{ item.title }}</strong><small>{{ pretty(item.date) || 'No date' }}</small></span>
+            </button>
+            <button type="button" class="circle" :aria-label="'Delete ' + item.title" title="Delete event" @click="removeEvent(item.event!)"><i class="mdi mdi-trash-can-outline" /></button>
+          </div>
+          <div v-if="draft" class="event-form">
+            <div class="pair">
+              <label>Type<select v-model="draft.type" name="type"><option v-for="type in types" :key="type">{{ type }}</option></select></label>
+              <label>Date<input v-model="draft.date" name="event-date" placeholder="YYYY-MM-DD" :aria-invalid="!okDate(draft.date ?? '')" /></label>
+            </div>
+            <label>With<select v-model="draft.oId" name="oId"><option value="">Nobody else</option><option v-for="p in others" :key="p.id" :value="p.id">{{ name(p) }}</option></select></label>
+            <label v-if="data.locations.length">Place<select v-model="draft.locId" name="locId"><option value="">Not recorded</option>
+              <option v-for="l in data.locations" :key="l.id" :value="l.id">{{ [l.name, l.city].filter(Boolean).join(', ') }}</option></select></label>
+            <label>Note<input v-model="draft.note" name="event-note" /></label>
+            <div class="row">
+              <button type="button" class="pill" @click="draft = null">Cancel</button>
+              <button type="button" class="pill dark" :disabled="saving" @click="saveEvent">{{ draft.id ? 'Save event' : 'Add event' }}</button>
+            </div>
+          </div>
+          <button v-else type="button" class="pill add-event" @click="editEvent()"><i class="mdi mdi-plus" /> Add event</button>
+        </template>
+
+        <p v-if="problem" role="alert">{{ problem }}</p>
+        <footer>
+          <template v-if="person">
+            <button v-if="!sure" type="button" class="pill danger" @click="sure = true"><i class="mdi mdi-trash-can-outline" /> Delete person</button>
+            <button v-else type="button" class="pill danger sure" :disabled="saving" @click="remove">Yes, delete {{ name(person) }}</button>
+          </template>
+          <span class="spacer" />
+          <button type="button" class="pill" @click="cancel">Cancel</button>
+          <button class="pill accent" :disabled="saving">{{ saving ? 'Saving…' : person ? 'Save' : 'Add person' }}</button>
+        </footer>
+      </form>
+    </aside>
+  </div>
+</template>

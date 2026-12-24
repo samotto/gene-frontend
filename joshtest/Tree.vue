@@ -10,7 +10,8 @@ import Avatar from './Avatar.vue'
 const props = defineProps<{ focus: Person, editing?: boolean, solo?: boolean, year?: number | null, blocked?: (kind: Link, from: Person, to: Person | null) => string }>()
 const zoom = defineModel<number>('zoom', { required: true })
 const emit = defineEmits<{ select: [person: Person], open: [person: Person],
-  connect: [link: { kind: Link, from: Person, to: Person | null, x: number, y: number }], reject: [reason: string] }>()
+  connect: [link: { kind: Link, from: Person, to: Person | null, x: number, y: number }], reject: [reason: string],
+  relink: [link: { kind: 'marriage' | 'parent', a: Person, b: Person, x: number, y: number }] }>()
 const data = useDataStore()
 const viewport = ref<HTMLElement>()
 const width = ref(1280)
@@ -90,7 +91,7 @@ watch(scale, (value, old) => {
 
 let drag: { x: number, y: number, left: number, top: number } | null = null
 function startPan(event: PointerEvent) {
-  if (event.pointerType !== 'mouse' || event.button !== 0 || (event.target as Element).closest('button')) return
+  if (event.pointerType !== 'mouse' || event.button !== 0 || (event.target as Element).closest('button, .hit, .union-note, .wed-note')) return
   const el = viewport.value!
   el.setPointerCapture(event.pointerId)
   drag = { x: event.clientX, y: event.clientY, left: el.scrollLeft, top: el.scrollTop }
@@ -118,6 +119,10 @@ const lit = (a: Folder, b: Folder) => a.person.id === hot.value || b.person.id =
 // Lit lines are drawn last so they sit on top of the faded ones.
 const drawn = computed(() => hot.value ? [...tree.value.edges].sort((a, b) => +lit(a.from, a.to) - +lit(b.from, b.to)) : tree.value.edges)
 const apart = (from: Folder, to: Folder) => to.x - from.x >= 1.4
+// In edit mode a relationship can be clicked to change or remove it.
+const over = ref('')
+const revise = (kind: 'marriage' | 'parent', a: Folder, b: Folder, event: MouseEvent) =>
+  props.editing && emit('relink', { kind, a: real(a.person), b: real(b.person), x: event.clientX, y: event.clientY })
 const railY = (f: Folder) => posY(f.level) + cardH.value / 2 + 10
 // Several long marriage lines can leave one card; their labels would pile up there, so each is named at its far end instead.
 const alone = (f: Folder, end: 'from' | 'to') => tree.value.edges.filter(e => e.marriage && apart(e.from, e.to) && e[end] === f).length === 1
@@ -258,22 +263,28 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
         <svg class="wires" width="100%" height="100%" aria-hidden="true">
           <g :key="focus.id" class="paths">
             <path v-for="{ from, to, marriage, lane, ended, adoptive } in drawn" :key="from.person.id + '/' + to.person.id"
-              :class="{ marriage, ended, adoptive, lit: lit(from, to) }" :d="curve(from, to, marriage, lane)" />
+              :class="{ marriage, ended, adoptive, lit: lit(from, to), over: over === from.person.id + '/' + to.person.id }" :d="curve(from, to, marriage, lane)" />
+          </g>
+          <g v-if="editing && !wire">
+            <path v-for="{ from, to, marriage, lane } in tree.edges" :key="from.person.id + '/' + to.person.id" class="hit" :d="curve(from, to, marriage, lane)"
+              @pointerenter="over = from.person.id + '/' + to.person.id" @pointerleave="over = ''" @click="revise(marriage ? 'marriage' : 'parent', from, to, $event)">
+              <title>{{ marriage ? 'Edit this marriage' : 'Edit this parent link' }}</title>
+            </path>
           </g>
           <path v-if="rubber" class="rubber" :class="[wire!.kind, { blocked: wire!.reason }]" :d="rubber" />
         </svg>
         <template v-for="{from, to, marriage, ended, year, endYear} in tree.edges" :key="from.person.id + '/' + to.person.id">
           <template v-if="marriage && apart(from, to)">
-            <span v-if="alone(from, 'from')" class="wed-note" :class="{ ended, lit: lit(from, to) }" :style="{ top: railY(from) + 'px', left: posX(from.x) + 14 + 'px' }">
+            <span v-if="alone(from, 'from')" class="wed-note" :class="{ ended, lit: lit(from, to) }" @click="revise('marriage', from, to, $event)" :style="{ top: railY(from) + 'px', left: posX(from.x) + 14 + 'px' }">
               <i class="mdi" :class="ended ? 'mdi-heart-broken' : 'mdi-heart'" /> {{ name(to.person) }}<template v-if="ended"> · div. {{ endYear }}</template><template v-else-if="year"> · {{ year }}</template>
             </span>
-            <span v-if="alone(to, 'to')" class="wed-note end" :class="{ ended, lit: lit(from, to) }" :style="{ top: railY(from) + 'px', left: posX(to.x) - 14 + 'px' }">
+            <span v-if="alone(to, 'to')" class="wed-note end" :class="{ ended, lit: lit(from, to) }" @click="revise('marriage', from, to, $event)" :style="{ top: railY(from) + 'px', left: posX(to.x) - 14 + 'px' }">
               <i class="mdi" :class="ended ? 'mdi-heart-broken' : 'mdi-heart'" /> {{ name(from.person) }}<template v-if="ended"> · div. {{ endYear }}</template><template v-else-if="year"> · {{ year }}</template>
             </span>
           </template>
-          <span v-if="marriage && !apart(from, to) && (ended || year)" class="union-note" :class="{ ended, lit: lit(from, to) }"
+          <span v-if="marriage && !apart(from, to) && (ended || year || editing)" class="union-note" :class="{ ended, lit: lit(from, to) }" @click="revise('marriage', from, to, $event)"
             :style="{ top: posY(from.level) + 13 + 'px', left: (posX(from.x) + posX(to.x) + (size(from) - size(to))/2) / 2 + 'px' }">
-            <template v-if="ended">div.<br>{{ endYear }}</template><template v-else>{{ year }}</template>
+            <i v-if="editing" class="mdi mdi-pencil" /><template v-if="ended">div.<br>{{ endYear }}</template><template v-else>{{ year }}</template>
           </span>
           <span v-if="marriage && !apart(from, to)" class="union" :class="{ ended, lit: lit(from, to) }"
             :style="{ top: posY(from.level) + 'px', left: (posX(from.x) + posX(to.x) + (size(from) - size(to))/2) / 2 + 'px' }" :title="ended ? 'Divorced' : 'Marriage'">

@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { isAxiosError } from 'axios'
 import { useDataStore } from '../src/stores/data'
-import type { Person } from '../src/types/models'
+import type { Event, Person } from '../src/types/models'
 import { name } from './names'
 
 export type Link = 'parent' | 'child' | 'spouse' | 'sibling'
@@ -151,6 +151,59 @@ export function useEdits() {
     })
   }
 
+  // ---- Changing a relationship that already exists ----
+  const between = (type: string, a: Person, b: Person) =>
+    data.events.find(e => e.type === type && ((e.pId === a.id && e.oId === b.id) || (e.pId === b.id && e.oId === a.id)))
+  const marriageOf = (a: Person, b: Person) => ({ wed: between('Marriage', a, b), split: between('Divorce', a, b) })
+  const adoptionOf = (parent: Person, child: Person) => data.events.find(e => e.type === 'Adopted By' && e.pId === child.id && e.oId === parent.id)
+  const slotOf = (parent: Person, child: Person): Slot | null => SLOTS.find(slot => child[slot] === parent.id) ?? null
+  type Undo = (step: () => Promise<unknown>) => void
+  /** Saves, changes or removes one event so that it ends up as `next` (null removes it). */
+  async function setEvent(undo: Undo, current: Event | undefined, next: { type: string, pId: string, oId: string, date: string } | null) {
+    if (current && !next) {
+      await data.deleteEvent(current.id)
+      undo(() => data.saveEvent({ ...current }))
+    } else if (current && next && (current.date ?? '') !== next.date) {
+      await data.saveEvent({ ...current, date: next.date })
+      undo(() => data.saveEvent({ ...current }))
+    } else if (!current && next) {
+      const id = crypto.randomUUID()
+      await data.saveEvent({ id, ...next })
+      undo(() => data.deleteEvent(id))
+    }
+  }
+  const reviseMarriage = (a: Person, b: Person, form: { wedOn: string, divorced: boolean, divorcedOn: string }) =>
+    run('Marriage of ' + name(a) + ' and ' + name(b), async undo => {
+      const { wed, split } = marriageOf(a, b)
+      const ids = { pId: wed?.pId ?? a.id, oId: wed?.oId ?? b.id }
+      await setEvent(undo, wed, { type: 'Marriage', ...ids, date: form.wedOn })
+      await setEvent(undo, split, form.divorced ? { type: 'Divorce', ...ids, date: form.divorcedOn } : null)
+    })
+  const removeMarriage = (a: Person, b: Person) =>
+    run('Removed marriage of ' + name(a) + ' and ' + name(b), async undo => {
+      const { wed, split } = marriageOf(a, b)
+      await setEvent(undo, split, null)
+      await setEvent(undo, wed, null)
+    })
+  const reviseParent = (parent: Person, child: Person, form: { slot: Slot, adopted: boolean, adoptedOn: string }) =>
+    run(name(parent) + ' as parent of ' + name(child), async undo => {
+      const slot = slotOf(parent, child)
+      if (slot && slot !== form.slot && !find(child[form.slot])) {
+        const before = { ...child }
+        await data.savePerson({ ...child, [slot]: '', [form.slot]: parent.id })
+        undo(async () => { const now = find(child.id); if (now) await data.savePerson({ ...now, dadId: before.dadId ?? '', momId: before.momId ?? '' }) })
+      }
+      await setEvent(undo, adoptionOf(parent, child), form.adopted ? { type: 'Adopted By', pId: child.id, oId: parent.id, date: form.adoptedOn } : null)
+    })
+  const removeParent = (parent: Person, child: Person) =>
+    run(name(child) + ' disconnected from ' + name(parent), async undo => {
+      const slot = slotOf(parent, child)
+      await setEvent(undo, adoptionOf(parent, child), null)
+      if (!slot) return
+      await data.savePerson({ ...child, [slot]: '' })
+      undo(async () => { const now = find(child.id); if (now) await data.savePerson({ ...now, [slot]: parent.id }) })
+    })
+
   async function undo() {
     const last = history.value[history.value.length - 1]
     if (!last || busy.value) return
@@ -166,6 +219,7 @@ export function useEdits() {
     }
   }
 
-  return { history, busy, message, find, freeSlots, roleOf, spouses, blocked, apply, undo }
+  return { history, busy, message, find, freeSlots, roleOf, spouses, blocked, apply, undo,
+    marriageOf, adoptionOf, slotOf, reviseMarriage, removeMarriage, reviseParent, removeParent }
 }
 export type Edits = ReturnType<typeof useEdits>
