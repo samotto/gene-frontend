@@ -1,0 +1,229 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { ACCEPT, contentUrl, deleteFile, failure, isImage, listFiles, shrink, size, updateFile, uploadFile, type FileItem } from './files'
+
+const props = defineProps<{ personId: string, canEdit: boolean, photoId?: string }>()
+const emit = defineEmits<{ photo: [id: string] }>()
+
+const items = ref<FileItem[]>([])
+const loading = ref(true)
+const problem = ref('')
+const view = ref<'grid' | 'list'>(localStorage.getItem('gene:joshtest:files-view') === 'list' ? 'list' : 'grid')
+const sort = ref<'new' | 'name' | 'date'>('new')
+watch(view, v => { try { localStorage.setItem('gene:joshtest:files-view', v) } catch { /* fine */ } })
+
+async function load() {
+  const id = props.personId
+  try {
+    const list = await listFiles(id)
+    if (id === props.personId) items.value = list
+  } catch { if (id === props.personId) problem.value = 'Couldn’t load files.' } finally { if (id === props.personId) loading.value = false }
+}
+onMounted(load)
+
+const sorted = computed(() => {
+  const list = [...items.value]
+  if (sort.value === 'name') list.sort((a, b) => a.filename.localeCompare(b.filename, undefined, { numeric: true }))
+  else if (sort.value === 'date') list.sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999'))
+  else list.reverse()
+  return list
+})
+// The API has no folders, so files are shelved by kind.
+const shelves = computed(() => [
+  { key: 'photos', title: 'Photos', icon: 'mdi-image-multiple-outline', files: sorted.value.filter(isImage) },
+  { key: 'documents', title: 'Documents', icon: 'mdi-file-document-multiple-outline', files: sorted.value.filter(f => !isImage(f)) },
+].filter(s => s.files.length))
+const shut = reactive<Record<string, boolean>>({})
+
+// Thumbnails load as they scroll into view.
+const thumbs = reactive<Record<string, string>>({})
+const seen = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue
+    const id = (entry.target as HTMLElement).dataset.id!
+    seen.unobserve(entry.target)
+    contentUrl(props.personId, id).then(url => { thumbs[id] = url }).catch(() => {})
+  }
+}, { rootMargin: '200px' })
+const watchThumb = (el: unknown) => { if (el instanceof HTMLElement && !thumbs[el.dataset.id!]) seen.observe(el) }
+onBeforeUnmount(() => seen.disconnect())
+
+// Adding: the button, or files dropped anywhere on the section.
+const picker = ref<HTMLInputElement>()
+const queue = ref<{ name: string, state: 'waiting' | 'sending' | 'failed', why?: string }[]>([])
+const over = ref(false)
+async function add(files: FileList | File[] | null | undefined) {
+  if (!files?.length || !props.canEdit) return
+  const batch = [...files].map(file => ({ file, row: reactive({ name: file.name, state: 'waiting' as 'waiting' | 'sending' | 'failed', why: '' }) }))
+  queue.value = [...queue.value.filter(r => r.state !== 'failed'), ...batch.map(b => b.row)]
+  for (const { file, row } of batch) {
+    row.state = 'sending'
+    try {
+      items.value = [...items.value, await uploadFile(props.personId, file)]
+      queue.value = queue.value.filter(r => r !== row)
+    } catch (err) {
+      row.state = 'failed'
+      row.why = failure(err, 'Couldn’t upload.')
+    }
+  }
+  if (picker.value) picker.value.value = ''
+}
+function drop(event: DragEvent) { over.value = false; add(event.dataTransfer?.files) }
+
+// Looking at one file.
+const openId = ref('')
+const current = computed(() => sorted.value.find(f => f.id === openId.value))
+const big = ref('')
+const meta = reactive({ date: '', comment: '' })
+const busy = ref(false)
+const sure = ref(false)
+const note = ref('')
+watch(current, async item => {
+  big.value = note.value = ''
+  sure.value = false
+  if (!item) return
+  meta.date = item.date ?? ''
+  meta.comment = item.comment
+  try { const url = await contentUrl(props.personId, item.id); if (openId.value === item.id) big.value = url } catch { note.value = 'Couldn’t open this file.' }
+})
+const changed = computed(() => !!current.value && (meta.date !== (current.value.date ?? '') || meta.comment !== current.value.comment))
+function step(by: number) {
+  const list = sorted.value, i = list.findIndex(f => f.id === openId.value)
+  if (i >= 0 && list.length > 1) openId.value = list[(i + by + list.length) % list.length].id
+}
+function keys(event: KeyboardEvent) {
+  if (!openId.value) return
+  const typing = ['INPUT', 'TEXTAREA'].includes((event.target as HTMLElement).tagName)
+  if (event.key === 'Escape') { event.stopPropagation(); openId.value = '' }
+  else if (!typing && event.key === 'ArrowRight') step(1)
+  else if (!typing && event.key === 'ArrowLeft') step(-1)
+}
+onMounted(() => window.addEventListener('keydown', keys, true))
+onBeforeUnmount(() => window.removeEventListener('keydown', keys, true))
+async function saveMeta() {
+  const item = current.value
+  if (!item) return
+  busy.value = true
+  try {
+    const next = await updateFile(props.personId, item.id, meta.date, meta.comment)
+    items.value = items.value.map(f => f.id === item.id ? next : f)
+  } catch (err) { note.value = failure(err, 'Couldn’t save.') } finally { busy.value = false }
+}
+async function remove() {
+  const item = current.value
+  if (!item) return
+  if (!sure.value) return void (sure.value = true)
+  busy.value = true
+  try {
+    await deleteFile(props.personId, item.id)
+    if (item.id === props.photoId) emit('photo', '')
+    const list = sorted.value, i = list.indexOf(item)
+    openId.value = list[i + 1]?.id ?? list[i - 1]?.id ?? ''
+    items.value = items.value.filter(f => f.id !== item.id)
+  } catch (err) { note.value = failure(err, 'Couldn’t delete.') } finally { busy.value = false }
+}
+// A big picture is copied down to a small one first, so cards across the tree stay quick.
+async function useAsPhoto() {
+  const item = current.value
+  if (!item || !big.value) return
+  busy.value = true
+  try {
+    let id = item.id
+    if (item.size > 400 * 1024) {
+      const small = await shrink(await (await fetch(big.value)).blob(), item.filename.replace(/\.[^.]*$/, '') + ' (profile)')
+      const copy = await uploadFile(props.personId, small, item.date ?? '', 'Profile photo')
+      items.value = [...items.value, copy]
+      id = copy.id
+    }
+    emit('photo', id)
+  } catch (err) { note.value = failure(err, 'Couldn’t set the profile photo.') } finally { busy.value = false }
+}
+defineExpose({ added: (item: FileItem) => { items.value = [...items.value, item] } })
+</script>
+
+<template>
+  <section class="files" :class="{ over }" @dragover.prevent="over = canEdit" @dragleave="over = false" @drop.prevent="drop">
+    <header class="files-bar">
+      <h3>Files <span v-if="items.length">{{ items.length }}</span></h3>
+      <template v-if="items.length > 1">
+        <select v-model="sort" aria-label="Sort files"><option value="new">Newest added</option><option value="name">Name</option><option value="date">Date</option></select>
+        <div class="files-view" role="group" aria-label="File layout">
+          <button type="button" :aria-pressed="view === 'grid'" aria-label="Grid" title="Grid" @click="view = 'grid'"><i class="mdi mdi-view-grid-outline" /></button>
+          <button type="button" :aria-pressed="view === 'list'" aria-label="List" title="List" @click="view = 'list'"><i class="mdi mdi-format-list-bulleted" /></button>
+        </div>
+      </template>
+      <button v-if="canEdit" type="button" class="pill files-add" @click="picker?.click()"><i class="mdi mdi-plus" /> Add files</button>
+      <input ref="picker" class="files-input" type="file" multiple :accept="ACCEPT" @change="add(picker?.files)" />
+    </header>
+    <p v-if="problem" role="alert">{{ problem }}</p>
+
+    <ul v-if="queue.length" class="files-queue">
+      <li v-for="row in queue" :key="row.name" :class="row.state">
+        <i class="mdi" :class="row.state === 'failed' ? 'mdi-alert-circle-outline' : 'mdi-loading mdi-spin'" />
+        <span>{{ row.name }}</span><small>{{ row.state === 'failed' ? row.why : row.state === 'sending' ? 'Uploading…' : 'Waiting' }}</small>
+      </li>
+    </ul>
+
+    <p v-if="loading" class="files-empty">Loading…</p>
+    <button v-else-if="!items.length && canEdit" type="button" class="files-drop" @click="picker?.click()">
+      <i class="mdi mdi-tray-arrow-up" /><span>Drop photos or PDFs here, or click to choose</span>
+    </button>
+    <p v-else-if="!items.length" class="files-empty">No files yet.</p>
+
+    <div v-for="shelf in shelves" :key="shelf.key" class="shelf">
+      <button type="button" class="shelf-head" :aria-expanded="!shut[shelf.key]" @click="shut[shelf.key] = !shut[shelf.key]">
+        <i class="mdi" :class="shut[shelf.key] ? 'mdi-chevron-right' : 'mdi-chevron-down'" /><i class="mdi" :class="shut[shelf.key] ? 'mdi-folder-outline' : 'mdi-folder-open-outline'" />
+        {{ shelf.title }} <small>{{ shelf.files.length }}</small>
+      </button>
+      <ul v-if="!shut[shelf.key]" class="file-list" :class="view">
+        <li v-for="item in shelf.files" :key="item.id">
+          <button type="button" class="file" :title="item.filename" @click="openId = item.id">
+            <span class="thumb" :ref="isImage(item) ? watchThumb : undefined" :data-id="item.id">
+              <img v-if="thumbs[item.id]" :src="thumbs[item.id]" alt="" />
+              <i v-else class="mdi" :class="isImage(item) ? 'mdi-image-outline' : 'mdi-file-pdf-box'" />
+              <b v-if="item.id === photoId" class="badge">Profile</b>
+            </span>
+            <span class="file-name">{{ item.filename }}</span>
+            <small>{{ [item.date, size(item.size)].filter(Boolean).join(' · ') }}</small>
+          </button>
+        </li>
+      </ul>
+    </div>
+    <div v-if="over" class="files-over"><i class="mdi mdi-tray-arrow-up" /> Drop to add</div>
+
+    <Teleport to="body">
+      <div v-if="current" class="viewer" role="dialog" aria-modal="true" :aria-label="current.filename" @pointerdown.self="openId = ''">
+        <div class="viewer-stage" @pointerdown.self="openId = ''">
+          <button v-if="sorted.length > 1" type="button" class="circle nav prev" aria-label="Previous file" @click="step(-1)"><i class="mdi mdi-chevron-left" /></button>
+          <img v-if="big && isImage(current)" :src="big" :alt="current.filename" />
+          <iframe v-else-if="big" :src="big" :title="current.filename" />
+          <p v-else class="viewer-wait">{{ note || 'Opening…' }}</p>
+          <button v-if="sorted.length > 1" type="button" class="circle nav next" aria-label="Next file" @click="step(1)"><i class="mdi mdi-chevron-right" /></button>
+        </div>
+        <aside class="viewer-side">
+          <button type="button" class="circle close" aria-label="Close" @click="openId = ''"><i class="mdi mdi-close" /></button>
+          <h2>{{ current.filename }}</h2>
+          <p class="viewer-facts">{{ isImage(current) ? 'Photo' : 'PDF' }} · {{ size(current.size) }}</p>
+          <template v-if="canEdit">
+            <label>Date<input v-model="meta.date" name="file-date" type="date" /></label>
+            <label>Note<textarea v-model="meta.comment" name="file-note" rows="4" maxlength="4000" /></label>
+            <button v-if="changed" type="button" class="pill accent" :disabled="busy" @click="saveMeta">Save</button>
+          </template>
+          <template v-else>
+            <p v-if="current.date">{{ current.date }}</p>
+            <p v-if="current.comment" class="viewer-note">{{ current.comment }}</p>
+          </template>
+          <p v-if="note && big" role="alert">{{ note }}</p>
+          <div class="viewer-actions">
+            <a v-if="big" class="pill" :href="big" :download="current.filename"><i class="mdi mdi-download" /> Download</a>
+            <template v-if="canEdit">
+              <button v-if="isImage(current) && current.id !== photoId" type="button" class="pill" :disabled="busy || !big" @click="useAsPhoto"><i class="mdi mdi-account-circle-outline" /> Use as profile photo</button>
+              <span v-else-if="current.id === photoId" class="viewer-is"><i class="mdi mdi-check" /> Profile photo</span>
+              <button type="button" class="pill danger" :class="{ sure }" :disabled="busy" @click="remove"><i class="mdi mdi-delete-outline" /> {{ sure ? 'Delete for good?' : 'Delete' }}</button>
+            </template>
+          </div>
+        </aside>
+      </div>
+    </Teleport>
+  </section>
+</template>

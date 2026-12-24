@@ -111,7 +111,8 @@ export function useEdits() {
   function apply(kind: Link, anchor: Person, other: Person | null, form: LinkForm) {
     const fresh = !other
     const person: Person = other ? { ...other } : { id: crypto.randomUUID(), first_name: form.first.trim(), last_name: form.last.trim() }
-    if (fresh && form.maiden.trim()) person.maiden_name = form.maiden.trim()
+    // Only worth recording when it differs; otherwise it is read from the parents' surname.
+    if (fresh && form.maiden.trim() && form.maiden.trim().toLowerCase() !== form.last.trim().toLowerCase()) person.maiden_name = form.maiden.trim()
     if (fresh && form.born) person.dob = form.born
     if (fresh && form.died) person.dod = form.died
     const event = async (undo: (step: () => Promise<unknown>) => void, fields: { type: string, pId: string, oId: string, date?: string }) => {

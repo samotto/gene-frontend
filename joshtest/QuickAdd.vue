@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import type { Person } from '../src/types/models'
 import { SLOTS, otherSlot, type Edits, type Link, type LinkForm, type Slot } from './edits'
-import { name, option } from './names'
+import { name, option, birthName } from './names'
 import { useDataStore } from '../src/stores/data'
 
 export interface Quick {
@@ -12,51 +12,69 @@ export interface Quick {
   other: Person | null
   x: number
   y: number
+  /** Opened from the Add person button: the relative can be chosen, or left out. */
+  pick?: boolean
 }
 const props = defineProps<{ request: Quick, tools: Edits, busy: boolean, error: string }>()
-const emit = defineEmits<{ submit: [kind: Link, other: Person | null, form: LinkForm], cancel: [] }>()
-const { anchor } = props.request
+const emit = defineEmits<{ submit: [kind: Link, anchor: Person, other: Person | null, form: LinkForm], create: [form: LinkForm], cancel: [] }>()
 const tools = props.tools
+// '' means the new person isn't related to anyone yet.
+const anchorId = ref(props.request.anchor.id)
+const lone = computed(() => !!props.request.pick && !anchorId.value)
+const anchor = computed(() => tools.find(anchorId.value) ?? props.request.anchor)
 // Opened from a drag onto someone, the other person is fixed. Otherwise it can be a new person or anyone already recorded.
 const data = useDataStore()
 const picked = ref(props.request.other?.id ?? '')
 const other = computed(() => tools.find(picked.value) ?? null)
-const everyone = computed(() => data.persons.filter(p => p.id !== anchor.id).sort((a, b) => name(a).localeCompare(name(b))))
+const everyone = computed(() => data.persons.filter(p => p.id !== anchor.value.id).sort((a, b) => name(a).localeCompare(name(b))))
 const kind = ref<Link>(props.request.kind)
 const kinds: [Link, string][] = [['parent', 'Parent'], ['sibling', 'Sibling'], ['spouse', 'Spouse'], ['child', 'Child']]
 const form = reactive({ first: '', last: '', maiden: '', born: '', died: '', slot: 'dadId' as Slot, coId: '', adopted: false, adoptedOn: '',
   wedOn: '', divorced: false, divorcedOn: '', share: { dadId: true, momId: true } })
-const partners = tools.spouses(anchor)
-if (partners.length === 1) form.coId = partners[0].id
-const co = computed(() => kind.value === 'child' && !other.value ? partners.find(p => p.id === form.coId) ?? null : null)
-const why = (k: Link) => tools.blocked(k, anchor, other.value)
+const partners = computed(() => tools.spouses(anchor.value))
+watch(partners, list => { form.coId = list.length === 1 ? list[0].id : '' }, { immediate: true })
+const co = computed(() => kind.value === 'child' && !other.value ? partners.value.find(p => p.id === form.coId) ?? null : null)
+const why = (k: Link) => tools.blocked(k, anchor.value, other.value)
+watch(anchor, () => { if (why(kind.value)) kind.value = kinds.find(([k]) => !why(k))?.[0] ?? kind.value })
 
 // Which parent slot this link fills, and whether we have to ask.
 const slots = computed<Slot[]>(() => {
   if (kind.value === 'parent') {
     const role = other.value && tools.roleOf(other.value)
-    return tools.freeSlots(anchor).filter(slot => !role || slot === role)
+    return tools.freeSlots(anchor.value).filter(slot => !role || slot === role)
   }
   if (kind.value !== 'child') return []
   const free = other.value ? tools.freeSlots(other.value) : [...SLOTS]
   const coRole = co.value && tools.roleOf(co.value)
-  const role = tools.roleOf(anchor) ?? (coRole ? otherSlot(coRole) : null)
+  const role = tools.roleOf(anchor.value) ?? (coRole ? otherSlot(coRole) : null)
   return free.filter(slot => !role || slot === role)
 })
 watch(slots, list => { if (!list.includes(form.slot) && list.length) form.slot = list[0] }, { immediate: true })
-const shared = computed(() => SLOTS.map(slot => ({ slot, parent: tools.find(anchor[slot]) }))
+const shared = computed(() => SLOTS.map(slot => ({ slot, parent: tools.find(anchor.value[slot]) }))
   .filter((s): s is { slot: Slot, parent: Person } => !!s.parent && (!other.value || !tools.find(other.value[s.slot]))))
-// Children and siblings usually carry the family name; offer it until the user types their own.
-const typedLast = ref(false)
-watch(kind, k => { if (!typedLast.value) form.last = k === 'child' || k === 'sibling' ? anchor.last_name ?? '' : '' }, { immediate: true })
+// Names are filled in from the relatives already recorded, until the user types their own.
+const typedLast = ref(false), typedMaiden = ref(false)
+const family = computed(() => {
+  if (lone.value) return ''
+  const a = anchor.value, born = birthName(a, data.persons)?.surname ?? a.last_name ?? ''
+  if (kind.value === 'sibling' || kind.value === 'parent') return born
+  if (kind.value === 'child') return (form.slot === 'dadId' ? a : co.value ?? a).last_name ?? ''
+  return ''
+})
+watch([family, kind], () => {
+  if (!typedLast.value) form.last = family.value
+  if (!typedMaiden.value) form.maiden = kind.value === 'parent' ? '' : family.value
+}, { immediate: true })
 
 const sharing = computed(() => shared.value.filter(s => form.share[s.slot]).map(s => s.slot))
-const ready = computed(() => !why(kind.value) && (!!other.value || !!(form.first.trim() || form.last.trim()))
+const ready = computed(() => lone.value ? !!(form.first.trim() || form.last.trim()) : !why(kind.value) && (!!other.value || !!(form.first.trim() || form.last.trim()))
   && (kind.value !== 'sibling' || sharing.value.length > 0) && (!['parent', 'child'].includes(kind.value) || slots.value.length > 0))
 function submit() {
   if (!ready.value || props.busy) return
-  emit('submit', kind.value, other.value, { first: form.first, last: form.last, maiden: form.maiden, born: form.born, died: form.died, slot: form.slot, co: co.value,
-    adopted: form.adopted, adoptedOn: form.adoptedOn, wedOn: form.wedOn, divorced: form.divorced, divorcedOn: form.divorcedOn, share: sharing.value })
+  const details: LinkForm = { first: form.first, last: form.last, maiden: form.maiden, born: form.born, died: form.died, slot: form.slot, co: co.value,
+    adopted: form.adopted, adoptedOn: form.adoptedOn, wedOn: form.wedOn, divorced: form.divorced, divorcedOn: form.divorcedOn, share: sharing.value }
+  if (lone.value) emit('create', details)
+  else emit('submit', kind.value, anchor.value, other.value, details)
 }
 
 const card = ref<HTMLFormElement>()
@@ -85,13 +103,19 @@ const role = (slot: Slot) => slot === 'dadId' ? 'Father' : 'Mother'
   <div class="quick-backdrop" @pointerdown.self="emit('cancel')" @keydown.esc="emit('cancel')">
     <form ref="card" class="quick" :style="place" @submit.prevent="submit">
       <h2>{{ other ? 'Connect ' + name(other) : 'Add a person' }}</h2>
-      <label v-if="!request.other">Who
+      <label v-if="request.pick">Related to
+        <select v-model="anchorId" name="anchor">
+          <option value="">No one yet</option>
+          <option v-for="p in data.persons.slice().sort((a, b) => name(a).localeCompare(name(b)))" :key="p.id" :value="p.id">{{ option(p, data.persons) }}</option>
+        </select>
+      </label>
+      <label v-if="!request.other && !request.pick">Who
         <select v-model="picked" name="who">
           <option value="">A new person</option>
           <option v-for="p in everyone" :key="p.id" :value="p.id">{{ option(p, data.persons) }}</option>
         </select>
       </label>
-      <fieldset>
+      <fieldset v-if="!lone">
         <legend>{{ who }} is {{ name(anchor) }}’s</legend>
         <button v-for="[value, label] in kinds" :key="value" type="button" class="choice" :aria-pressed="kind === value"
           :disabled="!!why(value)" :title="why(value)" @click="kind = value">{{ label }}</button>
@@ -99,15 +123,19 @@ const role = (slot: Slot) => slot === 'dadId' ? 'Father' : 'Mother'
       <template v-if="!other">
         <div class="pair">
           <label>First name<input v-model="form.first" name="first" autocomplete="off" /></label>
-          <label>Last name <small>current</small><input v-model="form.last" name="last" autocomplete="off" @input="typedLast = true" /></label>
+          <label>Last name<input v-model="form.last" name="last" autocomplete="off" @input="typedLast = true" /></label>
+        </div>
+        <div class="pair">
+          <label>Maiden name<input v-model="form.maiden" name="maiden" autocomplete="off" @input="typedMaiden = true" /></label>
+          <span />
         </div>
         <div class="pair">
           <label>Born<input v-model="form.born" name="born" type="date" /></label>
           <label>Died<input v-model="form.died" name="died" type="date" /></label>
         </div>
-        <label>Birth surname <small>maiden name, if different</small><input v-model="form.maiden" name="maiden" autocomplete="off" placeholder="Blank uses the parents’ surname" /></label>
       </template>
 
+      <template v-if="!lone">
       <fieldset v-if="(kind === 'parent' || kind === 'child') && slots.length > 1">
         <legend>{{ kind === 'child' ? name(anchor) + ' is the' : 'As ' + name(anchor) + '’s' }}</legend>
         <button v-for="slot in slots" :key="slot" type="button" class="choice" :aria-pressed="form.slot === slot" @click="form.slot = slot">{{ role(slot) }}</button>
@@ -132,8 +160,9 @@ const role = (slot: Slot) => slot === 'dadId' ? 'Father' : 'Mother'
           <input v-model="form.share[slot]" type="checkbox" :name="'share-' + slot" /> Same {{ role(slot).toLowerCase() }}: {{ name(parent) }}
         </label>
       </template>
+      </template>
 
-      <p v-if="why(kind) || error" role="alert">{{ why(kind) || error }}</p>
+      <p v-if="(!lone && why(kind)) || error" role="alert">{{ (!lone && why(kind)) || error }}</p>
       <div class="quick-actions">
         <button type="button" class="pill" @click="emit('cancel')">Cancel</button>
         <button class="pill accent" :disabled="!ready || busy">{{ busy ? 'Saving…' : other ? 'Connect' : 'Add' }}</button>

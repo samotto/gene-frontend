@@ -2,7 +2,8 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useDataStore } from '../src/stores/data'
 import type { Event, Person } from '../src/types/models'
-import PersonAttachments from '../src/components/PersonAttachments.vue'
+import Files from './Files.vue'
+import { ACCEPT, shrink, uploadFile, failure } from './files'
 import Avatar from './Avatar.vue'
 import { name, option, birthName } from './names'
 import { SLOTS, type Edits, type Link } from './edits'
@@ -91,8 +92,13 @@ const problem = ref('')
 const sure = ref(false)
 const form = reactive({ first_name: '', middle_name: '', last_name: '', maiden_name: '', nickname: '', dob: '', dod: '', pic: '', note: '' })
 const fields = Object.keys(form) as (keyof typeof form)[]
+let filled = ''
 function begin() {
   for (const key of fields) form[key] = (person.value?.[key] as string | undefined) ?? ''
+  // With none recorded, show the one read from their parents so it can be seen and corrected.
+  filled = ''
+  const p = person.value, parent = p && (find(p.dadId) ?? find(p.momId))
+  if (p && !form.maiden_name && parent) form.maiden_name = filled = born.value?.surname ?? parent.last_name ?? ''
   problem.value = ''
   sure.value = false
   draft.value = null
@@ -109,9 +115,33 @@ async function save() {
   if (!okDate(form.dob) || !okDate(form.dod)) return void (problem.value = 'Dates need to be a year or YYYY-MM-DD.')
   if (!form.first_name.trim() && !form.last_name.trim() && !form.nickname.trim()) return void (problem.value = 'Add at least a name.')
   const next: Person = { ...(person.value ?? { id: crypto.randomUUID() }), ...form }
+  // An untouched autofill, or one that matches the last name, isn't written to the record.
+  const maiden = form.maiden_name.trim()
+  if (!maiden || maiden === filled || maiden.toLowerCase() === form.last_name.trim().toLowerCase()) { if (!person.value?.maiden_name || !maiden) delete next.maiden_name }
   if (!await attempt(() => data.savePerson(next))) return
   if (!props.id) emit('created', next)
   else editing.value = false
+}
+// Profile photo: a small copy goes into the person's files, and the record points at it.
+const files = ref<InstanceType<typeof Files>>()
+const photoPicker = ref<HTMLInputElement>()
+async function setPhoto(id: string) {
+  const p = person.value
+  if (!p) return
+  const next: Person = { ...p }
+  if (id) next.photo_id = id; else delete next.photo_id
+  await attempt(() => data.savePerson(next))
+}
+async function pickPhoto() {
+  const file = photoPicker.value?.files?.[0], p = person.value
+  if (!file || !p) return
+  saving.value = true
+  problem.value = ''
+  try {
+    const item = await uploadFile(p.id, await shrink(file, file.name), '', 'Profile photo')
+    files.value?.added(item)
+    await setPhoto(item.id)
+  } catch (err) { problem.value = failure(err, 'Couldn’t add that photo.') } finally { saving.value = false; if (photoPicker.value) photoPicker.value.value = '' }
 }
 async function remove() {
   const p = person.value
@@ -141,11 +171,18 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
       <!-- Reading -->
       <template v-if="person && !editing">
         <header class="hero">
-          <Avatar :person="person" />
+          <div class="portrait">
+            <Avatar :person="person" />
+            <template v-if="canEdit">
+              <button type="button" class="circle camera" :aria-label="person.photo_id ? 'Change profile photo' : 'Add profile photo'" :title="person.photo_id ? 'Change profile photo' : 'Add profile photo'" :disabled="saving" @click="photoPicker?.click()"><i class="mdi" :class="saving ? 'mdi-loading mdi-spin' : 'mdi-camera-outline'" /></button>
+              <button v-if="person.photo_id" type="button" class="circle camera off" aria-label="Remove profile photo" title="Remove profile photo" @click="setPhoto('')"><i class="mdi mdi-close" /></button>
+              <input ref="photoPicker" class="files-input" type="file" :accept="ACCEPT.replace(',application/pdf', '')" @change="pickPhoto" />
+            </template>
+          </div>
           <div>
             <h2>{{ name(person) }}</h2>
             <p v-if="born || (person.nickname && person.first_name)" class="aka">
-              <span v-if="born" :title="born.guessed ? 'Taken from their parents’ surname. Enter a birth surname in Edit details to change it.' : undefined">née {{ born.surname }}</span>{{ born && person.nickname && person.first_name ? ' · ' : '' }}<template v-if="person.nickname && person.first_name">“{{ person.nickname }}”</template>
+              <span v-if="born">née {{ born.surname }}</span>{{ born && person.nickname && person.first_name ? ' · ' : '' }}<template v-if="person.nickname && person.first_name">“{{ person.nickname }}”</template>
             </p>
             <p class="life">{{ life }}</p>
           </div>
@@ -189,7 +226,7 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
             </li>
           </ol>
         </section>
-        <section><h3>Files</h3><PersonAttachments :key="person.id" :person-id="person.id" /></section>
+        <Files ref="files" :key="person.id" :person-id="person.id" :can-edit="canEdit" :photo-id="person.photo_id ? String(person.photo_id) : ''" @photo="setPhoto" />
       </template>
 
       <!-- Editing -->
@@ -200,8 +237,8 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
           <label>Middle name<input v-model="form.middle_name" name="middle_name" autocomplete="off" /></label>
         </div>
         <div class="pair">
-          <label>Last name <small>the one they use now</small><input v-model="form.last_name" name="last_name" autocomplete="off" /></label>
-          <label>Birth surname <small>if different</small><input v-model="form.maiden_name" name="maiden_name" autocomplete="off" :placeholder="born?.guessed ? born.surname + ' (from parents)' : 'Blank uses the parents’ surname'" /></label>
+          <label>Last name<input v-model="form.last_name" name="last_name" autocomplete="off" /></label>
+          <label>Maiden name<input v-model="form.maiden_name" name="maiden_name" autocomplete="off" /></label>
         </div>
         <label>Nickname<input v-model="form.nickname" name="nickname" autocomplete="off" /></label>
         <div class="pair">

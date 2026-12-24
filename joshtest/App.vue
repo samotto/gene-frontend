@@ -49,9 +49,27 @@ function connect({ kind, from, to, x, y }: { kind: Link, from: Person, to: Perso
   note.value = edits.message.value = ''
   quick.value = { kind, anchor: from, other: to, x, y }
 }
-async function submitQuick(kind: Link, other: Person | null, form: LinkForm) {
-  const q = quick.value
-  if (q && await edits.apply(kind, q.anchor, other, form)) quick.value = undefined
+async function submitQuick(kind: Link, anchor: Person, other: Person | null, form: LinkForm) {
+  if (quick.value && await edits.apply(kind, anchor, other, form)) quick.value = undefined
+}
+// The Add person button: the same form, with the relative left open to choose.
+function addPerson() {
+  if (!focus.value) return edit()
+  panel.value = null
+  note.value = edits.message.value = ''
+  quick.value = { kind: 'child', anchor: focus.value, other: null, x: window.innerWidth / 2, y: 70, pick: true }
+}
+// Someone added without a relative lands in the Not connected list; open their folder so they aren't lost.
+async function createLone(form: LinkForm) {
+  const person: Person = { id: crypto.randomUUID(), first_name: form.first.trim(), last_name: form.last.trim() }
+  if (form.maiden.trim() && form.maiden.trim().toLowerCase() !== form.last.trim().toLowerCase()) person.maiden_name = form.maiden.trim()
+  if (form.born) person.dob = form.born
+  if (form.died) person.dod = form.died
+  try {
+    await data.savePerson(person)
+    quick.value = undefined
+    drawer.value = { id: person.id, editing: false }
+  } catch { edits.message.value = 'Couldn’t save that person. Check your connection and try again.' }
 }
 
 // Looking back in time: null means today.
@@ -212,7 +230,7 @@ watch(() => data.persons, list => {
                 <i class="mdi" :class="editing ? 'mdi-check' : 'mdi-vector-polyline-edit'" aria-hidden="true" /><span>{{ editing ? 'Done' : 'Edit tree' }}</span>
               </button>
             </template>
-            <button v-if="canEdit" class="pill accent" aria-label="Add person" title="Add a person" @click="edit()"><i class="mdi mdi-plus" /><span class="menu-only">Add person</span></button>
+            <button v-if="canEdit" class="pill accent" aria-label="Add person" title="Add a person" @click="addPerson()"><i class="mdi mdi-plus" /><span class="menu-only">Add person</span></button>
             <button class="pill account" :aria-label="'Account: ' + account.name" :title="account.email" @click="panel = 'account'">
               <i v-if="testFamily" class="mdi mdi-test-tube" /><template v-else>{{ initials(account.name || account.email) }}</template><span class="menu-only">Account</span>
             </button>
@@ -305,6 +323,6 @@ watch(() => data.persons, list => {
       @add="quick = { ...$event, other: null }" />
     <LinkEditor v-if="relink" :key="relink.a.id + relink.b.id + relink.x" :request="relink" :tools="edits" @close="relink = undefined" />
     <QuickAdd v-if="quick" :key="quick.x + ':' + quick.y" :request="quick" :tools="edits" :busy="edits.busy.value" :error="edits.message.value"
-      @submit="submitQuick" @cancel="quick = undefined" />
+      @submit="submitQuick" @create="createLone" @cancel="quick = undefined" />
   </v-app>
 </template>
