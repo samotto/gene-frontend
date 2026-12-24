@@ -32,7 +32,7 @@ jobs:
       - name: Check out pinned preview
         uses: actions/checkout@v4
         with:
-          ref: ff81d455225d546f6aa60f429222c5c5a174217d
+          ref: 107f8ba3c4844fedd14a220a26a933c34a07b597
           path: preview-source
           persist-credentials: false
       - name: Install preview dependencies
