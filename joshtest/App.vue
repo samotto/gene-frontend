@@ -67,6 +67,7 @@ async function createLone(form: LinkForm) {
   if (form.died) person.dod = form.died
   try {
     await data.savePerson(person)
+    for (const extra of form.events ?? []) await data.saveEvent({ id: crypto.randomUUID(), type: extra.type, date: extra.date, pId: person.id, oId: '', locId: '', note: '' })
     quick.value = undefined
     drawer.value = { id: person.id, editing: false }
   } catch { edits.message.value = 'Couldn’t save that person. Check your connection and try again.' }

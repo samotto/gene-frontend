@@ -12,6 +12,8 @@ export const otherSlot = (slot: Slot): Slot => slot === 'dadId' ? 'momId' : 'dad
 /** Everything the add/connect form can say about one new relationship. */
 export interface LinkForm {
   first: string, last: string, maiden: string, born: string, died: string
+  /** Other life events for a new person: a baptism, a graduation, a move… */
+  events?: { type: string, date: string }[]
   /** Parent slot being filled (parent and child links). */
   slot: Slot
   /** The child's other parent, when adding a child. */
@@ -132,6 +134,7 @@ export function useEdits() {
       if (fresh) {
         await data.savePerson(person)
         undo(() => data.deletePerson(person.id))
+        for (const extra of form.events ?? []) await event(undo, { type: extra.type, pId: person.id, oId: '', date: extra.date })
       } else if (kind === 'child' || kind === 'sibling') {
         const before = { ...other! }
         await data.savePerson(person)

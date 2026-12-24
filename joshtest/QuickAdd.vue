@@ -66,12 +66,16 @@ watch([family, kind], () => {
   if (!typedMaiden.value) form.maiden = kind.value === 'parent' ? '' : family.value
 }, { immediate: true })
 
+// Other life events can be noted while adding someone, instead of opening their folder afterwards.
+const EVENTS = ['Baptism', 'Confirmation', 'Graduation', 'Employment', 'Enlist', 'Move', 'Citizenship', 'Retirement', 'Funeral']
+const events = reactive<{ type: string, date: string }[]>([])
+const okDate = (date: string) => !date || /^\d{4}(-\d{2}(-\d{2})?)?$/.test(date.trim())
 const sharing = computed(() => shared.value.filter(s => form.share[s.slot]).map(s => s.slot))
-const ready = computed(() => lone.value ? !!(form.first.trim() || form.last.trim()) : !why(kind.value) && (!!other.value || !!(form.first.trim() || form.last.trim()))
+const ready = computed(() => !events.every(e => okDate(e.date)) ? false : lone.value ? !!(form.first.trim() || form.last.trim()) : !why(kind.value) && (!!other.value || !!(form.first.trim() || form.last.trim()))
   && (kind.value !== 'sibling' || sharing.value.length > 0) && (!['parent', 'child'].includes(kind.value) || slots.value.length > 0))
 function submit() {
   if (!ready.value || props.busy) return
-  const details: LinkForm = { first: form.first, last: form.last, maiden: form.maiden, born: form.born, died: form.died, slot: form.slot, co: co.value,
+  const details: LinkForm = { events: other.value ? [] : events.map(e => ({ type: e.type, date: e.date.trim() })), first: form.first, last: form.last, maiden: form.maiden, born: form.born, died: form.died, slot: form.slot, co: co.value,
     adopted: form.adopted, adoptedOn: form.adoptedOn, wedOn: form.wedOn, divorced: form.divorced, divorcedOn: form.divorcedOn, share: sharing.value }
   if (lone.value) emit('create', details)
   else emit('submit', kind.value, anchor.value, other.value, details)
@@ -128,6 +132,18 @@ const role = (slot: Slot) => slot === 'dadId' ? 'Father' : 'Mother'
         <div class="pair">
           <label>Maiden name<input v-model="form.maiden" name="maiden" autocomplete="off" @input="typedMaiden = true" /></label>
           <span />
+        </div>
+        <div class="quick-events">
+          <div v-for="(item, i) in events" :key="i" class="quick-event">
+            <select v-model="item.type" :name="'event-type-' + i" aria-label="Event"><option v-for="type in EVENTS" :key="type">{{ type }}</option></select>
+            <input v-model="item.date" :name="'event-date-' + i" inputmode="numeric" placeholder="Year or YYYY-MM-DD" aria-label="When" :aria-invalid="!okDate(item.date)" />
+            <button type="button" class="circle" aria-label="Remove event" @click="events.splice(i, 1)"><i class="mdi mdi-close" /></button>
+          </div>
+          <div class="quick-event-add">
+            <span>Add event</span>
+            <button v-for="type in EVENTS.slice(0, 5)" :key="type" type="button" class="chip" @click="events.push({ type, date: '' })">{{ type }}</button>
+            <button type="button" class="chip" @click="events.push({ type: EVENTS[5], date: '' })">More…</button>
+          </div>
         </div>
         <div class="pair">
           <label>Born<input v-model="form.born" name="born" type="date" /></label>

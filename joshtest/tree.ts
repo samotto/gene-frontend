@@ -162,13 +162,33 @@ export function layout(people: Person[], events: Event[], focus: Person, solo = 
   const gapAfter = (group: Folder[], next: Folder) => !group.length || group.some(g => sharesParent(g.person, next.person) || sharesPartner(g.person, next.person)) ? 0
     : group.some(g => kin(g.person, next.person)) ? .35 : .85
   const exOfFocus = (f: Folder) => +divorced.has(pair(focus.id, f.person.id))
-  for (const [level, row] of rows) {
+  // Rows are seated from the selected person's row outward, so each row can line up with
+  // the one before it: children sit under their parents and parents over their children.
+  // A row only drifts from that when the seats are already taken (or the blood-left,
+  // marriage-right rule says otherwise).
+  const seated = new Map<string, Folder>()
+  const order = [...rows.keys()].sort((p, q) => Math.abs(p) - Math.abs(q) || p - q)
+  for (const level of order) {
+    const row = rows.get(level)!
     const here = new Map(row.map(f => [f.person.id, f]))
     const placed = new Set<Folder>()
     for (const side of ['blood', 'water'] as const) {
       const route = (f: Folder) => (side === 'blood' ? blood : all).get(f.person.id)!
+      // Where this person's parents (rows below the centre) or children (rows above it) already sit, on this side.
+      const anchors = (f: Folder) => {
+        const ids = level > 0 ? [f.person.dadId, f.person.momId]
+          : level < 0 ? people.filter(p => p.dadId === f.person.id || p.momId === f.person.id).map(p => p.id) : []
+        return ids.map(id => id && seated.get(id)).filter((s): s is Folder => !!s && Math.abs(s.level - level) === 1 && (s.side === side || s.side === 'focus'))
+      }
+      const own = new Map<Folder, number>()
+      for (const f of row) {
+        const list = f.side === side ? anchors(f) : []
+        if (list.length) own.set(f, list.reduce((sum, s) => sum + Math.abs(s.x), 0) / list.length)
+      }
+      // Someone with nobody to line up with stays beside a brother or sister who has.
+      const aim = (f: Folder) => own.get(f) ?? row.map(s => s.side === side && sharesParent(s.person, f.person) ? own.get(s) : undefined).find(v => v !== undefined)
       const wing = row.filter(f => f.side === side)
-        .sort((a, b) => route(a).distance - route(b).distance || exOfFocus(a) - exOfFocus(b))
+        .sort((a, b) => (aim(a) ?? Infinity) - (aim(b) ?? Infinity) || route(a).distance - route(b).distance || exOfFocus(a) - exOfFocus(b))
       let x = level === 0 ? 1.16 : .58
       let group: Folder[] = []
       const place = (folder: Folder) => {
@@ -176,23 +196,33 @@ export function layout(people: Person[], events: Event[], focus: Person, solo = 
         folder.x = side === 'blood' ? -x : x
         x += 1
       }
+      const partnersOf = (folder: Folder) => (mates.get(folder.person.id) ?? [])
+        .map(mate => ({ folder: here.get(mate.id), ended: mate.ended }))
+        .filter((mate): mate is { folder: Folder, ended: boolean } => !!mate.folder && mate.folder.side === side && !placed.has(mate.folder))
+        .sort((a, b) => +a.ended - +b.ended)
+      let run: number | undefined
       const seat = (folder: Folder) => {
         if (placed.has(folder)) return
         x += gapAfter(group, folder)
+        // The first of a set of brothers and sisters starts far enough out that the set is centred on its anchor.
+        const target = aim(folder)
+        if (target !== undefined && target !== run) {
+          const set = new Set<Folder>()
+          for (const f of wing) if (!placed.has(f) && aim(f) === target) { set.add(f); for (const mate of partnersOf(f)) set.add(mate.folder) }
+          x = Math.max(x, target - (set.size - 1) / 2)
+        }
+        run = target
         group = [folder]
         place(folder)
         // Their own partners come first, then those partners' other partners.
         const queue = [folder]
         for (let current = queue.shift(); current; current = queue.shift()) {
-          const partners = (mates.get(current.person.id) ?? [])
-            .map(mate => ({ folder: here.get(mate.id), ended: mate.ended }))
-            .filter((mate): mate is { folder: Folder, ended: boolean } => !!mate.folder && mate.folder.side === side && !placed.has(mate.folder))
-            .sort((a, b) => +a.ended - +b.ended)
-          for (const mate of partners) { place(mate.folder); queue.push(mate.folder); group.push(mate.folder) }
+          for (const mate of partnersOf(current)) { place(mate.folder); queue.push(mate.folder); group.push(mate.folder) }
         }
       }
       for (const folder of wing) seat(folder)
     }
+    for (const f of row) seated.set(f.person.id, f)
   }
   const byId = new Map(folders.map(f => [f.person.id, f]))
   const edges: { from: Folder, to: Folder, marriage: boolean, lane: number, ended: boolean, adoptive: boolean, year: string, endYear: string }[] = []

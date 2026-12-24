@@ -826,9 +826,14 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .portrait { position: relative; flex: none; }
 .portrait .camera { position: absolute; right: -6px; bottom: -6px; width: 32px; height: 32px; background: var(--white); box-shadow: 0 1px 4px #24262433; }
 .portrait .camera i { font-size: 17px; }
-.portrait .camera.off { right: auto; left: -6px; width: 26px; height: 26px; opacity: 0; }
-.portrait:hover .camera.off, .portrait .camera.off:focus-visible { opacity: 1; }
-@media (pointer: coarse) { .portrait .camera.off { opacity: 1; } }
+.photo-menu { position: absolute; left: 0; top: calc(100% + 12px); z-index: 5; display: flex; flex-direction: column; gap: 8px; width: 268px; padding: 12px; border-radius: 4px 16px 16px 16px; background: var(--white); box-shadow: 0 8px 30px #24262433; }
+.drawer .photo-menu .pill { height: 36px; justify-content: flex-start; background: #2426240f; font-size: 14px; }
+.drawer .photo-menu .pill.plain { background: transparent; color: var(--muted); }
+.photo-menu p { color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.photo-menu ul { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; max-height: 190px; overflow-y: auto; list-style: none; padding: 2px; margin: 0; }
+.photo-menu li button { display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 10px; background: #2426240f; color: var(--muted); }
+.photo-menu li button:hover, .photo-menu li button.on { outline: 2.5px solid var(--blue); outline-offset: 1px; }
+.photo-menu li img { width: 100%; height: 100%; object-fit: cover; }
 
 .viewer { position: fixed; inset: 0; z-index: 2600; display: flex; background: #1b1c1bf0; font-family: inherit; }
 .viewer-stage { position: relative; flex: 1; min-width: 0; display: grid; place-items: center; padding: 24px 64px; }
@@ -862,3 +867,19 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
   .viewer .nav.prev { left: 6px; } .viewer .nav.next { right: 6px; }
   .viewer-side { width: auto; max-height: 46vh; border-radius: 16px 16px 0 0; }
 }
+
+/* Touch screens pan with a finger, so scroll indicators only get in the way (they jumped around mid-pinch). */
+@media (pointer: coarse) {
+  .viewport { scrollbar-width: none; }
+  .viewport::-webkit-scrollbar { display: none; }
+}
+
+.quick-events { display: flex; flex-direction: column; gap: 6px; }
+.quick-event { display: grid; grid-template-columns: 1fr 1fr 32px; gap: 8px; align-items: center; }
+.quick .quick-event select, .quick .quick-event input { margin: 0; min-width: 0; }
+.quick-event input[aria-invalid=true] { border-color: #a52d23; }
+.quick-event .circle { width: 32px; height: 32px; background: transparent; }
+.quick-event-add { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.quick-event-add span { margin-right: 2px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.quick .chip { padding: 4px 10px; border-radius: 20px; background: #2426240f; font-size: 13px; font-weight: 560; cursor: pointer; }
+.quick .chip:hover { background: var(--blue); color: white; }

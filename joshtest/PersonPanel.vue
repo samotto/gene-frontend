@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useDataStore } from '../src/stores/data'
 import type { Event, Person } from '../src/types/models'
 import Files from './Files.vue'
-import { ACCEPT, shrink, uploadFile, failure } from './files'
+import { ACCEPT, asPhoto, contentUrl, isImage, listFiles, shrink, uploadFile, failure, type FileItem } from './files'
 import Avatar from './Avatar.vue'
 import { name, option, birthName } from './names'
 import { SLOTS, type Edits, type Link } from './edits'
@@ -132,6 +132,32 @@ async function setPhoto(id: string) {
   if (id) next.photo_id = id; else delete next.photo_id
   await attempt(() => data.savePerson(next))
 }
+// The camera button offers a new upload or any picture already in their files.
+const choosing = ref(false)
+const theirs = ref<FileItem[]>([])
+const thumbs = reactive<Record<string, string>>({})
+async function choosePhoto() {
+  choosing.value = !choosing.value
+  const p = person.value
+  if (!choosing.value || !p) return
+  try {
+    theirs.value = (await listFiles(p.id)).filter(isImage).reverse()
+    for (const item of theirs.value) contentUrl(p.id, item.id).then(url => { thumbs[item.id] = url }).catch(() => {})
+  } catch { theirs.value = [] }
+}
+watch(() => props.id, () => { choosing.value = false; theirs.value = [] })
+async function usePhoto(item: FileItem) {
+  const p = person.value
+  if (!p) return
+  choosing.value = false
+  saving.value = true
+  problem.value = ''
+  try {
+    const { id, copy } = await asPhoto(p.id, item)
+    if (copy) files.value?.added(copy)
+    await setPhoto(id)
+  } catch (err) { problem.value = failure(err, 'Couldn’t set that photo.') } finally { saving.value = false }
+}
 async function pickPhoto() {
   const file = photoPicker.value?.files?.[0], p = person.value
   if (!file || !p) return
@@ -174,8 +200,21 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
           <div class="portrait">
             <Avatar :person="person" />
             <template v-if="canEdit">
-              <button type="button" class="circle camera" :aria-label="person.photo_id ? 'Change profile photo' : 'Add profile photo'" :title="person.photo_id ? 'Change profile photo' : 'Add profile photo'" :disabled="saving" @click="photoPicker?.click()"><i class="mdi" :class="saving ? 'mdi-loading mdi-spin' : 'mdi-camera-outline'" /></button>
-              <button v-if="person.photo_id" type="button" class="circle camera off" aria-label="Remove profile photo" title="Remove profile photo" @click="setPhoto('')"><i class="mdi mdi-close" /></button>
+              <button type="button" class="circle camera" :aria-label="person.photo_id ? 'Change profile photo' : 'Add profile photo'" :title="person.photo_id ? 'Change profile photo' : 'Add profile photo'" :disabled="saving" :aria-expanded="choosing" @click="choosePhoto"><i class="mdi" :class="saving ? 'mdi-loading mdi-spin' : 'mdi-camera-outline'" /></button>
+              <div v-if="choosing" class="photo-menu" role="dialog" aria-label="Profile photo">
+                <button type="button" class="pill" @click="choosing = false; photoPicker?.click()"><i class="mdi mdi-tray-arrow-up" /> Upload a photo</button>
+                <template v-if="theirs.length">
+                  <p>Or use one of their photos</p>
+                  <ul>
+                    <li v-for="item in theirs" :key="item.id">
+                      <button type="button" :class="{ on: item.id === person.photo_id }" :title="item.filename" :aria-label="'Use ' + item.filename" @click="usePhoto(item)">
+                        <img v-if="thumbs[item.id]" :src="thumbs[item.id]" alt="" /><i v-else class="mdi mdi-image-outline" />
+                      </button>
+                    </li>
+                  </ul>
+                </template>
+                <button v-if="person.photo_id" type="button" class="pill plain" @click="choosing = false; setPhoto('')"><i class="mdi mdi-close" /> Remove photo</button>
+              </div>
               <input ref="photoPicker" class="files-input" type="file" :accept="ACCEPT.replace(',application/pdf', '')" @change="pickPhoto" />
             </template>
           </div>

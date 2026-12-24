@@ -66,3 +66,15 @@ export const failure = (err: unknown, fallback: string) => {
   const detail = (err as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
   return typeof detail === 'string' ? detail : fallback
 }
+
+/**
+ * Makes a picture already in someone's files usable as their profile photo. A big one is
+ * copied down to a small one first, so cards across the tree stay quick; `copy` is that new file.
+ */
+export async function asPhoto(personId: string, item: FileItem): Promise<{ id: string, copy?: FileItem }> {
+  if (item.size <= 400 * 1024) return { id: item.id }
+  const blob = await (await fetch(await contentUrl(personId, item.id))).blob()
+  const small = await shrink(blob, item.filename.replace(/\.[^.]*$/, '') + ' (profile)')
+  const copy = await uploadFile(personId, small, item.date ?? '', 'Profile photo')
+  return { id: copy.id, copy }
+}

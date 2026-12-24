@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ACCEPT, contentUrl, deleteFile, failure, isImage, listFiles, shrink, size, updateFile, uploadFile, type FileItem } from './files'
+import { ACCEPT, asPhoto, contentUrl, deleteFile, failure, isImage, listFiles, size, updateFile, uploadFile, type FileItem } from './files'
 
 const props = defineProps<{ personId: string, canEdit: boolean, photoId?: string }>()
 const emit = defineEmits<{ photo: [id: string] }>()
@@ -128,13 +128,8 @@ async function useAsPhoto() {
   if (!item || !big.value) return
   busy.value = true
   try {
-    let id = item.id
-    if (item.size > 400 * 1024) {
-      const small = await shrink(await (await fetch(big.value)).blob(), item.filename.replace(/\.[^.]*$/, '') + ' (profile)')
-      const copy = await uploadFile(props.personId, small, item.date ?? '', 'Profile photo')
-      items.value = [...items.value, copy]
-      id = copy.id
-    }
+    const { id, copy } = await asPhoto(props.personId, item)
+    if (copy) items.value = [...items.value, copy]
     emit('photo', id)
   } catch (err) { note.value = failure(err, 'Couldn’t set the profile photo.') } finally { busy.value = false }
 }
