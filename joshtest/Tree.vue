@@ -4,10 +4,10 @@ import type { Person } from '../src/types/models'
 import { useDataStore } from '../src/stores/data'
 import { layout, type Folder } from './tree'
 import type { Link } from './edits'
-import { name, years } from './names'
+import { name, years, dates } from './names'
 import Avatar from './Avatar.vue'
 
-const props = defineProps<{ focus: Person, editing?: boolean, solo?: boolean, blocked?: (kind: Link, from: Person, to: Person | null) => string }>()
+const props = defineProps<{ focus: Person, editing?: boolean, solo?: boolean, year?: number | null, blocked?: (kind: Link, from: Person, to: Person | null) => string }>()
 const zoom = defineModel<number>('zoom', { required: true })
 const emit = defineEmits<{ select: [person: Person], open: [person: Person],
   connect: [link: { kind: Link, from: Person, to: Person | null, x: number, y: number }], reject: [reason: string] }>()
@@ -25,10 +25,24 @@ onMounted(() => {
 })
 onUnmounted(() => observer.disconnect())
 
-const tree = computed(() => layout(data.persons, data.events, props.focus, props.solo))
+// Looking back in time: the family as it stood at the end of a given year.
+// People not yet born are left out, later deaths and marriages haven't happened.
+const yearOf = (date?: string) => date && /^\d{4}/.test(date) ? +date.slice(0, 4) : -Infinity
+const view = computed(() => {
+  const year = props.year
+  if (year == null) return { persons: data.persons, events: data.events }
+  return {
+    persons: data.persons.filter(p => p.id === props.focus.id || yearOf(p.dob) <= year).map(p => yearOf(p.dod) > year ? { ...p, dod: '' } : p),
+    events: data.events.filter(e => yearOf(e.date) <= year),
+  }
+})
+const real = (person: Person) => data.persons.find(p => p.id === person.id) ?? person
+const tree = computed(() => layout(view.value.persons, view.value.events, props.focus, props.solo))
+const sideW = computed(() => props.solo && width.value >= 740 && tree.value.lists.length ? 214 : 0)
+const rulerW = computed(() => width.value < 740 ? 26 : 36)
 const scale = computed(() => zoom.value / 100)
-const margin = computed(() => width.value < 740 ? 42 : 68)
-const extent = computed(() => Math.max(...tree.value.folders.map(f => Math.abs(f.x)), ...tree.value.lists.map(list => Math.abs(list.x))) + .5)
+const margin = computed(() => sideW.value ? rulerW.value + sideW.value + 22 : rulerW.value + 10)
+const extent = computed(() => Math.max(...tree.value.folders.map(f => Math.abs(f.x))) + .5)
 // Cards keep a readable size instead of shrinking to fit; wide generations scroll, and Fit tree shows everything.
 const gap = computed(() => width.value < 740 ? 30 : 34)
 const pitch = computed(() => Math.min(288, Math.max(width.value < 740 ? 216 : 240, (width.value / 2 - margin.value) / extent.value)))
@@ -92,11 +106,11 @@ function pan(event: PointerEvent) {
 const hot = ref<string | null>(null)
 const near = computed(() => {
   const id = hot.value
-  const person = id && data.persons.find(p => p.id === id)
+  const person = id && view.value.persons.find(p => p.id === id)
   if (!person) return null
   const ids = new Set([id, person.dadId, person.momId])
-  for (const p of data.persons) if (p.dadId === id || p.momId === id) ids.add(p.id)
-  for (const e of data.events) if (e.type === 'Marriage' && (e.pId === id || e.oId === id)) ids.add(e.pId === id ? e.oId : e.pId)
+  for (const p of view.value.persons) if (p.dadId === id || p.momId === id) ids.add(p.id)
+  for (const e of view.value.events) if (e.type === 'Marriage' && (e.pId === id || e.oId === id)) ids.add(e.pId === id ? e.oId : e.pId)
   return ids
 })
 const point = (folder: Folder | null, event: PointerEvent) => { if (event.pointerType === 'mouse') hot.value = folder?.person.id ?? null }
@@ -110,8 +124,9 @@ const alone = (f: Folder, end: 'from' | 'to') => tree.value.edges.filter(e => e.
 
 // Editing: pull a line out of a card's dot, or drag a new card in from the edit bar.
 // Dropping on a person connects the two; dropping on open canvas adds someone new.
-const kinds: Link[] = ['parent', 'child', 'spouse']
-const words = { parent: 'parent', child: 'child', spouse: 'spouse' }
+const kinds: Link[] = ['parent', 'child', 'spouse', 'sibling']
+const words = { parent: 'parent', child: 'child', spouse: 'spouse', sibling: 'sibling' }
+const sideways = (kind: Link | null) => kind === 'spouse' || kind === 'sibling'
 const board = ref<HTMLElement>()
 const wire = ref<{ from: Folder | null, kind: Link | null, x: number, y: number, target: Folder | null, reason: string } | null>(null)
 const why = (kind: Link, from: Person, to: Person | null) => props.blocked?.(kind, from, to) ?? ''
@@ -131,7 +146,7 @@ function track(event: PointerEvent) {
   } else {
     // A new card takes its relationship from where it lands on the person.
     const offset = link.target ? (link.y - posY(link.target.level)) / halfH(link.target) : 0
-    link.kind = !link.target ? null : offset < -.34 ? 'parent' : offset > .34 ? 'child' : 'spouse'
+    link.kind = !link.target ? null : offset < -.34 ? 'parent' : offset > .34 ? 'child' : link.x < posX(link.target.x) ? 'sibling' : 'spouse'
     link.reason = link.target ? why(link.kind!, link.target.person, null) : ''
   }
   // Keep going when the pointer reaches an edge of the canvas.
@@ -165,7 +180,7 @@ function release(event: PointerEvent) {
   if (link.reason) emit('reject', link.reason)
   else if (link.from) emit('connect', { kind: link.kind!, from: link.from.person, to: link.target?.person ?? null, ...at })
   else if (link.target) emit('connect', { kind: link.kind!, from: link.target.person, to: null, ...at })
-  else emit('reject', 'Drop the new card on a person: top for a parent, bottom for a child, middle for a spouse.')
+  else emit('reject', 'Drop the new card on a person: top for a parent, bottom for a child, left for a sibling, right for a spouse.')
 }
 onUnmounted(cancel)
 const rubber = computed(() => {
@@ -176,16 +191,16 @@ const rubber = computed(() => {
   if (link.target && !link.reason) {
     tx = posX(link.target.x)
     ty = posY(link.target.level) + (link.kind === 'child' ? -1 : link.kind === 'parent' ? 1 : 0) * halfH(link.target)
-    if (link.kind === 'spouse') tx += (tx > x ? -1 : 1) * size(link.target) / 2
+    if (sideways(link.kind)) tx += (tx > x ? -1 : 1) * size(link.target) / 2
   }
-  if (link.kind === 'spouse') return `M${x + (tx >= x ? 1 : -1) * size(from) / 2} ${y} L${tx} ${ty}`
+  if (sideways(link.kind)) return `M${x + (tx >= x ? 1 : -1) * size(from) / 2} ${y} L${tx} ${ty}`
   const sy = y + (link.kind === 'child' ? 1 : -1) * halfH(from), mid = (sy + ty) / 2
   return `M${x} ${sy} C${x} ${mid} ${tx} ${mid} ${tx} ${ty}`
 })
 const ghost = computed(() => {
   const link = wire.value
   if (!link || link.target) return null
-  const dx = link.kind === 'spouse' ? (link.x >= posX(link.from!.x) ? 1 : -1) * cardW.value / 2 : 0
+  const dx = sideways(link.kind) ? (link.x >= posX(link.from!.x) ? 1 : -1) * cardW.value / 2 : 0
   const dy = link.kind === 'child' ? cardH.value / 2 : link.kind === 'parent' ? -cardH.value / 2 : 0
   return { left: link.x + dx + 'px', top: link.y + dy + 'px', width: cardW.value + 'px', height: cardH.value + 'px' }
 })
@@ -197,7 +212,7 @@ const hint = computed(() => {
   if (!link.from) return target ? 'New ' + words[link.kind!] + ' of ' + target : 'New person'
   const from = name(link.from.person)
   if (!target) return 'New ' + words[link.kind!] + ' of ' + from
-  return link.kind === 'spouse' ? 'Marry ' + from + ' and ' + target
+  return link.kind === 'spouse' ? 'Marry ' + from + ' and ' + target : link.kind === 'sibling' ? target + ' becomes ' + from + '’s sibling'
     : link.kind === 'child' ? target + ' becomes ' + from + '’s child' : target + ' becomes ' + from + '’s parent'
 })
 defineExpose({ center, fit, startNew: (event: PointerEvent) => begin(null, null, event) })
@@ -219,13 +234,27 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
   <section ref="viewport" class="viewport" aria-label="Family tree by generation" tabindex="0"
     @pointerdown="startPan" @pointermove="pan" @lostpointercapture="drag = null">
     <div class="canvas" :style="{ width: 2 * halfWidth * scale + 'px', height: boardH * scale + 'px' }">
-      <div class="ruler" :style="{ '--gen-space': row * scale + 'px' }">
-        <div v-for="(level, i) in tree.levels" :key="level" class="generation" :class="{ current: level === 0 }"
-          :style="{ top: posY(level) * scale + 'px' }" :aria-label="'Generation ' + (i + 1)">
-          <small v-if="row * scale >= 58">Gen</small>{{ String(i + 1).padStart(2, '0') }}
+      <div v-if="sideW" class="pins">
+        <aside v-for="side in (['blood', 'water'] as const)" :key="side" class="side"
+          :style="{ left: (side === 'blood' ? rulerW + 4 : width - sideW - 8) + 'px', width: sideW + 'px', maxHeight: height - 12 + 'px' }">
+          <article v-for="list in tree.lists.filter(list => list.side === side)" :key="list.key" class="roster">
+            <span class="tab">{{ list.title }}<b>{{ list.people.length }}</b></span>
+            <div class="names">
+              <button v-for="{ person, label } in list.people" :key="person.id" :title="label + ': show ' + name(person) + '’s family'" @click="emit('select', real(person))">
+                <span>{{ name(person) }}</span><small>{{ list.uniform ? years(person) : label }}</small>
+              </button>
+            </div>
+          </article>
+        </aside>
+      </div>
+      <div class="ruler" :style="{ width: rulerW + 'px' }">
+        <div v-for="level in tree.levels" :key="level" class="generation" :class="{ current: level === 0 }"
+          :style="{ top: posY(level) * scale + 'px' }" :aria-label="level ? Math.abs(level) + (level < 0 ? ' generations above' : ' generations below') : 'Selected generation'">
+          <i v-if="level < 0" class="mdi mdi-menu-up" />{{ String(Math.abs(level) + 1).padStart(2, '0') }}<i v-if="level > 0" class="mdi mdi-menu-down" />
         </div>
       </div>
       <div ref="board" class="board" :class="{ linking: wire, editing, spot: near && !wire }" :style="{ width: 2 * halfWidth + 'px', height: boardH + 'px', transform: 'scale(' + scale + ')' }">
+        <div v-for="level in tree.levels.slice(1)" :key="level" class="gen-line" :style="{ top: posY(level) - row / 2 + 'px' }" />
         <svg class="wires" width="100%" height="100%" aria-hidden="true">
           <g :key="focus.id" class="paths">
             <path v-for="{ from, to, marriage, lane, ended, adoptive } in drawn" :key="from.person.id + '/' + to.person.id"
@@ -257,19 +286,20 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
             @pointerenter="point(folder, $event)" @pointerleave="point(null, $event)"
             :class="[{ focus: isFocus(folder), connected: tree.parents.has(folder.person.id), source: wire?.from === folder,
               lit: near?.has(folder.person.id), hot: hot === folder.person.id,
+              gone: year != null && folder.person.dod, unborn: year != null && yearOf(folder.person.dob) > year,
               aim: wire?.target === folder && !wire.reason, refuse: wire?.target === folder && wire.reason },
               wire?.target === folder && !wire.from ? 'zone-' + wire.kind : '']"
             :style="{ top: posY(folder.level) + 'px', left: posX(folder.x) + 'px', width: size(folder) + 'px',
               height: (cardH + (isFocus(folder) ? 12 : 0)) + 'px' }">
-            <button class="cover" :title="name(folder.person)" @click="isFocus(folder) ? emit('open', folder.person) : emit('select', folder.person)">
+            <button class="cover" :title="name(folder.person)" @click="isFocus(folder) ? emit('open', real(folder.person)) : emit('select', real(folder.person))">
               <span class="tab">{{ folder.label }}</span>
               <Avatar :person="folder.person" />
               <span class="identity">
                 <strong>{{ name(folder.person) }}</strong>
-                <small v-if="years(folder.person) || tree.adoptees.has(folder.person.id)">{{ years(folder.person) }}<em v-if="tree.adoptees.has(folder.person.id)" class="tag">adopted</em></small>
+                <small>{{ dates(folder.person, year) }}<em v-if="tree.adoptees.has(folder.person.id)" class="tag">adopted</em></small>
               </span>
             </button>
-            <button class="open-folder" :aria-label="'Open ' + name(folder.person) + ' folder'" title="Open folder" @click="emit('open', folder.person)">
+            <button class="open-folder" :aria-label="'Open ' + name(folder.person) + ' folder'" title="Open folder" @click="emit('open', real(folder.person))">
               <i class="mdi mdi-folder-open-outline" />
             </button>
             <template v-if="editing">
@@ -277,20 +307,11 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
                 :title="why(kind, folder.person, null) || 'Drag to connect, or click to add a ' + words[kind]"
                 :aria-label="'Add or connect a ' + words[kind] + ' of ' + name(folder.person)"
                 @pointerdown.stop.prevent="begin(folder, kind, $event)">
-                <i class="mdi" :class="kind === 'spouse' ? 'mdi-heart' : 'mdi-plus'" />
+                <i class="mdi" :class="kind === 'spouse' ? 'mdi-heart' : kind === 'sibling' ? 'mdi-account-multiple' : 'mdi-plus'" />
               </button>
             </template>
           </article>
         </TransitionGroup>
-        <article v-for="list in tree.lists" :key="list.key" class="folder roster"
-          :style="{ top: posY(list.level) - cardH / 2 + 'px', left: posX(list.x) + 'px', width: cardW + 'px', maxHeight: row - 44 + 'px' }">
-          <span class="tab">{{ list.title }}<b>{{ list.people.length }}</b></span>
-          <div class="names">
-            <button v-for="{ person, label } in list.people" :key="person.id" :title="label + ': show ' + name(person) + '’s family'" @click="emit('select', person)">
-              <span>{{ name(person) }}</span><small>{{ list.uniform ? years(person) : label }}</small>
-            </button>
-          </div>
-        </article>
         <div v-if="ghost" class="ghost" :style="ghost"><i class="mdi mdi-account-plus-outline" /> New person</div>
         <div v-if="wire" class="link-hint" :class="{ blocked: wire.reason }" :style="{ left: wire.x + 'px', top: wire.y + 'px' }">{{ hint }}</div>
       </div>

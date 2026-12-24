@@ -11,7 +11,7 @@ import PersonAttachments from '../src/components/PersonAttachments.vue'
 import Avatar from './Avatar.vue'
 import Tree from './Tree.vue'
 import QuickAdd, { type Quick } from './QuickAdd.vue'
-import { useEdits, otherSlot, type Link, type Slot } from './edits'
+import { useEdits, type Link, type LinkForm } from './edits'
 import { name, initials } from './names'
 import { testFamily, otherTree } from './mode'
 import { resetTestFamily } from './demo/api'
@@ -25,7 +25,7 @@ const busy = ref(false)
 const message = ref('')
 const canEdit = computed(() => ['Owner', 'Admin'].includes(account.value?.role ?? ''))
 const tree = ref<InstanceType<typeof Tree>>()
-const zoom = ref(100)
+const zoom = ref(80)
 const focus = computed(() => data.persons.find(p => p.id === data.selectedPersonId))
 const past = ref<string[]>([])
 const future = ref<string[]>([])
@@ -49,26 +49,26 @@ watch(solo, on => localStorage.setItem('gene:joshtest:solo', on ? '1' : '0'))
 const quick = ref<Quick>()
 const note = ref('')
 watch(editing, () => { quick.value = undefined; note.value = edits.message.value = '' })
-async function connect({ kind, from, to, x, y }: { kind: Link, from: Person, to: Person | null, x: number, y: number }) {
-  note.value = ''
-  if (to && kind === 'spouse') return edits.marry(from, to)
-  const [parent, child] = kind === 'child' ? [from, to] : [to, from]
-  const free: Slot[] = child ? edits.freeSlots(child) : ['dadId', 'momId']
-  const spouses = !to && kind === 'child' ? edits.spouses(from) : []
-  const co = spouses.length === 1 ? spouses[0] : null
-  const coRole = co && edits.roleOf(co)
-  const role = (parent && edits.roleOf(parent)) ?? (coRole ? otherSlot(coRole) : null) ?? (free.length === 1 ? free[0] : null)
-  if (parent && child && role) return edits.linkChild(parent, child, role)
-  quick.value = { kind, anchor: from, other: to, x, y, slot: role ?? 'dadId', askSlot: kind !== 'spouse' && !role, co,
-    last: kind === 'child' && !to ? from.last_name ?? '' : '' }
+function connect({ kind, from, to, x, y }: { kind: Link, from: Person, to: Person | null, x: number, y: number }) {
+  note.value = edits.message.value = ''
+  quick.value = { kind, anchor: from, other: to, x, y }
 }
-async function submitQuick(form: { first: string, last: string, slot: Slot, withCo: boolean }) {
+async function submitQuick(kind: Link, form: LinkForm) {
   const q = quick.value
-  if (!q) return
-  const done = q.other
-    ? await (q.kind === 'child' ? edits.linkChild(q.anchor, q.other, form.slot) : edits.linkChild(q.other, q.anchor, form.slot))
-    : await edits.create(q.kind, q.anchor, { ...form, co: form.withCo ? q.co : null })
-  if (done) quick.value = undefined
+  if (q && await edits.apply(kind, q.anchor, q.other, form)) quick.value = undefined
+}
+
+// Looking back in time: null means today.
+const year = ref<number | null>(null)
+const span = computed(() => {
+  const years = [...data.persons.flatMap(p => [p.dob, p.dod]), ...data.events.map(e => e.date)]
+    .map(date => date && /^\d{4}/.test(date) ? +date.slice(0, 4) : NaN).filter(n => !isNaN(n))
+  const max = new Date().getFullYear()
+  return { min: Math.min(max - 1, ...years), max }
+})
+function timeTravel() {
+  year.value = year.value === null ? span.value.max : null
+  if (year.value !== null) editing.value = false
 }
 function otherName(id?: string) {
   const other = data.persons.find(p => p.id === id)
@@ -182,10 +182,20 @@ watch(() => data.persons, list => {
             <path d="M7 10v3q0 5 5 5h12q5 0 5-5v-3M18 18v9" stroke="currentColor" stroke-width="2.6" />
             <g fill="currentColor"><circle cx="7" cy="8" r="5"/><circle cx="29" cy="8" r="5"/><circle cx="18" cy="28" r="5"/></g>
           </svg>
-          Gene
+          Gene<span v-if="testFamily" class="test-chip">Test family</span>
           <svg class="slope" viewBox="0 0 90 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C43 0 41 60 90 60H0Z" /></svg>
         </div>
         <nav v-if="state === 'ready' && account">
+          <template v-if="focus">
+            <button class="pill" :class="{ lit: solo }" :aria-pressed="solo" aria-label="Solo view" title="Show only this person’s household; list everyone else" @click="solo = !solo">
+              <i class="mdi mdi-account-details-outline" aria-hidden="true" /><span>Solo view</span>
+            </button>
+            <button v-if="canEdit" class="pill" :class="{ lit: editing }" :aria-pressed="editing" :disabled="year !== null" aria-label="Edit tree"
+              :title="year !== null ? 'Return to today to edit' : ''" @click="editing = !editing">
+              <i class="mdi" :class="editing ? 'mdi-check' : 'mdi-vector-polyline-edit'" aria-hidden="true" /><span>{{ editing ? 'Done' : 'Edit tree' }}</span>
+            </button>
+            <button class="pill" aria-label="Fit tree" @click="tree?.fit()"><i class="mdi mdi-fit-to-screen-outline" aria-hidden="true" /><span>Fit tree</span></button>
+          </template>
           <button class="pill search" aria-label="Search people" @click="browse()">
             <i class="mdi mdi-magnify" /><span>Search people</span><small>{{ data.persons.length }}</small>
           </button>
@@ -197,42 +207,42 @@ watch(() => data.persons, list => {
       </header>
       <div class="workspace">
         <template v-if="state === 'ready' && focus">
-          <div class="topline">
-            <h1>Family tree<span v-if="testFamily" class="test-chip">Test family</span></h1>
-            <div class="key"><span>Blood</span><i class="mdi mdi-crosshairs-gps" aria-hidden="true" /><span>By marriage</span></div>
-            <div class="tools">
-            <button class="pill fit" :class="{ dark: solo }" :aria-pressed="solo" title="Show only this person’s household; list everyone else" @click="solo = !solo">
-              <i class="mdi" :class="solo ? 'mdi-family-tree' : 'mdi-account-details-outline'" aria-hidden="true" />{{ solo ? 'Full tree' : 'Solo view' }}
-            </button>
-            <button v-if="canEdit" class="pill fit" :class="{ accent: editing }" :aria-pressed="editing" @click="editing = !editing">
-              <i class="mdi" :class="editing ? 'mdi-check' : 'mdi-vector-polyline-edit'" aria-hidden="true" />{{ editing ? 'Done' : 'Edit tree' }}
-            </button>
-            <button class="pill fit" @click="tree?.fit()"><i class="mdi mdi-fit-to-screen-outline" aria-hidden="true" />Fit tree</button>
-            </div>
-          </div>
+          <h1 class="sr-only">Family tree</h1>
+          <div v-if="!editing" class="key"><span>Blood</span><i class="mdi mdi-crosshairs-gps" aria-hidden="true" /><span>By marriage</span></div>
           <div v-if="editing" class="editbar">
             <button class="new-card" title="Drag onto a person" @pointerdown.prevent="tree?.startNew($event)">
               <i class="mdi mdi-drag-vertical" aria-hidden="true" /><i class="mdi mdi-account-plus-outline" aria-hidden="true" /> New person
             </button>
             <p v-if="edits.message.value || note" role="alert">{{ edits.message.value || note }}</p>
-            <p v-else>Drag a new card onto someone, or pull a line from a card’s dots: <b>top</b> parent, <b>bottom</b> child, <b>heart</b> marriage.</p>
+            <p v-else>Drag a new card onto someone, or pull from a card’s dots: <b>top</b> parent, <b>bottom</b> child, <b>left</b> sibling, <b>heart</b> spouse.</p>
             <button class="pill fit" :disabled="!edits.history.value.length || edits.busy.value" :title="edits.history.value.at(-1)?.label" @click="edits.undo()">
               <i class="mdi mdi-undo" aria-hidden="true" />Undo
             </button>
           </div>
-          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :solo="solo" :blocked="edits.blocked"
+          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :solo="solo" :year="year" :blocked="edits.blocked"
             @select="select" @open="open" @connect="connect" @reject="note = $event" />
           <footer class="dock">
             <div class="travel">
               <button aria-label="Previous person" title="Previous person" :disabled="!past.length" @click="travel(past, future)"><i class="mdi mdi-arrow-left" /></button>
               <button aria-label="Next person" title="Next person" :disabled="!future.length" @click="travel(future, past)"><i class="mdi mdi-arrow-right" /></button>
             </div>
-            <button class="focus-name" @click="open(focus)" aria-live="polite">
-              <i class="mdi mdi-folder-open-outline" /> <span>{{ name(focus) }}</span> <i class="mdi mdi-chevron-up" />
-            </button>
+            <div class="middle">
+              <button class="focus-name" @click="open(focus)" aria-live="polite">
+                <i class="mdi mdi-folder-open-outline" /> <span>{{ name(focus) }}</span> <i class="mdi mdi-chevron-up" />
+              </button>
+              <div class="when" :class="{ on: year !== null }">
+                <button class="clock" :aria-pressed="year !== null" :title="year === null ? 'See the family as it was in an earlier year' : 'Back to today'" @click="timeTravel()">
+                  <i class="mdi" :class="year === null ? 'mdi-history' : 'mdi-close'" aria-hidden="true" /><span v-if="year === null">Go back in time</span>
+                </button>
+                <template v-if="year !== null">
+                  <input v-model.number="year" type="range" :min="span.min" :max="span.max" step="1" aria-label="Year to show" />
+                  <output>{{ year }}</output>
+                </template>
+              </div>
+            </div>
             <div class="zoom">
               <button aria-label="Zoom out" :disabled="zoom <= 20" @click="zoom = Math.max(20, zoom - 10)"><i class="mdi mdi-minus" /></button>
-              <button class="percentage" aria-label="Reset zoom and center tree" title="Reset and center" @click="zoom = 100; tree?.center()">{{ zoom }}%</button>
+              <button class="percentage" aria-label="Reset zoom and center tree" title="Reset and center" @click="zoom = 80; tree?.center()">{{ zoom }}%</button>
               <button aria-label="Zoom in" :disabled="zoom >= 160" @click="zoom = Math.min(160, zoom + 10)"><i class="mdi mdi-plus" /></button>
             </div>
           </footer>
@@ -317,7 +327,7 @@ watch(() => data.persons, list => {
       </section>
     </v-dialog>
     <PersonView v-if="canEdit" v-model="editor" :person-id="editingId" />
-    <QuickAdd v-if="quick" :key="quick.x + ':' + quick.y" :request="quick" :busy="edits.busy.value" :error="edits.message.value"
+    <QuickAdd v-if="quick" :key="quick.x + ':' + quick.y" :request="quick" :tools="edits" :busy="edits.busy.value" :error="edits.message.value"
       @submit="submitQuick" @cancel="quick = undefined" />
   </v-app>
 </template>

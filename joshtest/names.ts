@@ -17,3 +17,14 @@ export function years(person: Person) {
   if (died) return 'd. ' + died
   return ''
 }
+
+/** Birth and death for a card. `asOf` is the year being viewed when looking back in time. */
+export function dates(person: Person, asOf?: number | null) {
+  const born = person.dob?.slice(0, 4)
+  const died = person.dod?.slice(0, 4)
+  if (asOf != null && born && +born > asOf) return 'born ' + born
+  const parts = ['b. ' + (born || '?')]
+  if (died) parts.push('d. ' + died)
+  else if (asOf != null && born) parts.push('age ' + (asOf - +born))
+  return parts.join(' · ')
+}
