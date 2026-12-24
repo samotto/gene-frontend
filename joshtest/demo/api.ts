@@ -20,8 +20,33 @@ let family = load()
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(family)) } catch { /* keep working in memory */ }
 }
+interface Stored { id: string, personId: string, filename: string, content_type: string, size: number, date: string | null, comment: string, blob: Blob, created: number }
+// Falls back to memory when the browser has no IndexedDB (private windows on some phones).
+const memory = new Map<string, Stored>()
+let opened: Promise<IDBDatabase | null> | undefined
+const db = () => opened ??= new Promise<IDBDatabase | null>(done => {
+  try {
+    const request = indexedDB.open('gene-joshtest-files', 1)
+    request.onupgradeneeded = () => request.result.createObjectStore('files', { keyPath: 'id' })
+    request.onsuccess = () => done(request.result)
+    request.onerror = request.onblocked = () => done(null)
+  } catch { done(null) }
+})
+const run = async <T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>) => {
+  const base = await db()
+  if (!base) return undefined
+  return new Promise<T | undefined>(done => {
+    try { const request = work(base.transaction('files', mode).objectStore('files')); request.onsuccess = () => done(request.result); request.onerror = () => done(undefined) } catch { done(undefined) }
+  })
+}
+const all = async () => (await run<Stored[]>('readonly', s => s.getAll())) ?? [...memory.values()]
+const put = async (item: Stored) => { memory.set(item.id, item); await run('readwrite', s => s.put(item)) }
+const drop = async (id: string) => { memory.delete(id); await run('readwrite', s => s.delete(id)) }
+
 export function resetTestFamily() {
   try { localStorage.removeItem(KEY) } catch { /* nothing stored */ }
+  memory.clear()
+  void run('readwrite', s => s.clear())
   family = buildFamily()
 }
 
@@ -70,7 +95,32 @@ export function installTestFamily() {
       save()
       return reply({ message: remove[1] + ' deleted', versions: family.versions })
     }
-    if (/\/attachments$/.test(path) && method === 'get') return reply([])
+    // Files stay in this browser too (IndexedDB), with the same rules as the real API.
+    const files = path.match(/^\/family\/person\/([^/]+)\/attachments(?:\/([^/]+))?(\/content)?$/)
+    if (files) {
+      const [, personId, fileId, content] = files
+      if (!family.persons.some(p => p.id === personId)) fail(404, 'Person not found')
+      const strip = ({ blob: _blob, personId: _p, ...item }: Stored) => item
+      if (!fileId && method === 'get') return reply((await all()).filter(f => f.personId === personId).sort((a, b) => a.created - b.created).map(strip))
+      if (!fileId && method === 'post') {
+        const body = config.data as FormData, file = body.get('file') as File
+        if (file.size > 20 * 1024 * 1024) fail(413, 'File exceeds 20 MB')
+        if (!['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'].includes(file.type)) fail(415, 'Choose a JPEG, PNG, GIF, WebP or PDF file')
+        const item: Stored = { id: crypto.randomUUID(), personId, filename: file.name.slice(0, 255), content_type: file.type, size: file.size,
+          date: (body.get('attachment_date') as string) || null, comment: (body.get('comment') as string) ?? '', blob: file, created: Date.now() }
+        await put(item)
+        return reply(strip(item), 201)
+      }
+      const item = (await all()).find(f => f.id === fileId && f.personId === personId) ?? fail(404, 'Attachment not found')
+      if (content && method === 'get') return reply(item.blob)
+      if (method === 'put') {
+        const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
+        const next = { ...item, date: body.date ?? null, comment: body.comment ?? '' }
+        await put(next)
+        return reply(strip(next))
+      }
+      if (method === 'delete') { await drop(item.id); return reply(null, 204) }
+    }
     return fail(403, 'Not available in the test family')
   }
 }
