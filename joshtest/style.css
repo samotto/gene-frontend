@@ -117,6 +117,67 @@ h1, .sheet h3 { font-size: 28px; line-height: 1.12; font-weight: 540; letter-spa
 .paths .marriage.ended { stroke: #8b8e87; stroke-dasharray: 2 6; }
 .paths .adoptive { stroke-dasharray: 8 5; }
 .union.ended { background: #8b8e87; }
+.union-note, .wed-note {
+  position: absolute;
+  color: var(--blue);
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity .18s;
+}
+.union-note { translate: -50% 0; text-align: center; }
+.wed-note { translate: 0 -50%; padding: 1px 7px; border-radius: 9px; background: var(--paper); font-size: 12px; }
+.wed-note.end { translate: -100% -50%; }
+.union-note.ended, .wed-note.ended { color: #6f726b; }
+.wed-note i { font-size: 11px; }
+.identity .tag { margin-left: 7px; padding: 1px 6px; border-radius: 6px; background: var(--avatar); color: var(--ink); font-style: normal; font-size: 11px; font-weight: 650; }
+.identity small:has(.tag:first-child) .tag { margin-left: 0; }
+.focus .identity .tag { background: #494b47; color: white; }
+/* Solo view: relatives outside the household, as lists beside their generation. */
+.roster { translate: -50% 0; display: flex; }
+.roster .tab b { margin-left: 7px; padding: 0 6px; border-radius: 8px; background: #fbfbf8b3; font-size: 11.5px; font-weight: 700; }
+.roster .names {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 6px;
+  background: var(--white);
+  border-radius: 0 16px 16px 16px;
+}
+.roster .names button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 9px;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 580;
+  line-height: 1.2;
+}
+.roster .names button:hover { background: var(--paper); }
+.roster .names span, .roster .names small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roster .names span { flex: 0 1 auto; }
+.roster .names small { flex: 1 1 0; text-align: right; color: #53564f; font-size: 12.5px; font-weight: 500; }
+.roster:hover { z-index: 3; }
+/* Spotlight: the person under the pointer and their immediate family. */
+.folder { transition: filter .25s, opacity .18s; }
+.paths path, .union { transition: opacity .18s; }
+.board.spot .folder:not(.lit) { opacity: .22; }
+.board.spot .folder.lit { z-index: 3; filter: drop-shadow(0 3px 2px #24262414) drop-shadow(0 10px 22px #24262426); }
+.board.spot .folder.hot { z-index: 4; }
+.board.spot .folder.hot:not(.focus) .cover { outline: 2.5px solid var(--blue); outline-offset: 2px; }
+.board.spot .paths path:not(.lit), .board.spot .union:not(.lit), .board.spot .union-note:not(.lit), .board.spot .wed-note:not(.lit) { opacity: .1; }
+.board.spot .paths path.lit { stroke-width: 2.6; }
+.board.spot .paths path.lit:not(.marriage) { stroke: #39424e; }
+.board.spot .wed-note.lit { z-index: 5; }
 .test-chip { margin-left: 12px; padding: 4px 11px; border-radius: 50px; background: var(--ink); color: white; font-size: 13px; font-weight: 600; letter-spacing: 0; vertical-align: middle; }
 .sheet a.pill { text-decoration: none; color: var(--ink); background: var(--paper); align-self: flex-start; }
 .sheet .pill { align-self: flex-start; }
@@ -182,7 +243,6 @@ h1, .sheet h3 { font-size: 28px; line-height: 1.12; font-weight: 540; letter-spa
   position: absolute;
   translate: -50% -50%;
   filter: drop-shadow(0 2px 1px #2426240b) drop-shadow(0 4px 10px #24262408);
-  transition: filter .25s;
 }
 .folder.focus { --surface: var(--ink); --tab: var(--blue); --avatar: var(--sky); color: white; z-index: 2; }
 .cover {

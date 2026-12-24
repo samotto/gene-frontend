@@ -44,6 +44,8 @@ const events = computed(() => data.events
 // Editing on the tree: Tree.vue reports what was dropped where; this decides what it means.
 const edits = useEdits()
 const editing = ref(false)
+const solo = ref(localStorage.getItem('gene:joshtest:solo') === '1')
+watch(solo, on => localStorage.setItem('gene:joshtest:solo', on ? '1' : '0'))
 const quick = ref<Quick>()
 const note = ref('')
 watch(editing, () => { quick.value = undefined; note.value = edits.message.value = '' })
@@ -199,6 +201,9 @@ watch(() => data.persons, list => {
             <h1>Family tree<span v-if="testFamily" class="test-chip">Test family</span></h1>
             <div class="key"><span>Blood</span><i class="mdi mdi-crosshairs-gps" aria-hidden="true" /><span>By marriage</span></div>
             <div class="tools">
+            <button class="pill fit" :class="{ dark: solo }" :aria-pressed="solo" title="Show only this person’s household; list everyone else" @click="solo = !solo">
+              <i class="mdi" :class="solo ? 'mdi-family-tree' : 'mdi-account-details-outline'" aria-hidden="true" />{{ solo ? 'Full tree' : 'Solo view' }}
+            </button>
             <button v-if="canEdit" class="pill fit" :class="{ accent: editing }" :aria-pressed="editing" @click="editing = !editing">
               <i class="mdi" :class="editing ? 'mdi-check' : 'mdi-vector-polyline-edit'" aria-hidden="true" />{{ editing ? 'Done' : 'Edit tree' }}
             </button>
@@ -215,7 +220,7 @@ watch(() => data.persons, list => {
               <i class="mdi mdi-undo" aria-hidden="true" />Undo
             </button>
           </div>
-          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :blocked="edits.blocked"
+          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :solo="solo" :blocked="edits.blocked"
             @select="select" @open="open" @connect="connect" @reject="note = $event" />
           <footer class="dock">
             <div class="travel">

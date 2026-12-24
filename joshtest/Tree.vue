@@ -7,7 +7,7 @@ import type { Link } from './edits'
 import { name, years } from './names'
 import Avatar from './Avatar.vue'
 
-const props = defineProps<{ focus: Person, editing?: boolean, blocked?: (kind: Link, from: Person, to: Person | null) => string }>()
+const props = defineProps<{ focus: Person, editing?: boolean, solo?: boolean, blocked?: (kind: Link, from: Person, to: Person | null) => string }>()
 const zoom = defineModel<number>('zoom', { required: true })
 const emit = defineEmits<{ select: [person: Person], open: [person: Person],
   connect: [link: { kind: Link, from: Person, to: Person | null, x: number, y: number }], reject: [reason: string] }>()
@@ -25,10 +25,10 @@ onMounted(() => {
 })
 onUnmounted(() => observer.disconnect())
 
-const tree = computed(() => layout(data.persons, data.events, props.focus))
+const tree = computed(() => layout(data.persons, data.events, props.focus, props.solo))
 const scale = computed(() => zoom.value / 100)
 const margin = computed(() => width.value < 740 ? 42 : 68)
-const extent = computed(() => Math.max(...tree.value.folders.map(f => Math.abs(f.x))) + .5)
+const extent = computed(() => Math.max(...tree.value.folders.map(f => Math.abs(f.x)), ...tree.value.lists.map(list => Math.abs(list.x))) + .5)
 // Cards keep a readable size instead of shrinking to fit; wide generations scroll, and Fit tree shows everything.
 const gap = computed(() => width.value < 740 ? 30 : 34)
 const pitch = computed(() => Math.min(288, Math.max(width.value < 740 ? 216 : 240, (width.value / 2 - margin.value) / extent.value)))
@@ -86,6 +86,27 @@ function pan(event: PointerEvent) {
   viewport.value.scrollLeft = drag.left + drag.x - event.clientX
   viewport.value.scrollTop = drag.top + drag.y - event.clientY
 }
+
+// Pointing at someone brings them and their parents, partners and children
+// forward and fades everyone else, so one family can be read inside a crowd.
+const hot = ref<string | null>(null)
+const near = computed(() => {
+  const id = hot.value
+  const person = id && data.persons.find(p => p.id === id)
+  if (!person) return null
+  const ids = new Set([id, person.dadId, person.momId])
+  for (const p of data.persons) if (p.dadId === id || p.momId === id) ids.add(p.id)
+  for (const e of data.events) if (e.type === 'Marriage' && (e.pId === id || e.oId === id)) ids.add(e.pId === id ? e.oId : e.pId)
+  return ids
+})
+const point = (folder: Folder | null, event: PointerEvent) => { if (event.pointerType === 'mouse') hot.value = folder?.person.id ?? null }
+const lit = (a: Folder, b: Folder) => a.person.id === hot.value || b.person.id === hot.value
+// Lit lines are drawn last so they sit on top of the faded ones.
+const drawn = computed(() => hot.value ? [...tree.value.edges].sort((a, b) => +lit(a.from, a.to) - +lit(b.from, b.to)) : tree.value.edges)
+const apart = (from: Folder, to: Folder) => to.x - from.x >= 1.4
+const railY = (f: Folder) => posY(f.level) + cardH.value / 2 + 10
+// Several long marriage lines can leave one card; their labels would pile up there, so each is named at its far end instead.
+const alone = (f: Folder, end: 'from' | 'to') => tree.value.edges.filter(e => e.marriage && apart(e.from, e.to) && e[end] === f).length === 1
 
 // Editing: pull a line out of a card's dot, or drag a new card in from the edit bar.
 // Dropping on a person connects the two; dropping on open canvas adds someone new.
@@ -204,16 +225,28 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
           <small v-if="row * scale >= 58">Gen</small>{{ String(i + 1).padStart(2, '0') }}
         </div>
       </div>
-      <div ref="board" class="board" :class="{ linking: wire, editing }" :style="{ width: 2 * halfWidth + 'px', height: boardH + 'px', transform: 'scale(' + scale + ')' }">
+      <div ref="board" class="board" :class="{ linking: wire, editing, spot: near && !wire }" :style="{ width: 2 * halfWidth + 'px', height: boardH + 'px', transform: 'scale(' + scale + ')' }">
         <svg class="wires" width="100%" height="100%" aria-hidden="true">
           <g :key="focus.id" class="paths">
-            <path v-for="{ from, to, marriage, lane, ended, adoptive } in tree.edges" :key="from.person.id + '/' + to.person.id"
-              :class="{ marriage, ended, adoptive }" :d="curve(from, to, marriage, lane)" />
+            <path v-for="{ from, to, marriage, lane, ended, adoptive } in drawn" :key="from.person.id + '/' + to.person.id"
+              :class="{ marriage, ended, adoptive, lit: lit(from, to) }" :d="curve(from, to, marriage, lane)" />
           </g>
           <path v-if="rubber" class="rubber" :class="[wire!.kind, { blocked: wire!.reason }]" :d="rubber" />
         </svg>
-        <template v-for="{from, to, marriage, ended} in tree.edges" :key="from.person.id + '/' + to.person.id">
-          <span v-if="marriage && to.x - from.x < 1.4" class="union" :class="{ ended }"
+        <template v-for="{from, to, marriage, ended, year, endYear} in tree.edges" :key="from.person.id + '/' + to.person.id">
+          <template v-if="marriage && apart(from, to)">
+            <span v-if="alone(from, 'from')" class="wed-note" :class="{ ended, lit: lit(from, to) }" :style="{ top: railY(from) + 'px', left: posX(from.x) + 14 + 'px' }">
+              <i class="mdi" :class="ended ? 'mdi-heart-broken' : 'mdi-heart'" /> {{ name(to.person) }}<template v-if="ended"> · div. {{ endYear }}</template><template v-else-if="year"> · {{ year }}</template>
+            </span>
+            <span v-if="alone(to, 'to')" class="wed-note end" :class="{ ended, lit: lit(from, to) }" :style="{ top: railY(from) + 'px', left: posX(to.x) - 14 + 'px' }">
+              <i class="mdi" :class="ended ? 'mdi-heart-broken' : 'mdi-heart'" /> {{ name(from.person) }}<template v-if="ended"> · div. {{ endYear }}</template><template v-else-if="year"> · {{ year }}</template>
+            </span>
+          </template>
+          <span v-if="marriage && !apart(from, to) && (ended || year)" class="union-note" :class="{ ended, lit: lit(from, to) }"
+            :style="{ top: posY(from.level) + 13 + 'px', left: (posX(from.x) + posX(to.x) + (size(from) - size(to))/2) / 2 + 'px' }">
+            <template v-if="ended">div.<br>{{ endYear }}</template><template v-else>{{ year }}</template>
+          </span>
+          <span v-if="marriage && !apart(from, to)" class="union" :class="{ ended, lit: lit(from, to) }"
             :style="{ top: posY(from.level) + 'px', left: (posX(from.x) + posX(to.x) + (size(from) - size(to))/2) / 2 + 'px' }" :title="ended ? 'Divorced' : 'Marriage'">
             <i class="mdi" :class="ended ? 'mdi-heart-broken-outline' : 'mdi-heart-outline'" />
           </span>
@@ -221,7 +254,9 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
         <TransitionGroup name="person">
           <article v-for="folder in tree.folders" :key="folder.person.id" class="folder"
             :data-id="folder.person.id"
+            @pointerenter="point(folder, $event)" @pointerleave="point(null, $event)"
             :class="[{ focus: isFocus(folder), connected: tree.parents.has(folder.person.id), source: wire?.from === folder,
+              lit: near?.has(folder.person.id), hot: hot === folder.person.id,
               aim: wire?.target === folder && !wire.reason, refuse: wire?.target === folder && wire.reason },
               wire?.target === folder && !wire.from ? 'zone-' + wire.kind : '']"
             :style="{ top: posY(folder.level) + 'px', left: posX(folder.x) + 'px', width: size(folder) + 'px',
@@ -231,7 +266,7 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
               <Avatar :person="folder.person" />
               <span class="identity">
                 <strong>{{ name(folder.person) }}</strong>
-                <small v-if="years(folder.person)">{{ years(folder.person) }}</small>
+                <small v-if="years(folder.person) || tree.adoptees.has(folder.person.id)">{{ years(folder.person) }}<em v-if="tree.adoptees.has(folder.person.id)" class="tag">adopted</em></small>
               </span>
             </button>
             <button class="open-folder" :aria-label="'Open ' + name(folder.person) + ' folder'" title="Open folder" @click="emit('open', folder.person)">
@@ -247,6 +282,15 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
             </template>
           </article>
         </TransitionGroup>
+        <article v-for="list in tree.lists" :key="list.key" class="folder roster"
+          :style="{ top: posY(list.level) - cardH / 2 + 'px', left: posX(list.x) + 'px', width: cardW + 'px', maxHeight: row - 44 + 'px' }">
+          <span class="tab">{{ list.title }}<b>{{ list.people.length }}</b></span>
+          <div class="names">
+            <button v-for="{ person, label } in list.people" :key="person.id" :title="label + ': show ' + name(person) + '’s family'" @click="emit('select', person)">
+              <span>{{ name(person) }}</span><small>{{ list.uniform ? years(person) : label }}</small>
+            </button>
+          </div>
+        </article>
         <div v-if="ghost" class="ghost" :style="ghost"><i class="mdi mdi-account-plus-outline" /> New person</div>
         <div v-if="wire" class="link-hint" :class="{ blocked: wire.reason }" :style="{ left: wire.x + 'px', top: wire.y + 'px' }">{{ hint }}</div>
       </div>

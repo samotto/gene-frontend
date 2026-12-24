@@ -8,6 +8,35 @@ export interface Folder {
   side: 'blood' | 'water' | 'focus'
 }
 
+export interface Roster {
+  key: string
+  title: string
+  level: number
+  x: number
+  /** True when everyone listed has the same relationship, so the label needn't be repeated. */
+  uniform: boolean
+  people: Folder[]
+}
+
+// Solo view keeps the focus person's own household as cards: grandparents to
+// grandchildren, siblings, partners and co-parents. Everyone else is filed
+// into a list beside the generation they belong to.
+const DIRECT_BLOOD = ['', 'U', 'UU', 'D', 'DD', 'UD']
+const DIRECT_MARRIAGE = ['M', 'DU']
+function rosterFor(folder: Folder): [key: string, title: string, level: number] {
+  const label = folder.label
+  if (folder.side === 'blood') {
+    if (/aunt/i.test(label)) return ['aunts', 'Aunts & uncles', -1]
+    if (label === 'Cousin') return ['cousins', 'Cousins', 0]
+    if (/niece/i.test(label)) return ['nieces', 'Nieces & nephews', 1]
+    return folder.level < 0 ? ['earlier', 'Earlier generations', -2] : ['later', 'Later generations', 2]
+  }
+  if (label === 'Parent-in-law' || label === 'Stepparent') return ['parents-in-law', 'Parents-in-law', -1]
+  if (label === 'Sibling-in-law') return ['siblings-in-law', 'Siblings-in-law', 0]
+  if (label === 'Child-in-law' || label === 'Stepchild' || label === 'Step-grandchild') return ['children-in-law', 'Children-in-law', 1]
+  return folder.level < 0 ? ['marriage-up', 'More by marriage', -2] : ['marriage-down', 'More by marriage', 2]
+}
+
 interface Path {
   level: number
   distance: number
@@ -42,13 +71,15 @@ function relation({ steps, level }: Path, blood: boolean) {
 
 // A blood path goes up to a common ancestor and then down. Going up *after*
 // descending would wrongly move spouses and the other parent of a child to the left.
-export function layout(people: Person[], events: Event[], focus: Person) {
+export function layout(people: Person[], events: Event[], focus: Person, solo = false) {
   const records = new Map(people.map(p => [p.id, p]))
   const neighbors = new Map(people.map(p => [p.id, [] as { id: string, step: string }[]]))
-  const marriages: [string, string][] = []
+  const marriages: [string, string, string][] = []
   const pair = (a: string, b: string) => [a, b].sort().join('/')
-  const divorced = new Set(events.filter(e => e.type === 'Divorce' && e.pId && e.oId).map(e => pair(e.pId!, e.oId!)))
+  const year = (date?: string) => date?.slice(0, 4) ?? ''
+  const divorced = new Map(events.filter(e => e.type === 'Divorce' && e.pId && e.oId).map(e => [pair(e.pId!, e.oId!), year(e.date)]))
   const adopted = new Set(events.filter(e => e.type === 'Adopted By' && e.pId && e.oId).map(e => e.pId + '/' + e.oId))
+  const adoptees = new Set(events.filter(e => e.type === 'Adopted By' && e.pId).map(e => e.pId!))
   for (const child of people) {
     for (const parent of new Set([child.dadId, child.momId])) {
       if (!parent || !records.has(parent) || parent === child.id) continue
@@ -56,11 +87,12 @@ export function layout(people: Person[], events: Event[], focus: Person) {
       neighbors.get(parent)!.push({ id: child.id, step: 'D' })
     }
   }
-  for (const { type, pId, oId } of events) {
+  for (const event of events) {
+    const { type, pId, oId } = event
     if (type !== 'Marriage' || !pId || !oId || pId === oId || !records.has(pId) || !records.has(oId)) continue
     neighbors.get(pId)!.push({ id: oId, step: 'M' })
     neighbors.get(oId)!.push({ id: pId, step: 'M' })
-    marriages.push([pId, oId])
+    marriages.push([pId, oId, year(event.date)])
   }
 
   function walk(bloodOnly: boolean) {
@@ -85,10 +117,19 @@ export function layout(people: Person[], events: Event[], focus: Person) {
   const all = walk(false)
   const folders: Folder[] = []
   const rows = new Map<number, Folder[]>()
+  const rosters = new Map<string, Roster>()
   for (const [id, path] of all) {
     const route = blood.get(id) ?? path
     const folder: Folder = { person: records.get(id)!, level: route.level, x: 0,
       label: relation(route, blood.has(id)), side: id === focus.id ? 'focus' : blood.has(id) ? 'blood' : 'water' }
+    if (solo && !(blood.has(id) ? DIRECT_BLOOD.includes(route.steps) : DIRECT_MARRIAGE.includes(path.steps))) {
+      const [key, title, level] = rosterFor(folder)
+      const roster = rosters.get(key) ?? { key, title, level, x: 0, uniform: true, people: [] }
+      roster.uniform &&= !roster.people.length || roster.people[0].label === folder.label
+      roster.people.push(folder)
+      rosters.set(key, roster)
+      continue
+    }
     const row = rows.get(route.level) ?? []
     row.push(folder)
     rows.set(route.level, row)
@@ -116,7 +157,7 @@ export function layout(people: Person[], events: Event[], focus: Person) {
     }
   }
   const byId = new Map(folders.map(f => [f.person.id, f]))
-  const edges: { from: Folder, to: Folder, marriage: boolean, lane: number, ended: boolean, adoptive: boolean }[] = []
+  const edges: { from: Folder, to: Folder, marriage: boolean, lane: number, ended: boolean, adoptive: boolean, year: string, endYear: string }[] = []
   // Give each household its own curved rail. Siblings share a rail, but
   // overlapping paths to unrelated children shouldn't read as one line.
   const households = new Map<number, Map<string, number>>()
@@ -130,20 +171,24 @@ export function layout(people: Person[], events: Event[], focus: Person) {
     if (!rails.has(key)) rails.set(key, rails.size)
     for (const id of parents) {
       const from = byId.get(id)!
-      if (from.level !== to.level) edges.push({ from, to, marriage: false, lane: rails.get(key)!, ended: false, adoptive: adopted.has(to.person.id + '/' + id) })
+      if (from.level !== to.level) edges.push({ from, to, marriage: false, lane: rails.get(key)!, ended: false, adoptive: adopted.has(to.person.id + '/' + id), year: '', endYear: '' })
     }
   }
   for (const edge of edges) {
     const count = households.get(edge.to.level)!.size
     edge.lane = count === 1 ? 0 : edge.lane / (count - 1) - .5
   }
-  for (const [a, b] of marriages) {
+  for (const [a, b, wed] of marriages) {
     const left = byId.get(a), right = byId.get(b)
     if (!left || !right || left.level !== right.level) continue
     const [from, to] = left.x < right.x ? [left, right] : [right, left]
-    if (!edges.some(e => e.marriage && e.from === from && e.to === to)) edges.push({ from, to, marriage: true, lane: 0, ended: divorced.has(pair(a, b)), adoptive: false })
+    if (!edges.some(e => e.marriage && e.from === from && e.to === to)) edges.push({ from, to, marriage: true, lane: 0, ended: divorced.has(pair(a, b)), adoptive: false, year: wed, endYear: divorced.get(pair(a, b)) ?? '' })
   }
-  const levels = [...rows.keys()].sort((a, b) => a - b)
+  // Lists stand in a column just outside the widest row on their side.
+  const lists = [...rosters.values()]
+  const edge = (sign: number) => Math.max(1.74, ...folders.map(f => sign * f.x)) + 1.1
+  for (const list of lists) list.x = list.people[0].side === 'blood' ? -edge(-1) : edge(1)
+  const levels = [...new Set([...rows.keys(), ...lists.map(list => list.level)])].sort((a, b) => a - b)
   const parents = new Set(edges.filter(edge => !edge.marriage).map(edge => edge.from.person.id))
-  return { folders, edges, levels, parents }
+  return { folders, edges, levels, parents, adoptees, lists }
 }
