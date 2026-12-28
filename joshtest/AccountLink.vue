@@ -67,7 +67,7 @@ onMounted(() => { if (verify) void submit() })
           </template>
           <template v-if="!sent && !verify && !forgot">
             <label v-if="invite">Name<input v-model.trim="name" required maxlength="120" autocomplete="name" /></label>
-            <label>New password<input v-model="password" required type="password" minlength="12" maxlength="72" autocomplete="new-password" /></label>
+            <label>New password (8+ characters)<input v-model="password" required type="password" minlength="8" maxlength="72" autocomplete="new-password" /></label>
             <label>Confirm password<input v-model="confirm" required type="password" autocomplete="new-password" /></label>
           </template>
           <p v-if="error" role="alert">{{ error }}</p>
