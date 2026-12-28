@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import DateField from './DateField.vue'
+import { lifeDates } from './timeline'
+import { parseDate } from './dateInput'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useDataStore } from '../src/stores/data'
 import type { Event, Person } from '../src/types/models'
@@ -28,24 +31,9 @@ function pretty(date?: string) {
   const [, y, m, d] = date?.match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?/) ?? []
   return !y ? '' : [d && +d, m && months[+m - 1], y].filter(Boolean).join(' ')
 }
-/** Reads a date the way people write it, "19 Jul 1975", "Jul 1975" or "1975", as well as 1975-07-19. Null when it can't. */
-function toIso(text: string) {
-  const t = text.trim().replace(/[.,]/g, ' ').replace(/\s+/g, ' ')
-  if (!t) return ''
-  let [y, m, d] = t.match(/^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?$/)?.slice(1) ?? []
-  if (!y) {
-    const part = t.match(/^(?:(\d{1,2}) )?([a-z]{3,9}) (?:(\d{1,2}) )?(\d{4})$/i)
-    const at = part ? ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'].findIndex(full => full.startsWith(part[2].toLowerCase()) || part[2].toLowerCase() === 'sept' && full === 'september') : -1
-    if (!part || at < 0 || (part[1] && part[3])) return null
-    y = part[4]; m = String(at + 1); d = part[1] ?? part[3]
-  }
-  if (m && (+m < 1 || +m > 12)) return null
-  if (d && (+d < 1 || +d > new Date(Date.UTC(+y, +m, 0)).getUTCDate())) return null
-  return [y, m?.padStart(2, '0'), d?.padStart(2, '0')].filter(Boolean).join('-')
-}
 const show = (date?: string) => pretty(date) || date || ''
 /** What to store for a date field. One that wasn't touched keeps exactly what was recorded. */
-const stored = (text: string, original?: string) => text === show(original) ? original ?? '' : toIso(text)
+const stored = (text: string, original?: string) => text === show(original) ? original ?? '' : parseDate(text)
 const year = (date?: string) => date?.match(/^\d{4}/)?.[0] ?? ''
 function ageAt(dob?: string, at?: string) {
   if (!year(dob)) return null
@@ -55,7 +43,7 @@ function ageAt(dob?: string, at?: string) {
   return +year(end) - +year(dob) - (whole && end.slice(5) < dob!.slice(5) ? 1 : 0)
 }
 const life = computed(() => {
-  const p = person.value
+  const p = person.value && lifeDates([person.value], mine.value).get(person.value.id)
   if (!p) return ''
   const age = ageAt(p.dob, p.dod)
   if (p.dod) return [pretty(p.dob) || '?', pretty(p.dod)].join(' – ') + (age != null ? ' · aged ' + age : '')
@@ -100,6 +88,38 @@ const family = computed(() => {
 })
 // While editing, empty groups come last so someone can be added to them without moving the others.
 const groups = computed(() => [...family.value.filter(group => group.rows.length), ...(editing.value ? family.value.filter(group => !group.rows.length) : [])])
+
+// Tell only what the records support. The person's own notes and memories follow.
+const story = computed(() => {
+  const p = person.value
+  if (!p) return ''
+  const [parents, partners, , children] = family.value
+  const list = (rows: Kin[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(rows.map(r => first(r.who)))
+  const birth = mine.value.find(e => e.type === 'Birth' && e.pId === p.id)
+  const when = pretty(p.dob || birth?.date)
+  const where = birth && place(birth)
+  const lines: string[] = []
+  if (when || where) {
+    const date = when ? (when.split(' ').length === 3 ? ' on ' : ' in ') + when : ''
+    lines.push(first(p) + ' was born' + date + (where ? ' in ' + where : '') + (parents.rows.length ? ' to ' + list(parents.rows) : '') + '.')
+  } else if (parents.rows.length) lines.push(first(p) + ' was the child of ' + list(parents.rows) + '.')
+  const unions = [...partners.rows].sort((a, b) => (a.wed?.at || '9999').localeCompare(b.wed?.at || '9999'))
+  for (const [index, spouse] of unions.entries()) {
+    const married = year(spouse.wed?.at), divorced = year(spouse.split?.at)
+    const subject = index || lines.length ? 'they' : first(p)
+    const start = married ? 'In ' + married + ', ' + subject : subject === 'they' ? 'They' : subject
+    const end = spouse.split ? ' The couple divorced' + (divorced ? ' in ' + divorced : '') + '.' : ''
+    lines.push(start + ' married ' + name(spouse.who) + '.' + end)
+  }
+  const n = children.rows.length
+  if (n === 1) lines.push(first(p) + ' had one child, ' + list(children.rows) + '.')
+  if (n > 1) {
+    const count = ['', '', 'two', 'three', 'four'][n] ?? n
+    lines.push(first(p) + ' had ' + count + ' children' + (n > 4 ? '' : ': ' + list(children.rows)) + '.')
+  }
+  if (!lines.length && year(p.dod)) lines.push(first(p) + ' died in ' + year(p.dod) + '.')
+  return lines.join(' ')
+})
 
 const icons: Record<string, string> = { Birth: 'mdi-baby-face-outline', Death: 'mdi-flower-outline', Marriage: 'mdi-heart', Divorce: 'mdi-heart-broken',
   'Adopted By': 'mdi-home-heart', Baptism: 'mdi-water-outline', Confirmation: 'mdi-water-outline', Move: 'mdi-map-marker-path', Enlist: 'mdi-shield-outline',
@@ -190,6 +210,13 @@ const fields = Object.keys(form) as (keyof typeof form)[]
 const draftMemories = ref<Memory[]>([])
 const page = ref<HTMLElement>()
 const scrolled = ref(false)
+watch(() => props.id, () => {
+  scrolled.value = false
+  const root = page.value
+  if (!root) return
+  root.scrollTop = 0
+  root.closest('.pf-in')?.querySelectorAll<HTMLElement>('.pf-rail, .pf-side, .timeline, .pf-files').forEach(el => { el.scrollTop = 0 })
+}, { flush: 'post' })
 let filled = ''
 const before = ref('')
 const snapshot = () => JSON.stringify([form, draftMemories.value])
@@ -309,6 +336,7 @@ function begin() {
   tab.value = 'Details'
   editing.value = true
   if (!p) focusField('first_name')
+  else if (page.value) page.value.scrollTop = 0
 }
 const focusField = (field: string) => nextTick(() => document.querySelector<HTMLElement>(`.pf [data-name="${field}"]`)?.focus())
 /** Enter saves from a one-line field; in notes and memories it starts a new line. */
@@ -356,7 +384,7 @@ function escape() {
 }
 defineExpose({ escape, leave })
 const okDate = (text: string, original?: string) => stored(text, original) !== null
-const DATES = 'Write dates like 19 Jul 1975, Jul 1975 or 1975.'
+const DATES = 'Check the date or choose between the two interpretations.'
 async function attempt(action: () => Promise<unknown>) {
   saving.value = true
   problem.value = ''
@@ -365,6 +393,7 @@ async function attempt(action: () => Promise<unknown>) {
 async function save() {
   const dob = stored(form.dob, person.value?.dob), dod = stored(form.dod, person.value?.dod)
   if (dob === null || dod === null) return void (problem.value = DATES)
+  if (dob && dod && dob.slice(0, Math.min(dob.length, dod.length)) > dod.slice(0, Math.min(dob.length, dod.length))) return void (problem.value = 'Death cannot be before birth.')
   if (!form.first_name.trim() && !form.last_name.trim() && !form.nickname.trim()) return void (problem.value = 'Add at least a name.')
   const changes = drafts.value.filter(touched)
   const unclear = changes.find(d => !d.e.type || !okDate(d.when, d.at))
@@ -464,11 +493,6 @@ const types = ['Adopted By', 'Baptism', 'Birth', 'Citizenship', 'Confirmation', 
 const others = computed(() => [...data.persons].filter(p => p.id !== props.id).sort((a, b) => name(a).localeCompare(name(b))))
 const typeOptions = (e: Event): [string, string][] => [...(e.type ? [] : [['', 'What happened?'] as [string, string]]), ...[...new Set([...types, ...(e.type ? [e.type] : [])])].map(t => [t, t] as [string, string])]
 const whoOptions = computed<[string, string][]>(() => [['', 'Nobody else'], ...others.value.map(p => [p.id, option(p, data.persons)] as [string, string])])
-const age = computed(() => {
-  const dob = stored(form.dob, person.value?.dob) ?? '', dod = stored(form.dod, person.value?.dod) ?? ''
-  const n = ageAt(dob, dod)
-  return n == null || (!dod && n >= 110) ? '' : dod ? ' · aged ' + n : ' · age ' + n
-})
 function openKin(row: Kin) {
   if (!editing.value) return void emit('open', row.who)
   activeKin.value = row.who.id
@@ -558,12 +582,15 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
               </template>
             </div>
 
-            <div v-if="editing" class="pf-who">
-              <h2><Inline v-model="form.first_name" name="first_name" placeholder="First name" label="First name" /> <template v-if="!person || person.middle_name"><Inline v-model="form.middle_name" name="middle_name" placeholder="Middle name" label="Middle name" />{{ ' ' }}</template><Inline v-model="form.last_name" name="last_name" placeholder="Last name" label="Last name" /></h2>
-              <p class="life"><template v-if="!person?.dod">Born </template><Inline v-model="form.dob" name="dob" placeholder="add a date" label="Born" :invalid="!okDate(form.dob, person?.dob)" /><template v-if="!person?.dod">{{ age }} · died </template><template v-else> – </template><Inline v-model="form.dod" name="dod" placeholder="add a date" label="Died" :invalid="!okDate(form.dod, person?.dod)" />{{ person?.dod ? age : '' }}</p>
-              <p class="aka">&ZeroWidthSpace;née <Inline v-model="form.maiden_name" name="maiden_name" placeholder="maiden name" label="Maiden name" /> · <span class="keep">“<Inline v-model="form.nickname" name="nickname" placeholder="nickname" label="Nickname" />”</span><template v-if="person && !person.middle_name"> · <Inline v-model="form.middle_name" name="middle_name" placeholder="middle name" label="Middle name" /></template></p>
+            <div v-if="editing" class="pf-who facts">
+              <label v-for="field in (['first_name', 'middle_name', 'last_name', 'maiden_name', 'nickname'] as const)" :key="field">
+                {{ field.replace('_', ' ') }}
+                <input v-model="form[field]" :data-name="field" :name="field" autocomplete="off" />
+              </label>
+              <label>Born<DateField v-model="form.dob" name="dob" label="Born" /></label>
+              <label>Died<DateField v-model="form.dod" name="dod" label="Died" /></label>
             </div>
-            <div v-else-if="person" class="pf-who">
+            <div v-else-if="person" :key="person.id" class="pf-who">
               <h2>{{ fullName(person) }}</h2>
               <p class="life">{{ life }}</p>
               <!-- Kept as an empty line too, so the name doesn't shift when editing adds these. -->
@@ -585,7 +612,7 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
                       <strong><Pick v-model="item.draft.e.type!" name="event-type" aria-label="What happened" :label="item.draft.e.type ? verb(item.draft.e) : 'What happened?'" :blank="!item.draft.e.type" :options="typeOptions(item.draft.e)" />{{ linking(item.draft.e) ? ' ' : ' · ' }}<Pick
                         :model-value="partner(item.draft.e)?.id ?? ''" name="event-who" aria-label="With" :blank="!partner(item.draft.e)" :options="whoOptions"
                         :label="(linking(item.draft.e) ? '' : 'with ') + (partner(item.draft.e) ? name(partner(item.draft.e)!) : 'someone?')" @update:model-value="setPartner(item.draft.e, $event)" /></strong>
-                      <small><Inline v-model="item.draft.when" name="event-date" placeholder="add a date" label="Date" :invalid="!okDate(item.draft.when, item.draft.at)" /> · <PlaceField v-model="item.draft.place" :places="data.locations" /></small>
+                      <small><DateField v-model="item.draft.when" name="event-date" placeholder="add a date" label="Date" inline /> · <PlaceField v-model="item.draft.place" :places="data.locations" /></small>
                       <small class="why"><Inline v-model="item.draft.e.note!" name="event-note" multiline placeholder="add a note" label="Note" /></small>
                     </span>
                     <button type="button" class="circle" aria-label="Remove this event" title="Remove this event" @click="dropEvent(item.draft)"><i class="mdi mdi-trash-can-outline" /></button>
@@ -603,9 +630,13 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
             </section>
 
             <div class="pf-side">
+              <section v-if="!editing && story" class="pf-story">
+                <h3>About {{ first(person!) }}</h3>
+                <p>{{ story }}</p>
+              </section>
               <section v-if="editing || person?.note" :class="{ late: !person?.note && person }">
-                <h3 id="pf-notes">Notes</h3>
-                <p v-if="editing" class="note" :class="{ whole: wholeNote }"><Inline v-model="form.note" name="note" multiline placeholder="Add a note" label="Notes" /></p>
+                <h3 id="pf-notes">{{ editing ? "Notes" : "In their story" }}</h3>
+                <textarea v-if="editing" v-model="form.note" name="note" data-name="note" rows="4" aria-labelledby="pf-notes" placeholder="Add a note" />
                 <template v-else>
                   <p class="note" :class="{ whole: wholeNote }">{{ person!.note }}</p>
                   <button v-if="clippedNote || wholeNote" type="button" class="pf-more" @click="wholeNote = !wholeNote">{{ wholeNote ? 'Show less' : 'Read all' }}</button>
@@ -649,14 +680,14 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
                     <Avatar :person="row.who" />
                     <span>
                       <strong>{{ name(row.who) }}</strong>
-                      <small v-if="row.kind === 'marriage' && row.wed">Married <Inline v-model="row.wed.when" name="wed-date" placeholder="add a date" label="Married" :invalid="!okDate(row.wed.when, row.wed.at)" /> · <Pick
+                      <small v-if="row.kind === 'marriage' && row.wed">Married <DateField v-model="row.wed.when" name="wed-date" placeholder="add a date" label="Married" inline /> · <Pick
                         :model-value="row.split ? 'yes' : ''" name="split" aria-label="Divorced" :label="row.split ? 'divorced' : 'divorced?'" :blank="!row.split" :options="[['', 'Not divorced'], ['yes', 'Divorced']]" @update:model-value="setSplit(row, !!$event)" />
-                        <template v-if="row.split">{{ ' ' }}<Inline v-model="row.split.when" name="split-date" placeholder="add a date" label="Divorced" :invalid="!okDate(row.split.when, row.split.at)" /></template></small>
+                        <template v-if="row.split">{{ ' ' }}<DateField v-model="row.split.when" name="split-date" placeholder="add a date" label="Divorced" inline /></template></small>
                       <small v-else><template v-if="row.kind === 'child'">{{ year(row.who.dob) ? 'b. ' + year(row.who.dob) + ' · ' : '' }}</template><Pick
                         v-if="row.canSwap" :model-value="row.slot!" name="role" aria-label="Role" :label="row.kind === 'child' ? first(person) + ' is the ' + roles[row.slot!].toLowerCase() : roles[row.slot!]" :options="[['dadId', 'Father'], ['momId', 'Mother']]" @update:model-value="setSlot(row, $event as Slot)" /><template
                         v-else-if="row.kind === 'parent'">{{ roles[row.slot!] }}</template>{{ row.canSwap || row.kind === 'parent' ? ' · ' : '' }}<Pick
                         :model-value="row.adopted ? 'yes' : ''" name="adopted" aria-label="Adopted" :label="row.adopted ? 'adopted' : 'adopted?'" :blank="!row.adopted" :options="[['', 'Not adopted'], ['yes', 'Adopted']]" @update:model-value="setAdopted(row, !!$event)" />
-                        <template v-if="row.adopted">{{ ' ' }}<Inline v-model="row.adopted.when" name="adopted-date" placeholder="add a date" label="Adopted" :invalid="!okDate(row.adopted.when, row.adopted.at)" /></template></small>
+                        <template v-if="row.adopted">{{ ' ' }}<DateField v-model="row.adopted.when" name="adopted-date" placeholder="add a date" label="Adopted" inline /></template></small>
                     </span>
                     <button type="button" class="circle" :aria-label="'Remove this relationship with ' + name(row.who)" title="Remove this relationship" @click="unlink(row)"><i class="mdi mdi-link-variant-off" /></button>
                   </div>

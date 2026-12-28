@@ -12,7 +12,7 @@ const own = ref('')
 watch(() => [props.person.id, props.person.photo_id] as const, async ([id, file]) => {
   own.value = ''
   if (!file) return
-  try { const url = await contentUrl(id, String(file)); if (props.person.photo_id === file) own.value = url } catch { /* fall back to initials */ }
+  try { const url = await contentUrl(id, String(file)); if (props.person.id === id && props.person.photo_id === file) own.value = url } catch { /* fall back to initials */ }
 }, { immediate: true })
 const photo = computed(() => {
   if (own.value) return own.value
