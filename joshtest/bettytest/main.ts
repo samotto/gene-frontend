@@ -18,7 +18,8 @@ import { claimLink, whoseLink } from '../links'
 import { allStories, heading, toldAbout, type Told } from '../stories'
 import { around, questions, search, short, type Someone } from './family'
 import { canListen, listen } from './listen'
-import { asksLiving, birthday, freeSlots, partnersOf, plan, sideOf, unclear, type Answers, type How, type Living, type Slot } from './join'
+import { showTree } from './simpleTree'
+import { asksLiving, birthday, partnersOf, plan, sideOf, unclear, type Answers, type How, type Living, type Slot } from './join'
 import { faceTile, familyBody, personScreen, whose } from './see'
 import { addPerson, removePerson, savePicture, saveStory, type Added, type Work } from './save'
 
@@ -164,14 +165,6 @@ const touch = matchMedia('(pointer:coarse)').matches
 const getPicture = () => `<div class="many">${touch ? btn('camera', 'Take a picture', 'blue', icon.cam) + btn('choose', 'Use one I have', '', icon.photo) : btn('choose', 'Choose a picture', 'blue', icon.photo)}</div>`
 const change = (to: string) => `<p style="margin-top:12px"><button class="plain" data-do="go:${to}">I need to change something</button></p>`
 
-// One question to start from, until she has answered it: how she met her spouse, or where she grew up.
-const waiting = () => {
-  const p = kin.find(p => p.kind === 'spouse') ?? kin[0]
-  const [q, title] = questions(p, myName())[0]
-  return { who: [p.id], q, title, asked: true }
-}
-const showAsk = () => !told.some(t => t.story.by === name(me!) && t.story.title === waiting().title)
-
 // Adding a person.
 const before = btn('before', 'Back', '', icon.left)
 const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
@@ -186,7 +179,8 @@ function ask(d: Draft): string {
   if (!d.near) return 'person-near'
   if (!d.how) return 'person-how'
   if (d.how === 'child' && d.co === undefined && partnersOf(d.near, people, events).length) return 'person-co'
-  if ((d.how === 'child' || d.how === 'parent') && !sideOf(d, people)) return 'person-slot'
+  if (d.how === 'relative' && !d.relationship?.trim()) return 'person-relative'
+  if ((d.how === 'child' || d.how === 'parent' && !d.slot) && !sideOf(d, people)) return 'person-slot'
   if (d.born === undefined) return 'person-born'
   if (d.living === undefined && asksLiving(d.born)) return 'person-living'
   return d.living === 'no' && d.died === undefined ? 'person-died' : 'person-check'
@@ -197,10 +191,8 @@ const unfinished = () => state.drafts.filter(d => d.kind === 'story' && !d.over 
 
 const screens: Record<string, (d: Draft) => string> = {
   home() {
-    const ask = (act: string, a: string, b: string) => `<button class="wait" data-do="${act}"><span>${a}<b>${b}</b></span><span class="go">${icon.right}</span></button>`
-    const top = showAsk() ? ask('answer', 'A question for you:', esc(waiting().q)) : ''
     const none = !shelf().length
-    return `<main class="home"><div class="hi"><p>Hello, ${esc(myName())}.</p><h1 tabindex="-1">What would you like to do?</h1></div>${top}<div class="stack">${(['story', 'photo', 'person', 'see', 'read'] as const).map(k => {
+    return `<main class="home"><div class="hi"><p>Hello, ${esc(myName())}.</p><h1 tabindex="-1">Your family</h1><a class="tree-link" href="#tree">View family tree ${icon.right}</a></div><div class="stack">${(['story', 'photo', 'person', 'see', 'read'] as const).map(k => {
       const t = tasks[k], note = k === 'read' && none ? 'Nobody has told one yet.' : t.note
       return `<button class="f" data-do="${k === 'see' ? 'go:see' : 'start:' + k}" aria-label="${t.label}. ${note}"><span class="tab">${t.icon}${t.tab}${swoop}</span><span class="face"><span><b>${t.label}</b><small>${note}</small></span><span class="go">${icon.right}</span></span></button>`
     }).join('')}</div><p class="mock">${test ? 'A made-up family. Nothing here is real.' : `What you add is saved for the family, from ${esc(myName())}.`}${state.key ? '' : ` <button data-do="go:hello-who">Not ${esc(myName())}?</button>`}</p></main>`
@@ -245,17 +237,22 @@ const screens: Record<string, (d: Draft) => string> = {
   },
   'person-near': d => step(d, { h: `Who is ${esc(d.first)} related to?`, lead: 'Tap the closest person.', body: pickFrom(d.near ? [d.near] : []), bar: before + next('nearNext', d.near) }),
   'person-how'(d) {
-    const near = people.find(p => p.id === d.near), full = near && !freeSlots(near, people).length
-    return step(d, { h: `${esc(d.first)} is ${of(d)}…`, body: choices('how', d.how, ([['child', 'Child'], ['spouse', 'Husband, wife or partner'], ['parent', 'Mother or father'], ['sib', 'Brother or sister'], ['unsure', 'I’m not sure']] as const).filter(([k]) => k !== 'parent' || !full)), bar: before + next('howNext', d.how) })
+    const near = people.find(p => p.id === d.near)
+    const parent = (slot: Slot, label: string) => [slot, near?.[slot] ? label + ' (already recorded)' : label] as const
+    const selected = d.how === 'parent' ? d.slot ?? sideOf(d, people) : d.how
+    const extra = d.how === 'parent' && selected && !sideOf(d, people)
+    return step(d, { h: `${esc(d.first)} is ${of(d)}…`, lead: extra ? 'This parent is already recorded. We’ll add a relationship note without replacing them.' : '',
+      body: choices('how', selected, [parent('momId', 'Mother'), parent('dadId', 'Father'), ['child', 'Child'], ['spouse', 'Husband, wife or partner'], ['sib', 'Brother or sister'], ['relative', 'Another relationship'], ['unsure', 'I’m not sure']]), bar: before + next('howNext', d.how) })
   },
+  'person-relative': d => step(d, { h: `How is ${esc(d.first)} related to ${mine(d.near) ? 'you' : esc(nearName(d))}?`, lead: 'For example, grandmother, cousin or stepfather. We’ll save this as a relationship note.', body: `<label for="relationship">Relationship<input id="relationship" maxlength="80" value="${esc(d.relationship)}"></label>`, bar: before + next('howNext', d.relationship?.trim()) }),
   'person-co': d => step(d, { h: mine(d.near) ? `Who is ${esc(d.first)}’s other parent?` : `Besides ${esc(nearName(d))}, who is ${esc(d.first)}’s parent?`, body: choices('co', d.co, [...partnersOf(d.near!, people, events).map(p => [p.id, esc(short(p))] as const), ['', 'Someone else, or I’m not sure']]), bar: before + next('coNext', d.co !== undefined) }),
   'person-slot': d => step(d, { h: d.how === 'parent' ? `${esc(d.first)} is ${of(d)}…` : mine(d.near) ? `You are ${esc(d.first)}’s…` : `${esc(nearName(d))} is ${esc(d.first)}’s…`, body: choices('slot', d.slot, [['momId', 'Mother'], ['dadId', 'Father']]), bar: before + next('slotNext', d.slot) }),
   'person-born': d => step(d, { h: `When was ${esc(d.first)} born?`, lead: 'Just the year is fine. So is “about 1950”.', body: `<label for="born">Date or year<input type="text" id="born" value="${esc(d.born)}" autocomplete="off" enterkeyhint="done"></label><div class="many" style="margin-top:18px">${btn('noBorn', 'I don’t know')}</div>`, bar: before + next('bornNext', d.born?.trim()) }),
   'person-living': d => step(d, { h: `Is ${esc(d.first)} still living?`, body: choices('living', d.living, [['yes', 'Yes'], ['no', 'No'], ['unsure', 'I’m not sure']]), bar: before + next('livingNext', d.living) }),
   'person-died': d => step(d, { h: `When did ${esc(d.first)} die?`, lead: 'Just the year is fine.', body: `<label for="died">Date or year<input type="text" id="died" value="${esc(d.died)}" autocomplete="off" enterkeyhint="done"></label><div class="many" style="margin-top:18px">${btn('noDied', 'I don’t know')}</div>`, bar: before + next('diedNext', d.died?.trim()) }),
   'person-check'(d) {
-    const side = sideOf(d, people), dad = side === 'dadId' ? 'father' : 'mother', co = people.find(p => p.id === d.co), who = mine(d.near) ? 'you' : nearName(d)
-    const tie = d.how === 'child' ? co ? `The child of ${who} and ${mine(co.id) ? 'you' : short(co)}` : `${ofText(d)} child` : d.how === 'spouse' ? `${ofText(d)} husband, wife or partner` : d.how === 'parent' ? `${ofText(d)} ${dad}` : d.how === 'sib' ? `${ofText(d)} brother or sister` : `Related to ${who}, not sure how`
+    const side = sideOf(d, people), dad = (d.slot ?? side) === 'dadId' ? 'father' : 'mother', co = people.find(p => p.id === d.co), who = mine(d.near) ? 'you' : nearName(d)
+    const tie = d.how === 'child' ? co ? `The child of ${who} and ${mine(co.id) ? 'you' : short(co)}` : `${ofText(d)} child` : d.how === 'spouse' ? `${ofText(d)} husband, wife or partner` : d.how === 'parent' ? `${ofText(d)} ${dad}${side ? '' : ' (relationship note)'}` : d.how === 'sib' ? `${ofText(d)} brother or sister` : d.how === 'relative' ? `${ofText(d)} ${d.relationship} (relationship note)` : `Related to ${who}, not sure how`
     const born = birthday(d.born ?? ''), died = birthday(d.died ?? '')
     const alive = !d.living ? [] : [[d.living === 'yes' ? 'Still living' : d.living === 'unsure' ? 'Not sure if they’re living' : died ? 'Died ' + dateLabel(died) : 'No longer living', 'person-living', 'whether they are living']]
     return step(d, { h: 'Is this right?', body: `<ul class="facts">${[[[d.first, d.last].filter(Boolean).join(' '), 'person-name', 'name'], [cap1(tie), 'person-near', 'relative'], [born ? 'Born ' + dateLabel(born) : 'Birthday not known', 'person-born', 'birthday'], ...alive].map(([t, to, what]) => `<li>${esc(t)}<button class="b" data-do="fix:${to}" aria-label="Change ${what}">Change</button></li>`).join('')}</ul>`, bar: before + next('finish', 1, 'Yes') })
@@ -349,12 +346,15 @@ const acts: Record<string, (arg: string) => unknown> = {
   signedOut: () => signedOut(),
   resume() { const d = unfinished(); if (!d) return start('story', {}, 'story-who'); state.cur = d.id; typing = false; go('story-check') },
   anew() { state.drafts = state.drafts.filter(d => d !== unfinished()); start('story') },
-  answer: () => start('story', waiting(), 'story-tell'),
   other() { other = true; draw(true); field('find')!.focus() },
   fewer() { other = false; find = ''; draw(true) },
   set(what) {
     const d = draft()!, [key, ...value] = what.split(':'), v = value.join(':')
-    if (key === 'how') { if (d.how !== v) d.co = d.slot = undefined; d.how = v as How }
+    if (key === 'how') {
+      d.co = d.slot = d.relationship = undefined
+      if (v === 'momId' || v === 'dadId') { d.how = 'parent'; d.slot = v }
+      else d.how = v as How
+    }
     if (key === 'co') { d.co = v; d.slot = undefined }
     if (key === 'slot') d.slot = v as Slot
     if (key === 'living') { if (d.living !== v) d.died = undefined; d.living = v as Living }
@@ -369,7 +369,7 @@ const acts: Record<string, (arg: string) => unknown> = {
   },
   isNew() { const d = draft()!; d.isNew = true; d.known = undefined; go(ask(d)) },
   nearNext() { const d = draft()!; if (!d.near) return nag('Tap a person first.'); go('person-how') },
-  howNext() { const d = draft()!; if (!d.how) return nag('Tap one of the choices first.'); go(ask(d)) },
+  howNext() { const d = draft()!; if (d.how === 'relative' && shown === 'person-relative' && !d.relationship?.trim()) return nag('Type a relationship first.'); if (!d.how) return nag('Tap one of the choices first.'); go(ask(d)) },
   coNext() { const d = draft()!; if (d.co === undefined) return nag('Tap one of the choices first.'); go(ask(d)) },
   slotNext() { const d = draft()!; if (!d.slot) return nag('Tap one of the choices first.'); go(ask(d)) },
   noBorn() { const d = draft()!; d.born = ''; go(ask(d)) },
@@ -444,7 +444,7 @@ app.addEventListener('click', e => {
   msg = ''
   if (d.kind === 'person') {
     if (shown === 'person-same') { d.known = id; save(); return go('person-known') }
-    if (d.near !== id) d.how = d.co = d.slot = undefined
+    if (d.near !== id) d.relationship = d.how = d.co = d.slot = undefined
     d.near = id
   } else if (d.kind === 'photo') d.who = id === '?' ? (w.includes('?') ? [] : ['?']) : w.includes(id) ? w.filter(x => x !== id) : [...w.filter(x => x !== '?'), id]
   else { if (w[0] !== id) { d.q = d.title = ''; d.asked = false }; d.who = [id] }
@@ -458,8 +458,8 @@ app.addEventListener('input', e => {
   if (t.id === 'find') { find = t.value; document.getElementById('found')!.innerHTML = found(draft()!.kind === 'person' ? [draft()!.near ?? ''] : draft()!.who ?? []); return faces() }
   if (t.id === 'seek') { find = t.value; document.getElementById('seen')!.innerHTML = seen(); return faces() }
   if (t.id === 'who') { find = t.value; document.getElementById('mes')!.innerHTML = mes(); return faces() }
-  if (/^(first|last|born|died)$/.test(t.id)) {
-    const d = draft()!, key = t.id as 'first' | 'last' | 'born' | 'died'
+  if (/^(first|last|born|died|relationship)$/.test(t.id)) {
+    const d = draft()!, key = t.id as 'first' | 'last' | 'born' | 'died' | 'relationship'
     d[key] = t.value
     if (key === 'first') { d.isNew = false; d.known = undefined }
     save()
@@ -470,7 +470,7 @@ app.addEventListener('input', e => {
   forward?.classList.toggle('blue', !!t.value.trim())
   forward?.classList.toggle('off', !t.value.trim())
 })
-app.addEventListener('keydown', e => { const t = e.target as HTMLElement; if (e.key === 'Enter' && /^(find|who|seek|first|last|born|died)$/.test(t.id)) { e.preventDefault(); t.blur() } })
+app.addEventListener('keydown', e => { const t = e.target as HTMLElement; if (e.key === 'Enter' && /^(find|who|seek|first|last|born|died|relationship)$/.test(t.id)) { e.preventDefault(); t.blur() } })
 file.addEventListener('change', async () => {
   const f = file.files?.[0], d = draft()
   file.value = ''
@@ -499,6 +499,10 @@ function draw(still = false) {
   if (!me) s = s === 'hello-out' ? s : 'hello-who'
   else if (s !== 'hello-who' && s !== 'hello-out') {
     if (!state.me) s = 'hello'
+    else if (kind === 'tree') {
+      shown = s
+      return showTree(app, people, events, people.find(p => p.id === s.slice(5)) ?? me, esc)
+    }
     else if (s === 'again' && unfinished() || kind === 'see' || kind === 'kin' || kind === 'pics') return look(s, still)
     else if (!screens[s] || kind === 'hello' && !(settingUp && /-(help|ready)$/.test(s))) s = 'home'
     else if (s !== 'home' && kind !== 'hello') {
