@@ -261,7 +261,7 @@ watch(() => data.persons, list => {
                 <i class="mdi" :class="editing ? 'mdi-check' : 'mdi-vector-polyline-edit'" aria-hidden="true" /><span>{{ editing ? 'Done' : 'Edit tree' }}</span>
               </button>
             </template>
-            <button v-if="canEdit" class="pill accent" aria-label="Add person" title="Add a person" @click="addPerson()"><i class="mdi mdi-plus" /><span class="menu-only">Add person</span></button>
+            <button v-if="canEdit" class="pill accent" aria-label="Add person" title="Add a person" @click="addPerson()"><i class="mdi mdi-account-plus-outline" aria-hidden="true" /><span class="menu-only">Add person</span></button>
             <button class="pill account" :aria-label="'Account: ' + account.name" :title="account.email" @click="panel = 'account'">
               <i v-if="testFamily" class="mdi mdi-test-tube" /><template v-else>{{ initials(account.name || account.email) }}</template><span class="menu-only">Account</span>
             </button>
