@@ -6,7 +6,7 @@ import { useDataStore } from '../src/stores/data'
 import type { Person } from '../src/types/models'
 import { addAsk, addInvite, asksFor, dialable, dropAsk, first, forgetPhone, ideas, inviteText, invitesFor, learnCall, message, opening, phoneOf, setPhone, smsUrl, tidy, titleFrom, type Ask } from './asks'
 import { testFamily } from './mode'
-import { canInvite, linkUrl, linksWork, type Scope } from './links'
+import { canInvite, canInviteFull, linkUrl, linksWork, type Scope } from './links'
 import { toldAbout } from './stories'
 
 /** What can be picked first: any of the three, or only the two kinds of account. */
@@ -24,7 +24,7 @@ const kinds: { scope: Scope, title: string, note: string }[] = [
 ]
 /** An invite is only a link, so until links exist it can be read but not sent. */
 const sendable = computed(() => kind.value === 'answer' || linksWork)
-const offered = computed(() => kinds.filter(k => k.scope === 'answer' ? props.choose === 'all' : canInvite))
+const offered = computed(() => kinds.filter(k => k.scope === 'answer' ? props.choose === 'all' : k.scope === 'simple' ? canInvite : canInviteFull))
 const invites = computed(() => invitesFor(props.person.id))
 const turning = ref('')
 async function turnOff(id: string) {
