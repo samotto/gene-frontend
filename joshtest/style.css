@@ -1096,7 +1096,6 @@ p.pf-ask { justify-content: flex-start; }
   .pf-bar { position: static; flex: none; padding: 9px 10px 9px var(--pad); border-bottom: 1px solid #2426241a; }
   .pf-bar > p { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
   .pf .hero { align-items: flex-start; padding-right: var(--pad); }
-  
 }
 /* iPhones zoom in on any field with text smaller than 16px. */
 @media (pointer: coarse), (max-width: 740px) {
