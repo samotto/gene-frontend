@@ -27,12 +27,12 @@ const email = ref('')
 const password = ref('')
 const busy = ref(false)
 const message = ref('')
-const canEdit = computed(() => ['Owner', 'Editor', 'Admin'].includes(account.value?.role ?? ''))
+const canEdit = computed(() => ['Owner', 'Editor'].includes(account.value?.role ?? '') || (account.value?.role === 'Admin' && !account.value.site_roles))
 const managing = ref(false)
 const profileOnly = ref(false)
 const demoStart = ref(false)
-const siteAdmin = computed(() => account.value?.role === 'Admin' && !focus.value)
-const accountDemo = computed(() => testFamily || (account.value?.role === 'Admin' && !!focus.value))
+const siteAdmin = computed(() => account.value?.role === 'Admin' && account.value.site_roles)
+const accountDemo = computed(() => testFamily || !account.value?.site_roles)
 const tree = ref<InstanceType<typeof Tree>>()
 const zoom = ref(80)
 const focus = computed(() => data.persons.find(p => p.id === data.selectedPersonId))
@@ -102,13 +102,9 @@ async function load() {
   try {
     // The API checks the same HttpOnly cookie as Gene, including on hard refresh.
     const profile = await http.get<AuthUser>('/users/me')
-    if (profile.data.role === 'Admin') {
-      try { await data.loadAllData() }
-      catch (err) {
-        if (!isAxiosError(err) || err.response?.status !== 403) throw err
-        data.persons = []
-        managing.value = true
-      }
+    if (profile.data.role === 'Admin' && profile.data.site_roles) {
+      data.persons = []
+      managing.value = true
     } else await data.loadAllData()
     account.value = profile.data
     const saved = sessionStorage.getItem(storageKey())
@@ -359,7 +355,7 @@ watch(() => data.persons, list => {
           </template>
           <template v-else>
             <h3>{{ account.name }}</h3>
-            <button v-if="accountDemo" class="pill" @click="panel = null; demoStart = true">Try Start Family Tree</button>
+            <button v-if="accountDemo && !testFamily" class="pill" @click="panel = null; demoStart = true">Try Start Family Tree</button>
             <button class="pill" @click="panel = null; profileOnly = true; managing = true"><i class="mdi mdi-account-edit-outline" /> Profile and password</button>
             <p>{{ account.email }} · {{ account.role }}</p>
             <p v-if="message" role="alert">{{ message }}</p>
