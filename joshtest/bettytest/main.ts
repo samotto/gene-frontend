@@ -13,7 +13,8 @@ import { matches } from '../kin'
 import { dateLabel } from '../dateInput'
 import { name } from '../names'
 import { installTestFamily } from '../demo/api'
-import { claimLink, linksLive, whoseLink } from '../links'
+import { setLimited } from './save'
+import { claimLink, whoseLink } from '../links'
 import { allStories, heading, toldAbout, type Told } from '../stories'
 import { around, questions, search, short, type Someone } from './family'
 import { canListen, listen } from './listen'
@@ -620,7 +621,9 @@ async function load(again = false) {
   wait('One moment…')
   try {
     const [profile, data] = await Promise.all([http.get<AuthUser>('/users/me'), fetchAllData()])
-    canSave = ['Owner', 'Editor'].includes(profile.data.role) || profile.data.role === 'Admin' && !profile.data.site_roles
+    setLimited(profile.data.role === "Contributor")
+    if (profile.data.person_id) state.me = profile.data.person_id
+    canSave = ['Owner', 'Editor', 'Contributor'].includes(profile.data.role) || profile.data.role === 'Admin' && !profile.data.site_roles
     take(data)
   } catch (err) {
     const status = isAxiosError(err) ? err.response?.status : 0
@@ -642,7 +645,7 @@ async function arrive() {
   const token = /^#join=(.+)$/.exec(location.hash)?.[1]
   if (!token) return void load()
   const closed = () => wait('This link isn’t working.', '', 'Ask the person who sent it to text you a new one.')
-  if (!test && !linksLive) { history.replaceState(null, '', location.pathname + location.search); return closed() }
+  // The server validates the link even when the sender is not signed in.
   const failed = (err: unknown) => isAxiosError(err) && err.response ? closed() : wait('That didn’t work.', `<div class="many">${btn('arrive', 'Try again', 'blue')}</div>`, 'Check your connection and try again.')
   wait('One moment…')
   let who = ''

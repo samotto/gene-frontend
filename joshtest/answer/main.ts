@@ -7,7 +7,7 @@ import './style.css'
 import { canListen, listen } from '../bettytest/listen'
 import { installTestFamily } from '../demo/api'
 import { shrink } from '../files'
-import { answerLink, declineLink, linksLive, openLink, type Question } from '../links'
+import { answerLink, declineLink, openLink, type Question } from '../links'
 
 const test = new URLSearchParams(location.search).has('test')
 if (test) installTestFamily()
@@ -125,7 +125,7 @@ file.addEventListener('change', async () => {
 async function start() {
   draw('wait')
   // Until the family's API has these links, only the made-up family's can be opened.
-  if (!token || !test && !linksLive) return draw('closed')
+  if (!token) return draw('closed')
   try { q = await openLink(token); draw('tell') } catch (err) { draw(over(err) ? 'closed' : 'lost') }
 }
 void start()

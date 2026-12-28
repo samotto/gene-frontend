@@ -27,7 +27,7 @@ import { findPlace, placeLabel } from './places'
 import { SLOTS, otherSlot, type Edits, type Link, type Slot } from './edits'
 
 /** `id` null means a new person is being created. */
-const props = defineProps<{ id: string | null, focusId?: string, canEdit: boolean, startEditing?: boolean, tools: Edits, me?: string, closing?: boolean, queue?: Told }>()
+const props = defineProps<{ id: string | null, focusId?: string, canEdit: boolean, contributor?: boolean, startEditing?: boolean, tools: Edits, me?: string, closing?: boolean, queue?: Told }>()
 const emit = defineEmits<{ close: [], turn: [told: Told], gone: [], open: [person: Person], center: [person: Person], created: [person: Person],
   add: [link: { kind: Link, anchor: Person, x: number, y: number }] }>()
 const data = useDataStore()
@@ -178,7 +178,7 @@ async function linkFile(id: string, key: string) {
   if (!p) return
   const links = fileEvents(p)
   if (key) links[id] = key; else delete links[id]
-  await attempt(() => data.savePerson({ ...p, file_events: Object.keys(links).length ? links : undefined }))
+  await attempt(() => data.savePerson({ ...p, file_events: links }))
 }
 
 // ---- Stories: Details offers one at a time, and a different one each visit ----
@@ -624,7 +624,7 @@ watch(relatedFiles, list => {
               </button>
               <button v-if="told.filter(t => !t.story.quiet).length > 1" type="button" class="circle" aria-label="Show another story" title="Show another story" :disabled="editing" @click="another"><i class="mdi mdi-shuffle-variant" /></button>
             </div>
-            <div v-else-if="canEdit && !told.length" class="st-hook none">
+            <div v-else-if="(canEdit || contributor) && !told.length" class="st-hook none">
               <button type="button" class="st-lead" :disabled="editing" @click="tab = 'Stories'"><strong>Tell the first story about {{ first(person) }}</strong><i class="mdi mdi-arrow-right" /></button>
             </div>
           </template>
@@ -720,7 +720,7 @@ watch(relatedFiles, list => {
           <Files ref="files" :key="person.id" :person-id="person.id" :can-edit="canEdit" :photo-id="person.photo_id ? String(person.photo_id) : ''" :moments="moments" :links="fileLinks" @photo="setPhoto" @link="linkFile" />
         </div>
         <div v-if="person" v-show="tab === 'Stories'" class="pf-stories">
-          <Stories ref="stories" :key="person.id" v-model:reading="reading" v-model:dirty="storyDirty" :person="person" :can-edit="canEdit" :me="me" :shown="tab === 'Stories'" :moments="moments" :queue="queue"
+          <Stories :contributor="contributor" ref="stories" :key="person.id" v-model:reading="reading" v-model:dirty="storyDirty" :person="person" :can-edit="canEdit" :me="me" :shown="tab === 'Stories'" :moments="moments" :queue="queue"
             @open="emit('open', $event)" @back="tab = 'Details'" @home="leave('close')" @turn="emit('turn', $event)" @added="files?.added($event)" />
         </div>
 

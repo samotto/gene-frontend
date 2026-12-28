@@ -6,7 +6,7 @@ import http from '../src/api/http'
 const props = defineProps<{ account: AuthUser, demo: boolean, profile: boolean }>()
 const emit = defineEmits<{ close: [], start: [] }>()
 const admin = ref(props.account.role === 'Admin')
-const roles = computed(() => admin.value ? ['Admin', 'Owner'] : ['Editor', 'Viewer'])
+const roles = computed(() => admin.value ? ['Admin', 'Owner'] : ['Editor', 'Viewer', 'Contributor'])
 const role = ref(admin.value ? 'Owner' : 'Viewer')
 const email = ref(props.profile ? props.account.email : '')
 const name = ref(props.profile ? props.account.name : '')
@@ -59,6 +59,13 @@ async function submit() {
   } catch (err) { message.value = isAxiosError(err) && err.response?.status === 409 ? 'That account already exists.' : 'Could not complete the request. Check the details and try again.' }
   finally { busy.value = false }
 }
+async function promote(row: typeof rows.value[number]) {
+  if (!window.confirm('Give ' + row.name + ' permission to edit the whole tree?')) return
+  try {
+    if (!props.demo) await http.put('/viewers/' + row.id + '/role', { email: row.email, role: 'Editor' })
+    row.role = 'Editor'
+  } catch { message.value = 'Could not change this role.' }
+}
 async function reset(row: typeof rows.value[number]) {
   if (!window.confirm('Clear the password and sign out ' + row.email + '?')) return
   if (props.demo) { row.needs_setup = true; message.value = 'Preview only. No email sent.'; return }
@@ -94,7 +101,7 @@ async function reset(row: typeof rows.value[number]) {
         <div v-if="!profile" class="scroll"><table>
           <thead><tr><th>Account</th><th>Role</th><th>Password</th></tr></thead>
           <tbody><tr v-for="row in rows" :key="row.id">
-            <td>{{ row.name }}<small>{{ row.email }}</small></td><td>{{ row.role }}<small v-if="row.owner && admin">{{ row.owner }}</small></td>
+            <td>{{ row.name }}<small>{{ row.email }}</small></td><td>{{ row.role }}<button v-if="!admin && row.role === 'Contributor'" class="pill" @click="promote(row)">Make Editor</button><small v-if="row.owner && admin">{{ row.owner }}</small></td>
             <td><small v-if="row.needs_setup">Setup needed</small><button v-if="row.id !== account.id" class="pill" @click="reset(row)">Reset</button></td>
           </tr></tbody>
         </table></div>

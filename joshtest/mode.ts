@@ -32,5 +32,5 @@ export const stripHeight = live ? 24 : 0
 export const storage = branch ? `gene:${branch}${testFamily ? ':test' : ''}` : 'gene:joshtest'
 export const filesDb = branch ? `gene-${branch}-test-files` : 'gene-joshtest-files'
 const params = new URLSearchParams(location.search)
-export const emailAction = testFamily ? undefined :
+export const emailAction = !testFamily && location.hash.startsWith('#account=') ? 'account' : testFamily ? undefined :
   (['verify_token', 'invite_token', 'reset_token', 'signup', 'forgot'] as const).find(key => params.has(key))

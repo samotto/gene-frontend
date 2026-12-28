@@ -10,11 +10,14 @@ import type { Plan } from './join'
 
 /** Files, people and events this page added, the only ones it may delete. */
 const ours = new Set<string>()
+let limited = false
+export function setLimited(value: boolean) { limited = value }
 const allowed = [/^post \/auth\/(login|logout)$/, /^post \/links\/(open|claim)$/, /^put \/family\/person$/, /^post \/family\/(person|event)$/, /^post \/family\/person\/[^/]+\/attachments$/, /^put \/family\/person\/[^/]+\/attachments\/[^/]+$/]
 http.interceptors.request.use(config => {
   const method = (config.method ?? 'get').toLowerCase(), ask = method + ' ' + config.url
   const own = /^delete \/family\/person\/[^/]+\/attachments\/([^/]+)$/.exec(ask)
     ?? /^delete \/family\/(?:person|event)\/([^/]+)$/.exec(ask)
+  if (/^(post|put|delete) \/family\/person\/[^/]+\/stories(?:\/[^/]+)?$/.test(ask)) return config
   if (method !== 'get' && !allowed.some(a => a.test(ask)) && !(own && ours.has(own[1]))) throw new Error('This page can’t do that')
   return config
 })
@@ -33,7 +36,7 @@ async function changePerson(ownerId: string, change: (owner: Person) => Partial<
 
 const changeStories = (ownerId: string, change: (stories: Story[]) => Story[]) => changePerson(ownerId, owner => {
   const stories = change(storiesOn(owner))
-  return { stories: stories.length ? stories : undefined }
+  return { stories }
 })
 /** Who added a picture and when, kept on the person as `files_added`, so the family's New page can show it. */
 const stampFile = (ownerId: string, file: string, by?: string) => changePerson(ownerId, owner => {
@@ -67,7 +70,12 @@ export async function saveStory(work: Work, owner: string, story: { title: strin
   note()
   const photo = work.img ? await sendPicture(work, owner, story.title.slice(0, 80) + '.jpg', '') : undefined
   note()
-  await changeStories(owner, list => {
+  if (limited) {
+    const body = { id, title: story.title, text: (work.text ?? '').trim(), with: story.with, photos: photo ? [photo] : [] }
+    const route = '/family/person/' + owner + '/stories'
+    if (work.kept?.owner === owner) await http.put(route + '/' + id, body)
+    else await http.post(route, body)
+  } else await changeStories(owner, list => {
     const old = list.find(s => s.id === id)
     const next: Story = { ...old, id, title: story.title, by: story.by, date: old?.date ?? new Date().toISOString(), text: (work.text ?? '').trim(), with: story.with.length ? story.with : undefined, photos: photo ? [photo] : undefined }
     return old ? list.map(s => s.id === id ? next : s) : [...list, next]
@@ -76,7 +84,8 @@ export async function saveStory(work: Work, owner: string, story: { title: strin
   const from = work.kept?.owner
   work.kept = { owner }
   note()
-  if (from && from !== owner) await changeStories(from, list => list.filter(s => s.id !== id))
+  if (limited && from && from !== owner) await http.delete(`/family/person/${from}/stories/${id}`)
+  else if (from && from !== owner) await changeStories(from, list => list.filter(s => s.id !== id))
   await tidy(work)
   note()
   return fetchAllData()
@@ -88,8 +97,8 @@ export async function savePicture(work: Work, owner: string, filename: string, c
   else await sendPicture(work, owner, filename, comment)
   work.kept = { ...work.photo! }
   note()
-  await stampFile(owner, work.photo!.file!, by)
-  for (const old of [...gone, ...(work.stale ?? [])]) if (old.file) await stampFile(old.owner, old.file).catch(() => {})
+  if (!limited) await stampFile(owner, work.photo!.file!, by)
+  if (!limited) for (const old of [...gone, ...(work.stale ?? [])]) if (old.file) await stampFile(old.owner, old.file).catch(() => {})
   await tidy(work)
   note()
 }
@@ -106,9 +115,10 @@ export async function addPerson(work: Added, by: string, make: (id: string, peop
     const data = await fetchAllData(), { person, event, death, parentOf, placed } = make(id, data.persons)
     try {
       let version = data.versions.persons
-      if (!data.persons.some(p => p.id === id)) version = await savePerson({ ...person, id, added }, version, true)
+      if (limited && parentOf && !data.persons.some(p => p.id === id)) await http.post("/family/person", { person: { ...person, id }, child_id: parentOf.id, slot: parentOf.slot })
+      else if (!data.persons.some(p => p.id === id)) version = await savePerson({ ...person, id, added }, version, true)
       const child = parentOf && data.persons.find(p => p.id === parentOf.id)
-      if (child && child[parentOf.slot] !== id) await savePerson({ ...child, [parentOf.slot]: id }, version, false)
+      if (!limited && child && child[parentOf.slot] !== id) await savePerson({ ...child, [parentOf.slot]: id }, version, false)
       let events = data.versions.events
       for (const [key, e] of [[eid, event], [did, death]] as const) if (e && !data.events.some(x => x.id === key)) events = await saveEvent({ ...e, id: key, added }, events, true)
       work.placed = placed

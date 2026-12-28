@@ -5,6 +5,7 @@ import type { Person } from '../src/types/models'
 import Avatar from './Avatar.vue'
 import Ask from './Ask.vue'
 import { asksFor, canAsk, dropAsk, loadAsks, question, type Ask as Asked } from './asks'
+import http from '../src/api/http'
 import { linksWork } from './links'
 import Inline from './Inline.vue'
 import PersonPick from './PersonPick.vue'
@@ -13,7 +14,7 @@ import { ACCEPT, contentUrl, failure, isImage, listFiles, shrink, uploadFile, ty
 import { name } from './names'
 import { cleanTitle, cover, heading, markRead, missing, storiesOn, storyLink, toldAbout, type Story, type Told } from './stories'
 
-const props = defineProps<{ person: Person, canEdit: boolean, me?: string, shown: boolean, moments: [key: string, label: string][], queue?: Told }>()
+const props = defineProps<{ person: Person, canEdit: boolean, contributor?: boolean, me?: string, shown: boolean, moments: [key: string, label: string][], queue?: Told }>()
 const emit = defineEmits<{ open: [person: Person], back: [], home: [], turn: [told: Told], added: [item: FileItem] }>()
 /** True while a story fills the page, so the folder hides its own buttons. */
 const reading = defineModel<boolean>('reading', { required: true })
@@ -131,7 +132,15 @@ function edit() {
 async function keep(stories: Story[]) {
   saving.value = true
   problem.value = ''
-  try { await data.savePerson({ ...owner.value, stories: stories.length ? stories : undefined }); return true } catch { problem.value = 'Couldn’t save. Check your connection and try again.'; return false } finally { saving.value = false }
+  try {
+    if (props.contributor) {
+      const story = stories.find(s => s.id === draft.value?.id)
+      if (!story) return false
+      await http.post('/family/person/' + owner.value.id + '/stories', story)
+      await data.loadAllData()
+    } else await data.savePerson({ ...owner.value, stories })
+    return true
+  } catch { problem.value = 'Couldn’t save. Check your connection and try again.'; return false } finally { saving.value = false }
 }
 async function save() {
   const d = draft.value
@@ -251,7 +260,7 @@ defineExpose({ open, escape, ask })
           <span><strong>{{ heading(story) }}</strong><small v-if="story.by">Told by {{ story.by }}</small></span>
         </button>
       </li>
-      <li v-if="canEdit">
+      <li v-if="canEdit || contributor">
         <form class="st-cover blank" @submit.prevent="start">
           <label><strong>The story of</strong><textarea v-model="fresh" name="story-start" rows="3" placeholder="the time…" @keydown.enter.prevent="start" /></label>
           <button type="submit" class="pill accent">Start it</button>

@@ -6,12 +6,16 @@ import { branch, testFamily } from './mode'
 
 /** Turn on only once the API has these routes and they've been tried. Until then a question to a real relative is
  * sent without a link, so that nobody can answer into nothing. */
-export const linksLive: boolean = false
+export let linksLive = import.meta.env.DEV
+export function enableLinks(enabled: boolean) {
+  linksLive = enabled
+  linksWork = tryable || (enabled && !testFamily)
+}
 /** The made-up family has working links only where the page they open is published. */
 const tryable = testFamily && (branch === 'josh' || import.meta.env.DEV)
 /** The buttons for texting someone: always for a real family, but not for made-up people nobody can text. */
 export const canText = !testFamily || tryable
-export const linksWork = linksLive && !testFamily || tryable
+export let linksWork = linksLive && !testFamily || tryable
 
 export type Scope = 'answer' | 'simple' | 'full'
 /** Only a question carries `question`, `title` and `with_ids`. */
@@ -24,7 +28,7 @@ export const cancelLink = (id: string) => http.delete('/links/' + id)
 
 // What someone holding a link can do. It travels in the body so it stays out of server logs, and any Gene sign-in on
 // that device is left out of it.
-const open = { withCredentials: false }
+const open = { withCredentials: false, headers: { Authorization: null } }
 export interface Question { question: string, title: string, asked_by: string }
 export const openLink = async (token: string) => (await http.post<Question>('/links/open', { token }, open)).data
 export const declineLink = (token: string) => http.post('/links/decline', { token }, open)

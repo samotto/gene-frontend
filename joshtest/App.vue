@@ -9,7 +9,7 @@ import { comparePeopleByListName } from '../src/utils/person'
 import Accounts from './Accounts.vue'
 import StartTree from './StartTree.vue'
 import { canAsk } from './asks'
-import { canText } from './links'
+import { canText, enableLinks } from './links'
 import Avatar from './Avatar.vue'
 import Tree from './Tree.vue'
 import QuickAdd, { type Quick } from './QuickAdd.vue'
@@ -117,10 +117,12 @@ async function load() {
       managing.value = true
     } else await data.loadAllData()
     account.value = profile.data
+    enableLinks(!!profile.data.links_live)
     adder.value = profile.data.name || ''
     loadedAt = Date.now()
     const saved = sessionStorage.getItem(storageKey())
     const initial = data.persons.find(p => p.id === saved)
+      ?? data.persons.find(p => p.id === profile.data.person_id)
       ?? data.persons.find(p => name(p).toLowerCase() === profile.data.name.toLowerCase())
       ?? data.persons[0]
     data.setSelectedPersonId(initial?.id ?? null)
@@ -480,7 +482,7 @@ watch(() => data.persons, list => {
       </section>
     </v-dialog>
     <News v-if="news" :closing="newsClosing" :inert="folderOpen" :library="library" :unread="unread" :fresh="adds" :earlier="earlier" @see="seeAdded" :me="account?.name" :start="focus" :can-edit="canEdit" @read="readStory" @write="writeFor" @ask="(p, first) => p ? textTo(p, first) : browse('question')" @close="closeNews" />
-    <PersonPanel v-if="drawer" ref="folder" :queue="unread[0]" @turn="readStory" :closing="closing" :me="account?.name" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
+    <PersonPanel :contributor="account?.role === 'Contributor'" v-if="drawer" ref="folder" :queue="unread[0]" @turn="readStory" :closing="closing" :me="account?.name" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
       @close="closeFolder" @gone="drawer = null" @open="open" @center="center" @created="created"
       @add="quick = { ...$event, other: null }" />
     <LinkEditor v-if="relink" :key="relink.a.id + relink.b.id + relink.x" :request="relink" :tools="edits" @close="relink = undefined" />
