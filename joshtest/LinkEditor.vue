@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, reactive, ref } from 'vue'
 import type { Person } from '../src/types/models'
 import { SLOTS, type Edits, type Slot } from './edits'
 import { name } from './names'
+import { stripHeight } from './mode'
 
 /** `marriage`: a and b are the couple. `parent`: a is the parent, b the child. */
 export interface Relink { kind: 'marriage' | 'parent', a: Person, b: Person, x: number, y: number }
@@ -35,7 +36,7 @@ function settle() {
   if (!el) return
   place.value = {
     left: Math.max(12, Math.min(props.request.x - el.offsetWidth / 2, window.innerWidth - el.offsetWidth - 12)) + 'px',
-    top: Math.max(12, Math.min(props.request.y + 14, window.innerHeight - el.offsetHeight - 12)) + 'px',
+    top: Math.max(12 + stripHeight, Math.min(props.request.y + 14, window.innerHeight - el.offsetHeight - 12)) + 'px',
   }
 }
 const sizes = new ResizeObserver(settle)
