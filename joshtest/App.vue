@@ -165,7 +165,7 @@ function closeFolder() {
 watch(drawer, () => { clearTimeout(closeTimer); closing.value = false }, { flush: 'sync' })
 // Escape works wherever the focus is, and closes only the topmost thing.
 function escape(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || event.isComposing || panel.value || document.querySelector('.viewer')) return
+  if (event.key !== 'Escape' || event.isComposing || panel.value || document.querySelector('.viewer, .who-panel')) return
   if (quick.value) quick.value = undefined
   else if (relink.value) relink.value = undefined
   else if (folderOpen.value) folder.value?.escape()

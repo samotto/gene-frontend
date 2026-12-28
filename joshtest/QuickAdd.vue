@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DateField from './DateField.vue'
+import PersonPick from './PersonPick.vue'
 import { parseDate } from './dateInput'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import type { Person } from '../src/types/models'
@@ -29,7 +30,6 @@ const anchor = computed(() => tools.find(anchorId.value) ?? props.request.anchor
 const data = useDataStore()
 const picked = ref(props.request.other?.id ?? '')
 const other = computed(() => tools.find(picked.value) ?? null)
-const everyone = computed(() => data.persons.filter(p => p.id !== anchor.value.id).sort((a, b) => name(a).localeCompare(name(b))))
 const kind = ref<Link>(props.request.kind)
 const kinds: [Link, string][] = [['parent', 'Parent'], ['sibling', 'Sibling'], ['spouse', 'Spouse'], ['child', 'Child']]
 const form = reactive({ first: '', last: '', maiden: '', born: '', died: '', slot: 'dadId' as Slot, coId: '', adopted: false, adoptedOn: '',
@@ -38,6 +38,8 @@ const partners = computed(() => tools.spouses(anchor.value))
 watch(partners, list => { form.coId = list.length === 1 ? list[0].id : '' }, { immediate: true })
 const co = computed(() => kind.value === 'child' && !other.value ? partners.value.find(p => p.id === form.coId) ?? null : null)
 const why = (k: Link) => tools.blocked(k, anchor.value, other.value)
+/** Why this one person can't be the chosen relative, leaving out reasons that would rule out everybody. */
+const unfit = (p: Person) => tools.blocked(kind.value, anchor.value, null) ? '' : tools.blocked(kind.value, anchor.value, p)
 watch(anchor, () => { if (why(kind.value)) kind.value = kinds.find(([k]) => !why(k))?.[0] ?? kind.value })
 
 // Which parent slot this link fills, and whether we have to ask.
@@ -126,16 +128,10 @@ const role = (slot: Slot) => slot === 'dadId' ? 'Father' : 'Mother'
     <form ref="card" class="quick" :style="place" @submit.prevent="submit">
       <h2>{{ other ? 'Connect ' + name(other) : 'Add a person' }}</h2>
       <label v-if="request.pick">Related to
-        <select v-model="anchorId" name="anchor">
-          <option value="">No one yet</option>
-          <option v-for="p in data.persons.slice().sort((a, b) => name(a).localeCompare(name(b)))" :key="p.id" :value="p.id">{{ option(p, data.persons) }}</option>
-        </select>
+        <PersonPick v-model="anchorId" class="who-field" name="anchor" :near="request.anchor" none="No one yet"><i class="mdi mdi-magnify" aria-hidden="true" />{{ lone ? 'No one yet' : name(anchor) }}</PersonPick>
       </label>
       <label v-if="!request.other && !request.pick">Who
-        <select v-model="picked" name="who">
-          <option value="">A new person</option>
-          <option v-for="p in everyone" :key="p.id" :value="p.id">{{ option(p, data.persons) }}</option>
-        </select>
+        <PersonPick v-model="picked" class="who-field" name="who" :near="anchor" :except="[anchor.id]" :why="unfit" none="A new person"><i class="mdi mdi-magnify" aria-hidden="true" />{{ other ? name(other) : 'A new person' }}</PersonPick>
       </label>
       <fieldset v-if="!lone">
         <legend>{{ who }} is {{ name(anchor) }}’s</legend>

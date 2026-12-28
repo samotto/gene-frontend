@@ -4,9 +4,10 @@ import { useDataStore } from '../src/stores/data'
 import type { Person } from '../src/types/models'
 import Avatar from './Avatar.vue'
 import Inline from './Inline.vue'
+import PersonPick from './PersonPick.vue'
 import StoryPhoto from './StoryPhoto.vue'
 import { ACCEPT, contentUrl, failure, isImage, listFiles, shrink, uploadFile, type FileItem } from './files'
-import { name, option } from './names'
+import { name } from './names'
 import { cleanTitle, cover, heading, markRead, missing, storiesOn, toldAbout, type Story } from './stories'
 
 const props = defineProps<{ person: Person, canEdit: boolean, me?: string, shown: boolean, moments: [key: string, label: string][] }>()
@@ -84,12 +85,6 @@ function start() {
 function edit() {
   const s = current.value?.story
   if (s) begin({ ...s, by: s.by ?? '', with: [...(s.with ?? [])], photos: [...(s.photos ?? [])] })
-}
-const others = computed(() => data.persons.filter(p => !people.value.some(q => q.id === p.id)).map(p => ({ id: p.id, label: option(p, data.persons) })).sort((a, b) => a.label.localeCompare(b.label)))
-function addPerson(event: Event) {
-  const el = event.target as HTMLSelectElement
-  if (el.value) draft.value?.with.push(el.value)
-  el.value = ''
 }
 async function keep(stories: Story[]) {
   saving.value = true
@@ -223,7 +218,7 @@ defineExpose({ open, escape })
             <span v-if="draft" class="pill st-who"><Avatar :person="p" />{{ first(p) }}<button v-if="p.id !== owner.id" type="button" :aria-label="'Take out ' + name(p)" @click="draft.with = draft.with.filter(id => id !== p.id)"><i class="mdi mdi-close" /></button></span>
             <button v-else type="button" class="pill st-who" :disabled="p.id === person.id" @click="emit('open', p)"><Avatar :person="p" />{{ first(p) }}</button>
           </template>
-          <label v-if="draft" class="pill st-add"><i class="mdi mdi-plus" /> Add someone<select name="story-with" aria-label="Add someone to this story" @change="addPerson"><option value="" /><option v-for="o in others" :key="o.id" :value="o.id">{{ o.label }}</option></select></label>
+          <PersonPick v-if="draft" class="pill st-add" name="story-with" :near="person" :except="people.map(p => p.id)" @update:model-value="draft.with.push($event)"><i class="mdi mdi-plus" /> Add someone</PersonPick>
         </div>
         <details v-if="draft" class="st-more">
           <summary>More options</summary>

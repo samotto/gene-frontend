@@ -15,9 +15,10 @@ import { bornKey, cover, diedKey, fileEvents, heading, pickHook, storiesOn, told
 import { handOn } from './handOn'
 import Inline from './Inline.vue'
 import Pick from './Pick.vue'
+import PersonPick from './PersonPick.vue'
 import PlaceField from './PlaceField.vue'
 import { hideNote, showNote } from './hover'
-import { name, fullName, option, birthName } from './names'
+import { name, fullName, birthName } from './names'
 import { findPlace, placeLabel } from './places'
 import { SLOTS, otherSlot, type Edits, type Link, type Slot } from './edits'
 
@@ -491,9 +492,7 @@ async function remove() {
 function cancel() { if (props.id) finish(); else emit('close') }
 
 const types = ['Adopted By', 'Baptism', 'Birth', 'Citizenship', 'Confirmation', 'Death', 'Marriage', 'Divorce', 'Employment', 'Enlist', 'Funeral', 'Graduation', 'Move', 'Retirement']
-const others = computed(() => [...data.persons].filter(p => p.id !== props.id).sort((a, b) => name(a).localeCompare(name(b))))
 const typeOptions = (e: Event): [string, string][] => [...(e.type ? [] : [['', 'What happened?'] as [string, string]]), ...[...new Set([...types, ...(e.type ? [e.type] : [])])].map(t => [t, t] as [string, string])]
-const whoOptions = computed<[string, string][]>(() => [['', 'Nobody else'], ...others.value.map(p => [p.id, option(p, data.persons)] as [string, string])])
 const age = computed(() => {
   const dob = stored(form.dob, person.value?.dob) ?? '', dod = stored(form.dod, person.value?.dod) ?? ''
   const n = ageAt(dob, dod)
@@ -623,9 +622,9 @@ watch(relatedFiles, list => {
                     <time>{{ year(item.date) || '—' }}</time>
                     <i class="mdi" :class="item.icon" aria-hidden="true" />
                     <span>
-                      <strong><Pick v-model="item.draft.e.type!" name="event-type" aria-label="What happened" :label="item.draft.e.type ? verb(item.draft.e) : 'What happened?'" :blank="!item.draft.e.type" :options="typeOptions(item.draft.e)" />{{ linking(item.draft.e) ? ' ' : ' · ' }}<Pick
-                        :model-value="partner(item.draft.e)?.id ?? ''" name="event-who" aria-label="With" :blank="!partner(item.draft.e)" :options="whoOptions"
-                        :label="(linking(item.draft.e) ? '' : 'with ') + (partner(item.draft.e) ? name(partner(item.draft.e)!) : 'someone?')" @update:model-value="setPartner(item.draft.e, $event)" /></strong>
+                      <strong><Pick v-model="item.draft.e.type!" name="event-type" aria-label="What happened" :label="item.draft.e.type ? verb(item.draft.e) : 'What happened?'" :blank="!item.draft.e.type" :options="typeOptions(item.draft.e)" />{{ linking(item.draft.e) ? ' ' : ' · ' }}<PersonPick
+                        class="ed pick" :class="{ blank: !partner(item.draft.e) }" name="event-who" :near="person" :except="[person.id]" none="Nobody else"
+                        :model-value="partner(item.draft.e)?.id ?? ''" @update:model-value="setPartner(item.draft.e, $event)">{{ (linking(item.draft.e) ? '' : 'with ') + (partner(item.draft.e) ? name(partner(item.draft.e)!) : 'someone?') }}</PersonPick></strong>
                       <small><span class="date"><DateInline v-model="item.draft.when" name="event-date" label="Date" /></span> · <PlaceField v-model="item.draft.place" :places="data.locations" /></small>
                       <small class="why"><Inline v-model="item.draft.e.note!" name="event-note" multiline placeholder="add a note" label="Note" /></small>
                     </span>
