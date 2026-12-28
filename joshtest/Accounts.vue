@@ -84,7 +84,7 @@ async function reset(row: typeof rows.value[number]) {
           <label v-if="admin || profile">Name<input v-model.trim="name" required maxlength="120" /></label>
           <label>Email<input v-model.trim="email" type="email" required /></label>
           <template v-if="profile">
-            <label>New password (optional)<input v-model="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" /></label>
+            <label>New password (optional, 8+ characters)<input v-model="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" /></label>
             <label>Confirm password<input v-model="confirm" type="password" autocomplete="new-password" /></label>
           </template>
           <label v-else>Role<select v-model="role"><option v-for="r in roles" :key="r">{{ r }}</option></select></label>
