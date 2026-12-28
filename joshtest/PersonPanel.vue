@@ -7,14 +7,15 @@ import { ACCEPT, asPhoto, contentUrl, isImage, listFiles, shrink, uploadFile, fa
 import Avatar from './Avatar.vue'
 import Inline from './Inline.vue'
 import Pick from './Pick.vue'
+import PlaceField from './PlaceField.vue'
 import { hideNote, showNote } from './hover'
-import { name, option, birthName } from './names'
-import { SLOTS, type Edits, type Link } from './edits'
-import type { Relink } from './LinkEditor.vue'
+import { name, fullName, option, birthName } from './names'
+import { findPlace, placeLabel } from './places'
+import { SLOTS, otherSlot, type Edits, type Link, type Slot } from './edits'
 
 /** `id` null means a new person is being created. */
 const props = defineProps<{ id: string | null, focusId?: string, canEdit: boolean, startEditing?: boolean, tools: Edits, me?: string, closing?: boolean }>()
-const emit = defineEmits<{ close: [], gone: [], open: [person: Person], center: [person: Person], relink: [link: Relink], created: [person: Person],
+const emit = defineEmits<{ close: [], gone: [], open: [person: Person], center: [person: Person], created: [person: Person],
   add: [link: { kind: Link, anchor: Person, x: number, y: number }] }>()
 const data = useDataStore()
 const person = computed(() => data.persons.find(p => p.id === props.id))
@@ -61,24 +62,40 @@ const life = computed(() => {
   return p.dob ? 'Born ' + pretty(p.dob) + (age != null && age < 110 ? ' · age ' + age : '') : 'No dates recorded'
 })
 
+interface Kin { who: Person, detail: string, kind?: 'marriage' | 'parent' | 'child', wed?: Draft, split?: Draft, adopted?: Draft, slot?: Slot, canSwap?: boolean }
 const family = computed(() => {
   const p = person.value
   if (!p) return []
-  const parents = SLOTS.map(slot => ({ slot, who: find(p[slot]) })).filter((x): x is { slot: typeof SLOTS[number], who: Person } => !!x.who)
-  const partners = props.tools.spouses(p)
-  const children = data.persons.filter(c => c.dadId === p.id || c.momId === p.id)
-  const siblings = parents.length ? data.persons.filter(s => s.id !== p.id && parents.some(({ slot, who }) => s[slot] === who.id)) : []
-  const adopted = (parent: Person, child: Person) => { const a = props.tools.adoptionOf(parent, child); return a ? ' · adopted' + (year(a.date) ? ' ' + year(a.date) : '') : '' }
-  const row = (who: Person, detail: string, link?: Relink) => ({ who, detail, link })
+  // While editing this reads the unsaved copies, so the list always matches the timeline beside it.
+  const all: Draft[] = editing.value ? drafts.value : mine.value.map(copyOf)
+  const when = (d?: Draft) => { const y = d && year(stored(d.when, d.at) ?? ''); return y ? ' ' + y : '' }
+  const own = slotsOf(p)
+  const parents = SLOTS.map(slot => ({ slot, who: find(own[slot]) })).filter((x): x is { slot: Slot, who: Person } => !!x.who)
+  const between = (type: string, who: Person) => all.find(d => d.e.type === type && partner(d.e)?.id === who.id)
+  const adoption = (parent: Person, child: Person) => all.find(d => d.e.type === 'Adopted By' && d.e.pId === child.id && d.e.oId === parent.id)
+  const partners = [...new Set(all.filter(d => d.e.type === 'Marriage').map(d => partner(d.e)).filter((x): x is Person => !!x))]
+  const children = data.persons.map(who => ({ who, slots: slotsOf(who) })).filter(({ slots }) => slots.dadId === p.id || slots.momId === p.id)
+  const siblings = parents.length ? data.persons.filter(q => q.id !== p.id && parents.some(({ slot, who }) => q[slot] === who.id)) : []
+  const rows = {
+    parents: parents.map(({ slot, who }): Kin => {
+      const adopted = adoption(who, p)
+      return { who, kind: 'parent', slot, adopted, canSwap: !find(own[otherSlot(slot)]), detail: roles[slot] + (adopted ? ' · adopted' + when(adopted) : '') }
+    }),
+    partners: partners.map((who): Kin => {
+      const wed = between('Marriage', who), split = between('Divorce', who)
+      return { who, kind: 'marriage', wed, split, detail: 'Married' + when(wed) + (split ? ' · divorced' + when(split) : '') }
+    }),
+    siblings: siblings.map((who): Kin => ({ who, detail: parents.every(({ slot, who: parent }) => who[slot] === parent.id) ? '' : 'Half-sibling' })),
+    children: children.map(({ who, slots }): Kin => {
+      const slot: Slot = slots.dadId === p.id ? 'dadId' : 'momId', adopted = adoption(p, who)
+      return { who, kind: 'child', slot, adopted, canSwap: !find(slots[otherSlot(slot)]), detail: [year(who.dob) && 'b. ' + year(who.dob), adopted && 'adopted' + when(adopted)].filter(Boolean).join(' · ') }
+    }),
+  }
   return [
-    { title: 'Parents', kind: 'parent' as Link, full: parents.length > 1, rows: parents.map(({ slot, who }) => row(who, (slot === 'dadId' ? 'Father' : 'Mother') + adopted(who, p), { kind: 'parent', a: who, b: p, x: 0, y: 0 })) },
-    { title: 'Partners', kind: 'spouse' as Link, full: false, rows: partners.map(who => {
-      const { wed, split } = props.tools.marriageOf(p, who)
-      return row(who, ['Married' + (year(wed?.date) ? ' ' + year(wed?.date) : ''), split && 'divorced' + (year(split.date) ? ' ' + year(split.date) : '')].filter(Boolean).join(' · '),
-        { kind: 'marriage', a: p, b: who, x: 0, y: 0 })
-    }) },
-    { title: 'Siblings', kind: 'sibling' as Link, full: false, rows: siblings.map(who => row(who, parents.every(({ slot, who: parent }) => who[slot] === parent.id) ? '' : 'Half-sibling')) },
-    { title: 'Children', kind: 'child' as Link, full: false, rows: children.map(who => row(who, (year(who.dob) ? 'b. ' + year(who.dob) : '') + adopted(p, who), { kind: 'parent', a: p, b: who, x: 0, y: 0 })) },
+    { title: 'Parents', kind: 'parent' as Link, full: parents.length > 1, rows: rows.parents },
+    { title: 'Partners', kind: 'spouse' as Link, full: false, rows: rows.partners },
+    { title: 'Siblings', kind: 'sibling' as Link, full: false, rows: rows.siblings },
+    { title: 'Children', kind: 'child' as Link, full: false, rows: rows.children },
   ]
 })
 // While editing, empty groups come last so someone can be added to them without moving the others.
@@ -95,9 +112,10 @@ function headline(e: Event) {
   const other = partner(e), who = other ? name(other) : ''
   return linking(e) ? verb(e) + ' ' + who : verb(e) + (who ? ' · with ' + who : '')
 }
-const place = (e: Event) => { const l = data.locations.find(l => l.id === e.locId); return l ? [l.name, l.city, l.state].filter(Boolean).join(', ') : '' }
+const place = (e: Event) => placeLabel(data.locations.find(l => l.id === e.locId))
 const mine = computed(() => data.events.filter(e => e.pId === props.id || e.oId === props.id))
-interface Draft { id: string, base: string, at: string, e: Event, when: string }
+/** An event being edited. `at` is its recorded date; `when` and `place` are the words typed; `spot` holds its row still while it is open. */
+interface Draft { id: string, base: string, at: string, spot: string, e: Event, when: string, place: string }
 interface Moment { key: string, date: string, sort: string, icon: string, title: string, where: string, note: string, draft?: Draft }
 const icon = (e: Event) => icons[e.type ?? ''] ?? 'mdi-calendar-blank-outline'
 const timeline = computed<Moment[]>(() => {
@@ -105,7 +123,7 @@ const timeline = computed<Moment[]>(() => {
   if (!p) return []
   // Drafts keep their place in the list while a date is being typed.
   const items: Moment[] = editing.value
-    ? drafts.value.map(d => { const date = stored(d.when, d.at) ?? ''; return { key: d.id, date, sort: d.at, icon: icon(d.e), title: headline(d.e), where: place(d.e), note: d.e.note ?? '', draft: d } })
+    ? drafts.value.map(d => { const date = stored(d.when, d.at) ?? ''; return { key: d.id, date, sort: active.value === d.id ? d.spot : date, icon: icon(d.e), title: headline(d.e), where: d.place, note: d.e.note ?? '', draft: d } })
     : mine.value.map(e => ({ key: e.id, date: e.date ?? '', sort: e.date ?? '', icon: icon(e), title: headline(e), where: place(e), note: e.note ?? '' }))
   const has = (type: string) => (editing.value ? drafts.value.map(d => d.e) : mine.value).some(e => e.type === type && e.pId === p.id)
   const [dob, dod] = editing.value ? [stored(form.dob, p.dob), stored(form.dod, p.dod)] : [p.dob, p.dod]
@@ -176,15 +194,15 @@ let filled = ''
 const before = ref('')
 const snapshot = () => JSON.stringify([form, draftMemories.value])
 const personChanged = computed(() => editing.value && snapshot() !== before.value)
-const unsaved = computed(() => personChanged.value || eventsChanged.value || (writing.value && !!memory.value.trim()))
+const unsaved = computed(() => personChanged.value || eventsChanged.value || moves.value.length > 0 || (writing.value && !!memory.value.trim()))
 
 // Events are edited as copies and saved together with everything else.
 const drafts = ref<Draft[]>([])
 const gone = ref<string[]>([])
 const active = ref('')
-const mark = (d: Draft) => JSON.stringify([d.e, d.when])
+const mark = (d: Draft) => JSON.stringify([d.e, d.when, d.place])
 function copyOf(e: Event): Draft {
-  const d = { id: e.id, base: '', at: e.date ?? '', e: { ...e }, when: show(e.date) }
+  const d = { id: e.id, base: '', at: e.date ?? '', spot: e.date ?? '', e: { ...e }, when: show(e.date), place: place(e) }
   return { ...d, base: mark(d) }
 }
 const touched = (d: Draft) => mark(d) !== d.base
@@ -210,6 +228,8 @@ function openMoment(key: string, part?: string) {
   if (key === 'born' || key === 'died') return void focusField(key === 'born' ? 'dob' : 'dod')
   // A new row that was left empty goes away again.
   drafts.value = drafts.value.filter(d => d.id === key || touched(d) || mine.value.some(e => e.id === d.id))
+  const opened = drafts.value.find(d => d.id === key)
+  if (opened) opened.spot = stored(opened.when, opened.at) ?? ''
   active.value = key
   nextTick(() => {
     const row = page.value?.querySelector('.moment.open')
@@ -223,6 +243,43 @@ function dropEvent(d: Draft) {
   drafts.value = drafts.value.filter(x => x.id !== d.id)
   active.value = ''
 }
+
+// Relatives are edited in their own rows. Dates there are the same copies the timeline uses;
+// who is whose father or mother waits here until Save.
+const roles = { dadId: 'Father', momId: 'Mother' }
+const moves = ref<{ child: string, parent: string, slot: Slot | '' }[]>([])
+const activeKin = ref('')
+/** A child's two parents, with any change that hasn't been saved yet. */
+function slotsOf(child: Person) {
+  const now = { dadId: child.dadId ?? '', momId: child.momId ?? '' }
+  for (const move of moves.value) {
+    if (move.child !== child.id) continue
+    for (const slot of SLOTS) if (now[slot] === move.parent) now[slot] = ''
+    if (move.slot) now[move.slot] = move.parent
+  }
+  return now
+}
+function setSlot(row: Kin, slot: Slot | '') {
+  const [child, parent] = row.kind === 'child' ? [row.who, person.value!] : [person.value!, row.who]
+  moves.value = moves.value.filter(m => m.child !== child.id || m.parent !== parent.id)
+  if (!slot || child[slot] !== parent.id) moves.value.push({ child: child.id, parent: parent.id, slot })
+}
+const fresh = (fields: Pick<Event, 'type' | 'pId' | 'oId'>) => { drafts.value.push({ ...copyOf({ id: crypto.randomUUID(), date: '', locId: '', note: '', ...fields }), base: '' }) }
+function setSplit(row: Kin, on: boolean) {
+  if (row.split && !on) dropEvent(row.split)
+  else if (!row.split && on && row.wed) { fresh({ type: 'Divorce', pId: row.wed.e.pId, oId: row.wed.e.oId }); focusField('split-date') }
+}
+function setAdopted(row: Kin, on: boolean) {
+  const [child, parent] = row.kind === 'child' ? [row.who.id, props.id!] : [props.id!, row.who.id]
+  if (row.adopted && !on) dropEvent(row.adopted)
+  else if (!row.adopted && on) { fresh({ type: 'Adopted By', pId: child, oId: parent }); focusField('adopted-date') }
+}
+/** Takes the relationship apart. The person stays, and nothing is saved until Save. */
+function unlink(row: Kin) {
+  for (const d of [row.split, row.wed, row.adopted]) if (d) dropEvent(d)
+  if (row.kind !== 'marriage') setSlot(row, '')
+  activeKin.value = ''
+}
 function setPartner(e: Event, id: string) {
   if (e.pId === props.id) e.oId = id
   else if (id) e.pId = id
@@ -234,7 +291,8 @@ function begin() {
   form.dod = show(form.dod)
   drafts.value = mine.value.map(copyOf)
   gone.value = []
-  active.value = ''
+  moves.value = []
+  active.value = activeKin.value = ''
   draftMemories.value = memories.value.map(m => ({ ...m }))
   // A birth name worked out from their parents is shown on the page, so it can be corrected here too.
   filled = ''
@@ -252,7 +310,7 @@ function begin() {
   editing.value = true
   if (!p) focusField('first_name')
 }
-const focusField = (field: string) => nextTick(() => page.value?.querySelector<HTMLElement>(`[data-name="${field}"]`)?.focus())
+const focusField = (field: string) => nextTick(() => document.querySelector<HTMLElement>(`.pf [data-name="${field}"]`)?.focus())
 /** Enter saves from a one-line field; in notes and memories it starts a new line. */
 function enter(event: KeyboardEvent) {
   const el = event.target as HTMLElement
@@ -265,7 +323,7 @@ function draftMemory() {
   draftMemories.value.push(freshMemory(''))
   focusField('memory-' + (draftMemories.value.length - 1))
 }
-function finish() { editing.value = false; active.value = ''; choosing.value = false; leaving.value = ''; problem.value = '' }
+function finish() { editing.value = false; moves.value = []; active.value = activeKin.value = ''; choosing.value = false; leaving.value = ''; problem.value = '' }
 
 // Leaving with something unsaved asks first. `leaving` holds where to go once they decide.
 const leaving = ref<'' | 'reading' | 'close'>('')
@@ -291,6 +349,7 @@ function discard() {
 /** Escape steps back one thing at a time: a question, a menu, editing, then the folder. */
 function escape() {
   if (leaving.value) leaving.value = ''
+  else if (document.querySelector('.place-list')) (document.activeElement as HTMLElement | null)?.blur()
   else if (choosing.value) choosing.value = false
   else if (writing.value && !memory.value.trim()) writing.value = false
   else leave(editing.value || writing.value ? 'reading' : 'close')
@@ -310,15 +369,37 @@ async function save() {
   const changes = drafts.value.filter(touched)
   const unclear = changes.find(d => !d.e.type || !okDate(d.when, d.at))
   if (unclear) { openMoment(unclear.id, unclear.e.type ? 'date' : 'type'); return void (problem.value = unclear.e.type ? DATES : 'Choose what happened for the new event.') }
+  const several = changes.find(d => d.place !== place(d.e) && findPlace(d.place, data.locations).length > 1)
+  if (several) { openMoment(several.id, 'place'); return void (problem.value = `More than one place is called “${several.place.trim()}”. Pick one from the list.`) }
+  if (form.pic.trim() && form.pic !== (person.value?.pic ?? '') && !/^https:\/\/|^data:image\//i.test(form.pic.trim())) return void (problem.value = 'A photo link needs to start with https://.')
   if (!await attempt(async () => {
     for (const d of changes) {
-      await data.saveEvent({ ...d.e, date: stored(d.when, d.at) ?? '' })
-      drafts.value = drafts.value.map(x => x.id === d.id ? copyOf({ ...d.e, date: stored(d.when, d.at) ?? '' }) : x)
+      const event = { ...d.e, date: stored(d.when, d.at) ?? '' }
+      // Words that match a place already recorded use that one. Anything else becomes a new place.
+      let made = ''
+      if (d.place !== place(d.e)) {
+        const known = findPlace(d.place, data.locations)[0]
+        event.locId = !d.place.trim() ? '' : known?.id ?? (made = crypto.randomUUID())
+        if (made) await data.saveLocation({ id: made, name: d.place.trim().replace(/\s+/g, ' ') })
+      }
+      // A place made for an event that then doesn't save is taken away again.
+      try { await data.saveEvent(event) } catch (err) { if (made) await data.deleteLocation(made).catch(() => {}); throw err }
+      drafts.value = drafts.value.map(x => x.id === d.id ? copyOf(event) : x)
     }
     for (const id of [...gone.value]) { await data.deleteEvent(id); gone.value = gone.value.filter(x => x !== id) }
   })) return
-  if (props.id && !personChanged.value) return finish()
-  const next: Person = { ...(person.value ?? { id: crypto.randomUUID() }), ...form, dob, dod }
+  // A child's parents are kept on the child, so those changes save to that person.
+  const kids = [...new Set(moves.value.map(m => m.child))].filter(id => id !== props.id)
+  if (!await attempt(async () => {
+    for (const id of kids) {
+      const child = find(id)
+      if (child) await data.savePerson({ ...child, ...slotsOf(child) })
+      moves.value = moves.value.filter(m => m.child !== id)
+    }
+  })) return
+  if (props.id && !personChanged.value && !moves.value.length) return finish()
+  const typed = Object.fromEntries(fields.map(key => [key, form[key].trim()])) as typeof form
+  const next: Person = { ...(person.value ?? { id: crypto.randomUUID() }), ...typed, dob, dod, ...(person.value && moves.value.length ? slotsOf(person.value) : {}) }
   const kept = draftMemories.value.filter(m => m.text.trim()).map(m => ({ ...m, text: m.text.trim() }))
   if (kept.length || next.memories) next.memories = kept.length ? kept : undefined
   // An untouched autofill, or one that matches the last name, isn't written to the record.
@@ -383,15 +464,19 @@ const types = ['Adopted By', 'Baptism', 'Birth', 'Citizenship', 'Confirmation', 
 const others = computed(() => [...data.persons].filter(p => p.id !== props.id).sort((a, b) => name(a).localeCompare(name(b))))
 const typeOptions = (e: Event): [string, string][] => [...(e.type ? [] : [['', 'What happened?'] as [string, string]]), ...[...new Set([...types, ...(e.type ? [e.type] : [])])].map(t => [t, t] as [string, string])]
 const whoOptions = computed<[string, string][]>(() => [['', 'Nobody else'], ...others.value.map(p => [p.id, option(p, data.persons)] as [string, string])])
-const placeOptions = computed<[string, string][]>(() => [['', 'Not recorded'], ...data.locations.map(l => [l.id, [l.name, l.city].filter(Boolean).join(', ')] as [string, string])])
 const age = computed(() => {
   const dob = stored(form.dob, person.value?.dob) ?? '', dod = stored(form.dod, person.value?.dod) ?? ''
   const n = ageAt(dob, dod)
   return n == null || (!dod && n >= 110) ? '' : dod ? ' · aged ' + n : ' · age ' + n
 })
-const openKin = (who: Person, link: Relink | undefined, event: MouseEvent) => {
-  if (!editing.value) emit('open', who)
-  else if (link) emit('relink', { ...link, x: event.clientX, y: event.clientY })
+function openKin(row: Kin) {
+  if (!editing.value) return void emit('open', row.who)
+  activeKin.value = row.who.id
+  nextTick(() => {
+    const el = document.querySelector('.kin-main.open')
+    el?.scrollIntoView({ block: 'nearest' })
+    el?.querySelector<HTMLElement>('.ed[contenteditable], select')?.focus()
+  })
 }
 
 // ---- Fitting on one screen ----
@@ -474,12 +559,12 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
             </div>
 
             <div v-if="editing" class="pf-who">
-              <h2><Inline v-model="form.first_name" name="first_name" placeholder="First name" label="First name" /> <Inline v-model="form.last_name" name="last_name" placeholder="Last name" label="Last name" /></h2>
+              <h2><Inline v-model="form.first_name" name="first_name" placeholder="First name" label="First name" /> <template v-if="!person || person.middle_name"><Inline v-model="form.middle_name" name="middle_name" placeholder="Middle name" label="Middle name" />{{ ' ' }}</template><Inline v-model="form.last_name" name="last_name" placeholder="Last name" label="Last name" /></h2>
               <p class="life"><template v-if="!person?.dod">Born </template><Inline v-model="form.dob" name="dob" placeholder="add a date" label="Born" :invalid="!okDate(form.dob, person?.dob)" /><template v-if="!person?.dod">{{ age }} · died </template><template v-else> – </template><Inline v-model="form.dod" name="dod" placeholder="add a date" label="Died" :invalid="!okDate(form.dod, person?.dod)" />{{ person?.dod ? age : '' }}</p>
-              <p class="aka">&ZeroWidthSpace;née <Inline v-model="form.maiden_name" name="maiden_name" placeholder="maiden name" label="Maiden name" /> · <span class="keep">“<Inline v-model="form.nickname" name="nickname" placeholder="nickname" label="Nickname" />”</span> · <Inline v-model="form.middle_name" name="middle_name" placeholder="middle name" label="Middle name" /></p>
+              <p class="aka">&ZeroWidthSpace;née <Inline v-model="form.maiden_name" name="maiden_name" placeholder="maiden name" label="Maiden name" /> · <span class="keep">“<Inline v-model="form.nickname" name="nickname" placeholder="nickname" label="Nickname" />”</span><template v-if="person && !person.middle_name"> · <Inline v-model="form.middle_name" name="middle_name" placeholder="middle name" label="Middle name" /></template></p>
             </div>
             <div v-else-if="person" class="pf-who">
-              <h2>{{ name(person) }}</h2>
+              <h2>{{ fullName(person) }}</h2>
               <p class="life">{{ life }}</p>
               <!-- Kept as an empty line too, so the name doesn't shift when editing adds these. -->
               <p class="aka">&ZeroWidthSpace;<span v-if="born">née {{ born.surname }}</span>{{ born && person.nickname && person.first_name ? ' · ' : '' }}<template v-if="person.nickname && person.first_name">“{{ person.nickname }}”</template>
@@ -500,7 +585,7 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
                       <strong><Pick v-model="item.draft.e.type!" name="event-type" aria-label="What happened" :label="item.draft.e.type ? verb(item.draft.e) : 'What happened?'" :blank="!item.draft.e.type" :options="typeOptions(item.draft.e)" />{{ linking(item.draft.e) ? ' ' : ' · ' }}<Pick
                         :model-value="partner(item.draft.e)?.id ?? ''" name="event-who" aria-label="With" :blank="!partner(item.draft.e)" :options="whoOptions"
                         :label="(linking(item.draft.e) ? '' : 'with ') + (partner(item.draft.e) ? name(partner(item.draft.e)!) : 'someone?')" @update:model-value="setPartner(item.draft.e, $event)" /></strong>
-                      <small><Inline v-model="item.draft.when" name="event-date" placeholder="add a date" label="Date" :invalid="!okDate(item.draft.when, item.draft.at)" /><template v-if="data.locations.length"> · <Pick v-model="item.draft.e.locId!" name="event-place" aria-label="Place" :label="item.where || 'add a place'" :blank="!item.where" :options="placeOptions" /></template></small>
+                      <small><Inline v-model="item.draft.when" name="event-date" placeholder="add a date" label="Date" :invalid="!okDate(item.draft.when, item.draft.at)" /> · <PlaceField v-model="item.draft.place" :places="data.locations" /></small>
                       <small class="why"><Inline v-model="item.draft.e.note!" name="event-note" multiline placeholder="add a note" label="Note" /></small>
                     </span>
                     <button type="button" class="circle" aria-label="Remove this event" title="Remove this event" @click="dropEvent(item.draft)"><i class="mdi mdi-trash-can-outline" /></button>
@@ -555,14 +640,30 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
           </div>
 
           <Teleport v-if="person" defer to="#pf-rail" :disabled="!wide">
-            <div class="pf-family">
+            <div class="pf-family" @keydown.enter.stop="enter">
               <section v-for="group in groups" :key="group.title" :class="{ bare: !group.rows.length }">
                 <h3>{{ group.title }}<button v-if="editing && !group.full" type="button" :aria-label="'Add to ' + group.title.toLowerCase()" :title="'Add to ' + group.title.toLowerCase()"
                   @click="emit('add', { kind: group.kind, anchor: person, x: ($event as MouseEvent).clientX, y: ($event as MouseEvent).clientY })"><i class="mdi mdi-plus" /></button></h3>
-                <button v-for="{ who, detail, link } in group.rows" :key="who.id" type="button" class="kin-main" :disabled="editing && !link"
-                  :title="editing ? (link ? 'Edit this relationship' : 'Siblings come from shared parents') : undefined" @click="openKin(who, link, $event)">
-                  <Avatar :person="who" /><span><strong>{{ name(who) }}</strong><small v-if="detail">{{ detail }}</small></span><i v-if="editing && link" class="mdi mdi-pencil-outline" aria-hidden="true" />
-                </button>
+                <template v-for="row in group.rows" :key="row.who.id">
+                  <div v-if="editing && row.kind && activeKin === row.who.id" class="kin-main open">
+                    <Avatar :person="row.who" />
+                    <span>
+                      <strong>{{ name(row.who) }}</strong>
+                      <small v-if="row.kind === 'marriage' && row.wed">Married <Inline v-model="row.wed.when" name="wed-date" placeholder="add a date" label="Married" :invalid="!okDate(row.wed.when, row.wed.at)" /> · <Pick
+                        :model-value="row.split ? 'yes' : ''" name="split" aria-label="Divorced" :label="row.split ? 'divorced' : 'divorced?'" :blank="!row.split" :options="[['', 'Not divorced'], ['yes', 'Divorced']]" @update:model-value="setSplit(row, !!$event)" />
+                        <template v-if="row.split">{{ ' ' }}<Inline v-model="row.split.when" name="split-date" placeholder="add a date" label="Divorced" :invalid="!okDate(row.split.when, row.split.at)" /></template></small>
+                      <small v-else><template v-if="row.kind === 'child'">{{ year(row.who.dob) ? 'b. ' + year(row.who.dob) + ' · ' : '' }}</template><Pick
+                        v-if="row.canSwap" :model-value="row.slot!" name="role" aria-label="Role" :label="row.kind === 'child' ? first(person) + ' is the ' + roles[row.slot!].toLowerCase() : roles[row.slot!]" :options="[['dadId', 'Father'], ['momId', 'Mother']]" @update:model-value="setSlot(row, $event as Slot)" /><template
+                        v-else-if="row.kind === 'parent'">{{ roles[row.slot!] }}</template>{{ row.canSwap || row.kind === 'parent' ? ' · ' : '' }}<Pick
+                        :model-value="row.adopted ? 'yes' : ''" name="adopted" aria-label="Adopted" :label="row.adopted ? 'adopted' : 'adopted?'" :blank="!row.adopted" :options="[['', 'Not adopted'], ['yes', 'Adopted']]" @update:model-value="setAdopted(row, !!$event)" />
+                        <template v-if="row.adopted">{{ ' ' }}<Inline v-model="row.adopted.when" name="adopted-date" placeholder="add a date" label="Adopted" :invalid="!okDate(row.adopted.when, row.adopted.at)" /></template></small>
+                    </span>
+                    <button type="button" class="circle" :aria-label="'Remove this relationship with ' + name(row.who)" title="Remove this relationship" @click="unlink(row)"><i class="mdi mdi-link-variant-off" /></button>
+                  </div>
+                  <button v-else type="button" class="kin-main" :disabled="editing && !row.kind" :title="editing ? (row.kind ? 'Edit this relationship' : 'Siblings come from shared parents') : undefined" @click="openKin(row)">
+                    <Avatar :person="row.who" /><span><strong>{{ name(row.who) }}</strong><small v-if="row.detail">{{ row.detail }}</small></span><i v-if="editing && row.kind" class="mdi mdi-pencil-outline" aria-hidden="true" />
+                  </button>
+                </template>
               </section>
               <p v-if="!groups.length" class="empty">No family connections recorded yet.</p>
             </div>

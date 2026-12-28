@@ -347,7 +347,7 @@ watch(() => data.persons, list => {
       </section>
     </v-dialog>
     <PersonPanel v-if="drawer" ref="folder" :closing="closing" :me="account?.name" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
-      @close="closeFolder" @gone="drawer = null" @open="open" @center="center" @relink="relink = $event" @created="created"
+      @close="closeFolder" @gone="drawer = null" @open="open" @center="center" @created="created"
       @add="quick = { ...$event, other: null }" />
     <LinkEditor v-if="relink" :key="relink.a.id + relink.b.id + relink.x" :request="relink" :tools="edits" @close="relink = undefined" />
     <QuickAdd v-if="quick" :key="quick.x + ':' + quick.y" :request="quick" :tools="edits" :busy="edits.busy.value" :error="edits.message.value"

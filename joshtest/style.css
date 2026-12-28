@@ -278,7 +278,7 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .kin-main:hover { translate: 0 -2px; }
 .kin-main .avatar { width: 38px; height: 38px; font-size: 14px; }
 .kin-main > i { width: 38px; font-size: 20px; text-align: center; color: var(--blue); }
-.kin-main span { display: grid; gap: 2px; min-width: 0; }
+.kin-main > span:not(.avatar) { display: grid; gap: 2px; min-width: 0; }
 .kin-main strong { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kin-main small { color: #53564f; font-size: 13px; }
 .kin .circle { flex: none; background: transparent; color: var(--muted); }
@@ -990,9 +990,9 @@ button.moment:hover { background: #205de50f; }
 .ed:empty { display: inline-block; text-decoration: none; box-shadow: 0 1px #24262426; }
 .ed:empty::before { content: attr(data-hint); color: #767970; font-weight: 450; }
 .ed:empty:focus { box-shadow: 0 2px var(--blue); }
-.pf .drawer .pick { position: relative; }
+.pf .pick { position: relative; }
 .pick.blank { color: #767970; font-weight: 450; }
-.pf .drawer .pick > select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; font-size: 16px; cursor: pointer; }
+.pf .pick > select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; font-size: 16px; cursor: pointer; }
 .note .ed, .why .ed, blockquote .ed { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Long text stays cut to the same few lines until it is being typed in. */
 .pf .note:focus-within, .pf-mem blockquote:focus-within { display: block !important; }
@@ -1024,11 +1024,17 @@ p.pf-ask { justify-content: flex-start; }
 .pf .kin-main:hover:not(:disabled) { translate: none; background: #eeeee8; }
 .pf .kin-main:disabled { cursor: default; }
 .pf .kin-main .avatar { flex: none; width: 28px; height: 28px; font-size: 11px; }
-.pf .kin-main span:not(.avatar) { flex: 1; gap: 0; }
+.pf .kin-main > span:not(.avatar) { flex: 1; gap: 0; }
 .pf .kin-main strong { font-size: 14px; line-height: 1.15; white-space: normal; }
 .pf .kin-main small { font-size: 12px; line-height: 1.2; }
 .pf .kin-main > i { position: absolute; right: 7px; width: auto; background: var(--white); box-shadow: -3px 0 5px 3px var(--white); color: var(--muted); font-size: 15px; opacity: 0; }
 .pf .kin-main:hover > i, .pf .kin-main:focus-visible > i { opacity: 1; }
+.kin-main.open { cursor: default; }
+.pf .kin-main.open:hover { background: var(--white); }
+.pf .kin-main.open small { line-height: 1.45; }
+.pf .kin-main.open > span:not(.avatar) { padding-right: 26px; }
+.kin-main.open .circle { position: absolute; right: 4px; top: 4px; width: 28px; height: 28px; background: transparent; color: var(--muted); }
+.kin-main.open .circle:hover { background: #eeeee8; color: #a52d23; transform: none; }
 .pf-rail h3 { width: fit-content; height: 24px; padding: 0 12px; border-radius: 11px 9px 0 0; background: #d1d3cb; color: #393d36; font-size: 12.5px; font-weight: 600; }
 .pf-rail h3 button { margin-right: -6px; }
 .pf-rail .kin-main:first-of-type { border-top-left-radius: 0; }
@@ -1046,9 +1052,9 @@ p.pf-ask { justify-content: flex-start; }
 .pf.dense .pf-rail h3 button { width: 16px; height: 16px; font-size: 13px; }
 .pf.dense .kin-main { min-height: 22px; padding-block: 1px !important; }
 .pf.dense .kin-main .avatar { display: none; }
-.pf.dense .kin-main span { display: flex; align-items: baseline; gap: 6px; }
-.pf.dense .kin-main strong { flex: none; max-width: 72%; font-size: 13px; white-space: nowrap; }
-.pf.dense .kin-main small { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf.dense .kin-main:not(.open) > span:not(.avatar) { display: flex; align-items: baseline; gap: 6px; }
+.pf.dense .kin-main:not(.open) strong { flex: none; max-width: 72%; font-size: 13px; white-space: nowrap; }
+.pf.dense .kin-main:not(.open) small { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @container (max-width: 600px) {
   /* The name would be squeezed beside the buttons here, so it starts below them. */
@@ -1076,7 +1082,7 @@ p.pf-ask { justify-content: flex-start; }
 /* iPhones zoom in on any field with text smaller than 16px. */
 @media (pointer: coarse), (max-width: 740px) {
   .pf .drawer input, .pf .drawer select, .pf .drawer textarea { font-size: 16px; }
-  .pf .life, .pf .aka, .pf .drawer .note, .pf-mem blockquote, .moment.open small { font-size: 16px !important; }
+  .pf .life, .pf .aka, .pf .drawer .note, .pf-mem blockquote, .moment.open small, .kin-main.open small { font-size: 16px !important; }
   .pf .drawer .pill, .pf-bar .circle { height: 38px; }
   .pf-bar .circle { width: 38px; }
   .pf .kin-main > i { opacity: 1; }
@@ -1104,3 +1110,12 @@ p.pf-ask { justify-content: flex-start; }
   font: 500 14px/1.4 'DM Sans Variable', sans-serif; letter-spacing: -.01em; box-shadow: 0 6px 24px #24262459; pointer-events: none; animation: folder .16s var(--ease); }
 .photo-note.above { translate: -50% -100%; animation: none; }
 .photo-note p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Places offered while one is being typed. */
+.place-list { position: fixed; z-index: 5100; width: max-content; min-width: 200px; max-width: 300px; margin: 0; padding: 5px; list-style: none; border-radius: 4px 14px 14px 14px; background: white; color: var(--ink);
+  font: 500 14px/1.3 'DM Sans Variable', sans-serif; letter-spacing: -.01em; box-shadow: 0 0 0 1px #2426241a, 0 8px 30px #24262433; }
+.place-list button { display: block; width: 100%; padding: 6px 9px; border-radius: 9px; text-align: left; cursor: pointer; }
+.place-list button:hover, .place-list button.on { background: #205de514; }
+.place-list small { display: block; color: var(--muted); font-size: 12.5px; }
+.place-list .new { padding: 7px 9px; color: var(--blue); overflow-wrap: anywhere; }
+@media (pointer: coarse) { .place-list button { padding-block: 10px; } }

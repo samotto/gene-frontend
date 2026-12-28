@@ -79,8 +79,16 @@ const big = ref('')
 const meta = reactive({ date: '', comment: '' })
 const busy = ref(false)
 const sure = ref(false)
+let dropping = false
 const note = ref('')
-watch(current, async item => {
+watch(current, async (item, before) => {
+  // Moving on or closing keeps what was typed about the last file.
+  if (before && before.id !== item?.id && props.canEdit && !dropping && items.value.some(f => f.id === before.id) && (meta.date !== (before.date ?? '') || meta.comment !== before.comment)) {
+    const { date, comment } = meta
+    updateFile(props.personId, before.id, date, comment)
+      .then(next => { items.value = items.value.map(f => f.id === before.id ? next : f) })
+      .catch(err => { problem.value = `Couldn’t save the note on ${before.filename}. ` + failure(err, '') })
+  }
   big.value = note.value = ''
   sure.value = false
   if (!item) return
@@ -115,14 +123,14 @@ async function remove() {
   const item = current.value
   if (!item) return
   if (!sure.value) return void (sure.value = true)
-  busy.value = true
+  busy.value = dropping = true
   try {
     await deleteFile(props.personId, item.id)
     if (item.id === props.photoId) emit('photo', '')
     const list = sorted.value, i = list.indexOf(item)
     openId.value = list[i + 1]?.id ?? list[i - 1]?.id ?? ''
     items.value = items.value.filter(f => f.id !== item.id)
-  } catch (err) { note.value = failure(err, 'Couldn’t delete.') } finally { busy.value = false }
+  } catch (err) { note.value = failure(err, 'Couldn’t delete.') } finally { busy.value = false; setTimeout(() => { dropping = false }) }
 }
 // A big picture is copied down to a small one first, so cards across the tree stay quick.
 async function useAsPhoto() {
