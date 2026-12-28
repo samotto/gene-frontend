@@ -3,12 +3,12 @@
 import type { Event, Person } from '../../src/types/models'
 import { dateChoices } from '../dateInput'
 
-export type How = 'child' | 'spouse' | 'parent' | 'sib' | 'relative' | 'unsure'
+export type How = 'child' | 'spouse' | 'parent' | 'sib'
 export type Living = 'yes' | 'no' | 'unsure'
 export type Slot = 'dadId' | 'momId'
 export const other = (slot: Slot): Slot => slot === 'dadId' ? 'momId' : 'dadId'
 /** The answers. `co` is the child's other parent, '' when nobody knows. `slot` is only asked when it can't be worked out. */
-export interface Answers { first?: string, last?: string, near?: string, how?: How, relationship?: string, co?: string, slot?: Slot, born?: string, living?: Living, died?: string }
+export interface Answers { first?: string, last?: string, near?: string, how?: How, relationship?: string, via?: string, shared?: string, co?: string, slot?: Slot, born?: string, living?: Living, died?: string }
 
 export const roleOf = (id: string, people: Person[]): Slot | undefined => people.some(p => p.dadId === id) ? 'dadId' : people.some(p => p.momId === id) ? 'momId' : undefined
 const freeSlots = (child: Person) => (['dadId', 'momId'] as const).filter(slot => !child[slot])
@@ -20,7 +20,7 @@ export function partnersOf(id: string, people: Person[], events: Event[]) {
 
 /** Which side the parent goes on, or undefined when someone has to say. For a child that parent is `near`, for a parent it is the new person. */
 export function sideOf(a: Answers, people: Person[]): Slot | undefined {
-  const near = people.find(p => p.id === a.near)
+  const near = people.find(p => p.id === (a.via ?? a.near))
   if (!near) return a.slot
   if (a.how === 'child') {
     const role = roleOf(near.id, people), co = a.co ? roleOf(a.co, people) : undefined
@@ -31,30 +31,27 @@ export function sideOf(a: Answers, people: Person[]): Slot | undefined {
 }
 
 export interface Plan { person: Partial<Person>, event?: Omit<Event, 'id'>, death?: Omit<Event, 'id'>, parentOf?: { id: string, slot: Slot }, placed: boolean }
-/** What to save. Anyone who can't be placed for certain is added unconnected, with what was said about them on their timeline. */
-export function plan(a: Answers, id: string, by: string, people: Person[]): Plan {
-  const made = place(a, id, by, people), dod = a.living === 'no' ? birthday(a.died ?? '') : null
+export function plan(a: Answers, id: string, people: Person[]): Plan {
+  const made = place(a, id, people), dod = a.living === 'no' ? birthday(a.died ?? '') : null
   if (dod) made.person.dod = dod
   // Someone who died on a day nobody remembers still has a death on their timeline.
   else if (a.living === 'no') made.death = { type: 'Death', pId: id, oId: '', date: '' }
   return made
 }
-function place(a: Answers, id: string, by: string, people: Person[]): Plan {
-  const near = people.find(p => p.id === a.near)
+function place(a: Answers, id: string, people: Person[]): Plan {
+  const near = people.find(p => p.id === (a.via ?? a.near))
   const person: Partial<Person> = { first_name: a.first?.trim(), last_name: a.last?.trim() ?? '', ...(a.born ? { dob: birthday(a.born) ?? '' } : {}) }
-  const loose = (said: string): Plan => ({ person, placed: false, ...(near ? { event: { type: 'Related to', pId: id, oId: near.id, date: '', quiet: true, note: `${by} added them: ${said}.` } } : {}) })
-  if (!near) return loose('')
+  if (!near) throw new Error('Missing connection')
   const side = sideOf(a, people)
+  if (a.co && !people.some(p => p.id === a.co)) throw new Error('Missing other parent')
   if (a.how === 'spouse') return { person, placed: true, event: { type: 'Marriage', pId: near.id, oId: id, date: '' } }
   if (a.how === 'child' && side) return { person: { ...person, [side]: near.id, ...(a.co ? { [other(side)]: a.co } : {}) }, placed: true }
-  if (a.how === 'parent' && side) return { person, placed: true, parentOf: { id: near.id, slot: side } }
-  if (a.how === 'parent' && a.slot) return loose(`another ${a.slot === 'momId' ? 'mother' : 'father'} of ${near.first_name}`)
-  if (a.how === 'relative' && a.relationship?.trim()) return loose(`${a.relationship.trim()} of ${near.first_name}`)
+  if (a.how === 'parent' && (side || a.slot && near[a.slot] === id)) return { person, placed: true, parentOf: { id: near.id, slot: (side ?? a.slot)! } }
   if (a.how === 'sib') {
-    const shared = Object.fromEntries((['dadId', 'momId'] as const).filter(s => people.some(p => p.id === near[s])).map(s => [s, near[s]]))
-    return Object.keys(shared).length ? { person: { ...person, ...shared }, placed: true } : loose('a brother or sister')
+    const shared = Object.fromEntries((['dadId', 'momId'] as const).filter(s => (!a.shared || a.shared === 'both' || near[s] === a.shared) && people.some(p => p.id === near[s])).map(s => [s, near[s]]))
+    if (Object.keys(shared).length) return { person: { ...person, ...shared }, placed: true }
   }
-  return loose('not sure how they’re related')
+  throw new Error('This connection is no longer available')
 }
 
 /** A typed birthday such as "about 1950" or "4 March 1950", or null when it isn't clear. */

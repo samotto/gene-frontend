@@ -114,11 +114,9 @@ export async function addPerson(work: Added, by: string, make: (id: string, peop
   for (let tries = 0; ; tries++) {
     const data = await fetchAllData(), { person, event, death, parentOf, placed } = make(id, data.persons)
     try {
-      let version = data.versions.persons
-      if (limited && parentOf && !data.persons.some(p => p.id === id)) await http.post("/family/person", { person: { ...person, id }, child_id: parentOf.id, slot: parentOf.slot })
-      else if (!data.persons.some(p => p.id === id)) version = await savePerson({ ...person, id, added }, version, true)
-      const child = parentOf && data.persons.find(p => p.id === parentOf.id)
-      if (!limited && child && child[parentOf.slot] !== id) await savePerson({ ...child, [parentOf.slot]: id }, version, false)
+      const version = data.versions.persons
+      if (parentOf && !data.persons.some(p => p.id === id)) await http.post("/family/person", { person: { ...person, id }, version, child_id: parentOf.id, slot: parentOf.slot })
+      else if (!data.persons.some(p => p.id === id)) await savePerson({ ...person, id, added }, version, true)
       let events = data.versions.events
       for (const [key, e] of [[eid, event], [did, death]] as const) if (e && !data.events.some(x => x.id === key)) events = await saveEvent({ ...e, id: key, added }, events, true)
       work.placed = placed

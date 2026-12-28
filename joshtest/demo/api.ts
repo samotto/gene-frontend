@@ -100,6 +100,12 @@ export function installTestFamily() {
       if (family.versions[name] !== body.version) fail(409, { message: 'The ' + name + ' collection has changed', version: family.versions[name] })
       const index = family[name].findIndex(current => current.id === item.id)
       if (method === 'post' ? index >= 0 : index < 0) fail(method === 'post' ? 409 : 404, 'Object mismatch')
+      if (name === 'persons' && method === 'post' && body.child_id) {
+        const child = family.persons.find(p => p.id === body.child_id)
+        const slot = body.slot as 'dadId' | 'momId'
+        if (!child || !['dadId', 'momId'].includes(slot) || child[slot]) fail(409, 'Parent slot unavailable')
+        family = { ...family, persons: family.persons.map(p => p === child ? { ...p, [slot]: item.id } : p) }
+      }
       family = { ...family, [name]: method === 'post' ? [...family[name], item] : family[name].map((current, i) => i === index ? item : current),
         versions: { ...family.versions, [name]: body.version + 1 } }
       save()
