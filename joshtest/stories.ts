@@ -1,13 +1,12 @@
-// Stories: short picture books about one or more people. A story is kept once, on the person it
-// was written from, as an extra field like their memories, and shows for everyone named in it.
+// Stories: a title, some words and maybe photos, about one or more people. A story is kept once, on the
+// person it was written from, as an extra field, and shows for everyone named in it.
 import { reactive } from 'vue'
 import type { Person } from '../src/types/models'
 import { storage } from './mode'
 
-export interface StoryPage { text: string, more?: string, photo?: string }
-/** `title` is the words after "The story of". Photos are ids in the owner's files. `quiet` keeps it off the top of Details.
+/** `title` is the words after "The story of". Photos are ids in the owner's files, the first being the cover. `quiet` keeps it off the top of Details.
  * `event` is the timeline event it goes with. */
-export interface Story { id: string, title: string, by?: string, date?: string, with?: string[], photo?: string, pages: StoryPage[], quiet?: boolean, event?: string }
+export interface Story { id: string, title: string, by?: string, date?: string, with?: string[], text: string, photos?: string[], quiet?: boolean, event?: string }
 export interface Told { story: Story, owner: Person }
 
 /** Timeline rows without an event of their own (a birth or death date on the person) are named like this. */
@@ -22,10 +21,16 @@ export const fileEvents = (p: Person): Record<string, string> => {
 export const heading = (story: Pick<Story, 'title'>) => 'The story of ' + story.title
 export const cleanTitle = (text: string) => text.trim().replace(/\s+/g, ' ').replace(/^the story of\s+/i, '')
 
+type Kept = Omit<Story, 'text'> & { text?: string, photo?: string, pages?: { text?: string, more?: string, photo?: string }[] }
 export function storiesOn(owner: Person): Story[] {
   const kept = owner.stories
-  return Array.isArray(kept) ? kept.filter((s): s is Story => !!s && typeof s === 'object' && typeof (s as Story).id === 'string'
-    && typeof (s as Story).title === 'string' && Array.isArray((s as Story).pages)) : []
+  if (!Array.isArray(kept)) return []
+  return kept.filter((s): s is Kept => !!s && typeof s === 'object' && typeof (s as Kept).id === 'string' && typeof (s as Kept).title === 'string').map(({ photo, pages, ...s }) => {
+    // The first version split a story into slides. Those read as one page now, and save that way.
+    if (!Array.isArray(pages)) return { ...s, text: s.text ?? '' }
+    const photos = [...new Set([photo, ...pages.map(p => p.photo)].filter((id): id is string => !!id))]
+    return { ...s, text: pages.map(p => [p.text, p.more].filter(Boolean).join(' ')).filter(Boolean).join('\n\n'), ...(photos.length ? { photos } : {}) }
+  })
 }
 /** Everything told about someone, newest first, wherever it was written. */
 export const toldAbout = (id: string, persons: Person[]): Told[] => persons
@@ -55,5 +60,6 @@ export function pickHook(personId: string, told: Told[]): string {
   return id
 }
 
-/** Photos that have been deleted or won't load, so their pages are set as plain words. */
+/** Photos that have been deleted or won't load, so nothing is left where they were. */
 export const missing = reactive(new Set<string>())
+export const cover = (story: Pick<Story, 'photos'>) => story.photos?.find(id => !missing.has(id))

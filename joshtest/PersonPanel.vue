@@ -11,7 +11,7 @@ import Avatar from './Avatar.vue'
 import Stories from './Stories.vue'
 import StoryPhoto from './StoryPhoto.vue'
 import EventFile from './EventFile.vue'
-import { bornKey, diedKey, fileEvents, heading, missing, pickHook, storiesOn, toldAbout, heir } from './stories'
+import { bornKey, cover, diedKey, fileEvents, heading, pickHook, storiesOn, toldAbout, heir } from './stories'
 import { handOn } from './handOn'
 import Inline from './Inline.vue'
 import Pick from './Pick.vue'
@@ -603,7 +603,7 @@ watch(relatedFiles, list => {
           <template v-if="person">
             <div v-if="hook" class="st-hook">
               <button type="button" class="st-lead" :disabled="editing" @click="readStory(hook.story.id)">
-                <StoryPhoto v-if="hook.story.photo && !missing.has(hook.story.photo)" :id="hook.story.photo" :owner="hook.owner.id" />
+                <StoryPhoto v-if="cover(hook.story)" :id="cover(hook.story)!" :owner="hook.owner.id" />
                 <strong>{{ heading(hook.story) }}</strong><i class="mdi mdi-arrow-right" />
               </button>
               <button v-if="told.filter(t => !t.story.quiet).length > 1" type="button" class="circle" aria-label="Show another story" title="Show another story" :disabled="editing" @click="another"><i class="mdi mdi-shuffle-variant" /></button>
