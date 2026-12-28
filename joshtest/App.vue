@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, nextTick, ref, onBeforeUnmount, onMounted, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { login, logout, type AuthUser } from '../src/api/auth'
 import http from '../src/api/http'
@@ -10,6 +10,8 @@ import Avatar from './Avatar.vue'
 import Tree from './Tree.vue'
 import QuickAdd, { type Quick } from './QuickAdd.vue'
 import PersonPanel from './PersonPanel.vue'
+import News from './News.vue'
+import { allStories, isNew, linkedStory, type Told } from './stories'
 import LinkEditor, { type Relink } from './LinkEditor.vue'
 import { useEdits, type Link, type LinkForm } from './edits'
 import { name, initials, tell, birthName } from './names'
@@ -42,8 +44,8 @@ const results = computed(() => data.persons
 // Editing on the tree: Tree.vue reports what was dropped where; this decides what it means.
 const edits = useEdits()
 const editing = ref(false)
-const solo = ref(localStorage.getItem(storage + ':solo') === '1')
-watch(solo, on => localStorage.setItem(storage + ':solo', on ? '1' : '0'))
+const solo = ref((() => { try { return localStorage.getItem(storage + ':solo') === '1' } catch { return false } })())
+watch(solo, on => { try { localStorage.setItem(storage + ':solo', on ? '1' : '0') } catch { /* only a convenience */ } })
 const quick = ref<Quick>()
 const menu = ref(false)
 const note = ref('')
@@ -141,6 +143,58 @@ async function signOut() {
   }
 }
 
+// ---- New stories: a folder tab beside Gene, and a mark on the card of whoever they're about ----
+const news = ref(false)
+const newsClosing = ref(false)
+const library = computed(() => allStories(data.persons))
+const unread = computed(() => library.value.filter(t => isNew(t, account.value?.name)))
+const fresh = computed(() => {
+  const counts = new Map<string, number>()
+  for (const { owner } of unread.value) counts.set(owner.id, (counts.get(owner.id) ?? 0) + 1)
+  return counts
+})
+function openNews() { panel.value = null; menu.value = false; news.value = true }
+function closeNews() {
+  if (newsClosing.value) return
+  newsClosing.value = true
+  window.setTimeout(() => { news.value = newsClosing.value = false }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240)
+}
+async function readStory({ story, owner }: Told) {
+  panel.value = null
+  drawer.value = { id: owner.id, editing: false }
+  await nextTick()
+  await nextTick()
+  folder.value?.readStory(story.id, 'news')
+}
+// The Gene tab always leads back to the tree, however deep you are.
+function toTree() {
+  if (folderOpen.value) folder.value?.leave('close')
+  if (news.value) closeNews()
+}
+/** Opens the story a link points to, or the stories page if it has since been deleted. */
+function followLink() {
+  const id = linkedStory()
+  if (!id || state.value !== 'ready' || !focus.value) return
+  history.replaceState(history.state, '', location.href.split('#')[0])
+  if (folderOpen.value) return
+  news.value = true
+  const told = library.value.find(t => t.story.id === id)
+  if (told) void readStory(told)
+}
+watch(state, followLink, { flush: 'post' })
+onMounted(() => window.addEventListener('hashchange', followLink))
+onBeforeUnmount(() => window.removeEventListener('hashchange', followLink))
+// Someone's own Stories tab, to write a new one.
+async function writeFor(p: Person) {
+  open(p)
+  await nextTick()
+  await nextTick()
+  folder.value?.showStories()
+}
+function readNewest(p: Person) {
+  const told = unread.value.find(t => t.owner.id === p.id)
+  if (told) void readStory(told)
+}
 function browse() {
   query.value = ''
   panel.value = 'people'
@@ -169,6 +223,7 @@ function escape(event: KeyboardEvent) {
   if (quick.value) quick.value = undefined
   else if (relink.value) relink.value = undefined
   else if (folderOpen.value) folder.value?.escape()
+  else if (news.value) closeNews()
   else return
   event.stopPropagation()
 }
@@ -212,9 +267,9 @@ watch(() => data.persons, list => {
 
 <template>
   <v-app>
-    <main class="shell" :class="{ 'folder-open': folderOpen }">
+    <main class="shell" :class="{ 'folder-open': folderOpen, 'news-open': news && !newsClosing }">
       <header class="toolbar">
-        <button class="brand" type="button" :disabled="!folderOpen" :title="folderOpen ? 'Back to the tree' : undefined" @click="folder?.leave('close')">
+        <button class="brand" type="button" :disabled="!folderOpen && !news" :title="folderOpen || news ? 'Back to the tree' : undefined" @click="toTree">
           <svg class="mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
             <path d="M7 10v3q0 5 5 5h12q5 0 5-5v-3M18 18v9" stroke="currentColor" stroke-width="2.6" />
             <g fill="currentColor"><circle cx="7" cy="8" r="5"/><circle cx="29" cy="8" r="5"/><circle cx="18" cy="28" r="5"/></g>
@@ -223,6 +278,10 @@ watch(() => data.persons, list => {
           <svg class="slope" viewBox="0 0 90 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C43 0 41 60 90 60H0Z" /></svg>
         </button>
         <div id="folder-tabs" />
+        <button v-if="state === 'ready' && focus" type="button" class="news-tab" :class="{ on: news || unread.length }" :aria-pressed="news" @click="news ? closeNews() : openNews()">
+          {{ unread.length && !news ? unread.length + ' new' : 'Stories' }}<span v-if="unread.length && !news" class="sr-only"> {{ unread.length === 1 ? 'story' : 'stories' }}</span>
+          <svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg>
+        </button>
         <nav v-if="state === 'ready' && account">
           <template v-if="focus">
             <div class="travel">
@@ -272,7 +331,7 @@ watch(() => data.persons, list => {
           <button class="pill menu-toggle" :class="{ lit: menu }" aria-label="More" :aria-expanded="menu" @click="menu = !menu"><i class="mdi mdi-dots-horizontal" /></button>
         </nav>
       </header>
-      <div class="workspace" :inert="folderOpen">
+      <div class="workspace" :inert="folderOpen || news">
         <template v-if="state === 'ready' && focus">
           <h1 class="sr-only">Family tree</h1>
           <div v-if="editing" class="editbar">
@@ -285,8 +344,8 @@ watch(() => data.persons, list => {
               <i class="mdi mdi-undo" aria-hidden="true" />Undo
             </button>
           </div>
-          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :solo="solo" :as-of="asOf" :blocked="edits.blocked"
-            @select="select" @open="open" @connect="connect" @relink="relink = $event" @reject="note = $event" @full="solo = false" />
+          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :solo="solo" :fresh="fresh" :as-of="asOf" :blocked="edits.blocked"
+            @select="select" @open="open" @fresh="readNewest" @connect="connect" @relink="relink = $event" @reject="note = $event" @full="solo = false" />
         </template>
         <div v-else class="gate">
           <form v-if="state === 'login'" @submit.prevent="signIn">
@@ -334,7 +393,6 @@ watch(() => data.persons, list => {
             <h3>Test family</h3>
             <p>Everyone here is made up. Changes are kept only in this browser and never reach a real family.</p>
             <button class="pill dark" @click="resetTest"><i class="mdi mdi-restore" /> Reset test family</button>
-            <a class="pill" :href="otherTree"><i class="mdi mdi-account-group-outline" /> Open my real family</a>
           </template>
           <template v-else>
             <h3>{{ account.name }}</h3>
@@ -346,7 +404,8 @@ watch(() => data.persons, list => {
         </template>
       </section>
     </v-dialog>
-    <PersonPanel v-if="drawer" ref="folder" :closing="closing" :me="account?.name" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
+    <News v-if="news" :closing="newsClosing" :inert="folderOpen" :library="library" :unread="unread" :me="account?.name" :start="focus" :can-edit="canEdit" @read="readStory" @write="writeFor" @close="closeNews" />
+    <PersonPanel v-if="drawer" ref="folder" :queue="unread[0]" @turn="readStory" :closing="closing" :me="account?.name" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
       @close="closeFolder" @gone="drawer = null" @open="open" @center="center" @created="created"
       @add="quick = { ...$event, other: null }" />
     <LinkEditor v-if="relink" :key="relink.a.id + relink.b.id + relink.x" :request="relink" :tools="edits" @close="relink = undefined" />

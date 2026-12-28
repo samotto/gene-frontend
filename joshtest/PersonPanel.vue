@@ -11,7 +11,7 @@ import Avatar from './Avatar.vue'
 import Stories from './Stories.vue'
 import StoryPhoto from './StoryPhoto.vue'
 import EventFile from './EventFile.vue'
-import { bornKey, cover, diedKey, fileEvents, heading, pickHook, storiesOn, toldAbout, heir } from './stories'
+import { bornKey, cover, diedKey, fileEvents, heading, pickHook, storiesOn, toldAbout, heir, type Told } from './stories'
 import { handOn } from './handOn'
 import Inline from './Inline.vue'
 import Pick from './Pick.vue'
@@ -23,8 +23,8 @@ import { findPlace, placeLabel } from './places'
 import { SLOTS, otherSlot, type Edits, type Link, type Slot } from './edits'
 
 /** `id` null means a new person is being created. */
-const props = defineProps<{ id: string | null, focusId?: string, canEdit: boolean, startEditing?: boolean, tools: Edits, me?: string, closing?: boolean }>()
-const emit = defineEmits<{ close: [], gone: [], open: [person: Person], center: [person: Person], created: [person: Person],
+const props = defineProps<{ id: string | null, focusId?: string, canEdit: boolean, startEditing?: boolean, tools: Edits, me?: string, closing?: boolean, queue?: Told }>()
+const emit = defineEmits<{ close: [], turn: [told: Told], gone: [], open: [person: Person], center: [person: Person], created: [person: Person],
   add: [link: { kind: Link, anchor: Person, x: number, y: number }] }>()
 const data = useDataStore()
 const person = computed(() => data.persons.find(p => p.id === props.id))
@@ -189,10 +189,10 @@ const hook = computed(() => told.value.find(t => t.story.id === hookId.value && 
 const another = () => { hookId.value = props.id ? pickHook(props.id, told.value) : '' }
 watch([() => props.id, tab], ([, now]) => { if (now === 'Details') another() }, { immediate: true })
 watch(told, () => { if (!hook.value) another() })
-async function readStory(id: string) {
+async function readStory(id: string, source: 'details' | 'news' = 'details') {
   tab.value = 'Stories'
   await nextTick()
-  stories.value?.open(id, 'details')
+  stories.value?.open(id, source)
 }
 
 watch(() => props.id, () => { tab.value = 'Details'; leaving.value = '' })
@@ -371,7 +371,7 @@ function escape() {
   else if (choosing.value) choosing.value = false
   else leave(editing.value ? 'reading' : 'close')
 }
-defineExpose({ escape, leave })
+defineExpose({ escape, leave, readStory, showStories: () => { tab.value = 'Stories' } })
 const okDate = (text: string, original?: string) => stored(text, original) !== null
 const DATES = 'Check the date or choose between the two interpretations.'
 async function attempt(action: () => Promise<unknown>) {
@@ -702,8 +702,8 @@ watch(relatedFiles, list => {
           <Files ref="files" :key="person.id" :person-id="person.id" :can-edit="canEdit" :photo-id="person.photo_id ? String(person.photo_id) : ''" :moments="moments" :links="fileLinks" @photo="setPhoto" @link="linkFile" />
         </div>
         <div v-if="person" v-show="tab === 'Stories'" class="pf-stories">
-          <Stories ref="stories" :key="person.id" v-model:reading="reading" v-model:dirty="storyDirty" :person="person" :can-edit="canEdit" :me="me" :shown="tab === 'Stories'" :moments="moments"
-            @open="emit('open', $event)" @back="tab = 'Details'" @added="files?.added($event)" />
+          <Stories ref="stories" :key="person.id" v-model:reading="reading" v-model:dirty="storyDirty" :person="person" :can-edit="canEdit" :me="me" :shown="tab === 'Stories'" :moments="moments" :queue="queue"
+            @open="emit('open', $event)" @back="tab = 'Details'" @home="leave('close')" @turn="emit('turn', $event)" @added="files?.added($event)" />
         </div>
 
         <div v-if="leaving" class="pf-ask" role="alertdialog" aria-label="Unsaved changes">

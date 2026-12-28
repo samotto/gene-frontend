@@ -42,5 +42,12 @@ export function addStories(persons: Person[], events: Event[]) {
       'The evening after her funeral we tipped it out on Amara’s table and guessed whose was whose. Nobody got the brass one wrong.'].join('\n\n') },
   ]
   dot.stories = stories
+  const peter = who('Peter', 'Lindqvist', '1945')
+  persons.find(p => p.id === grace)!.stories = [
+    { id: 'test-story-library', title: 'how Grace met Peter', by: 'Grace Okonkwo', date: '2026-12-27', with: [peter], asked: { by: 'Amara Lindqvist', question: 'How did you meet Dad?' }, text: [
+      'I was taking back a library book that was eleven days late. Peter was behind the desk and let me off the fine.',
+      'The next week I kept one late on purpose. That time I was charged for it.',
+      'Peter says it was obvious. The receipt is still in a drawer somewhere.'].join('\n\n') },
+  ] satisfies Story[]
   dot.file_events = { 'test-photo-telephone': wedding }
 }

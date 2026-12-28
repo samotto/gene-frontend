@@ -8,9 +8,9 @@ import { name, years, ageIn, dates } from './names'
 import Avatar from './Avatar.vue'
 import { lifeDates, visibleAt } from './timeline'
 
-const props = defineProps<{ focus: Person, editing?: boolean, solo?: boolean, asOf?: number | null, blocked?: (kind: Link, from: Person, to: Person | null) => string }>()
+const props = defineProps<{ focus: Person, editing?: boolean, solo?: boolean, fresh?: Map<string, number>, asOf?: number | null, blocked?: (kind: Link, from: Person, to: Person | null) => string }>()
 const zoom = defineModel<number>('zoom', { required: true })
-const emit = defineEmits<{ select: [person: Person], open: [person: Person], full: [],
+const emit = defineEmits<{ select: [person: Person], open: [person: Person], fresh: [person: Person], full: [],
   connect: [link: { kind: Link, from: Person, to: Person | null, x: number, y: number }], reject: [reason: string],
   relink: [link: { kind: 'marriage' | 'parent', a: Person, b: Person, x: number, y: number }] }>()
 const data = useDataStore()
@@ -433,7 +433,8 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
                 <small><span class="date">{{ dates(folder.person, asOf) }}</span>{{ ageIn(folder.person, asOf) }}<em v-if="tree.adoptees.has(folder.person.id)" class="tag">adopted</em></small>
               </span>
             </button>
-            <button class="open-folder" :aria-label="'Open ' + name(folder.person) + ' folder'" title="Open folder" @click="emit('open', real(folder.person))">
+            <button v-if="fresh?.has(folder.person.id) && !editing" class="new-story" @click="emit('fresh', real(folder.person))">{{ fresh.get(folder.person.id) === 1 ? 'New story' : fresh.get(folder.person.id) + ' new' }}</button>
+            <button v-else class="open-folder" :aria-label="'Open ' + name(folder.person) + ' folder'" title="Open folder" @click="emit('open', real(folder.person))">
               <i class="mdi mdi-folder-open-outline" />
             </button>
             <template v-if="editing">

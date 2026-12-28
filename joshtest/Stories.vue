@@ -8,10 +8,10 @@ import PersonPick from './PersonPick.vue'
 import StoryPhoto from './StoryPhoto.vue'
 import { ACCEPT, contentUrl, failure, isImage, listFiles, shrink, uploadFile, type FileItem } from './files'
 import { name } from './names'
-import { cleanTitle, cover, heading, markRead, missing, storiesOn, toldAbout, type Story } from './stories'
+import { cleanTitle, cover, heading, markRead, missing, storiesOn, storyLink, toldAbout, type Story, type Told } from './stories'
 
-const props = defineProps<{ person: Person, canEdit: boolean, me?: string, shown: boolean, moments: [key: string, label: string][] }>()
-const emit = defineEmits<{ open: [person: Person], back: [], added: [item: FileItem] }>()
+const props = defineProps<{ person: Person, canEdit: boolean, me?: string, shown: boolean, moments: [key: string, label: string][], queue?: Told }>()
+const emit = defineEmits<{ open: [person: Person], back: [], home: [], turn: [told: Told], added: [item: FileItem] }>()
 /** True while a story fills the page, so the folder hides its own buttons. */
 const reading = defineModel<boolean>('reading', { required: true })
 const dirty = defineModel<boolean>('dirty', { required: true })
@@ -26,7 +26,7 @@ const draft = ref<Draft>()
 
 // ---- Reading: the whole story on one page ----
 const openId = ref('')
-const from = ref<'shelf' | 'details'>('shelf')
+const from = ref<'shelf' | 'details' | 'news'>('shelf')
 const current = computed(() => told.value.find(t => t.story.id === openId.value))
 const owner = computed(() => (current.value ? find(current.value.owner.id) : undefined) ?? props.person)
 const view = computed<Story | undefined>(() => draft.value ?? current.value?.story)
@@ -42,7 +42,7 @@ const brief = computed(() => (view.value?.text.length ?? 0) < 180)
 const sheet = ref<HTMLElement>()
 watch(() => !!view.value, on => { reading.value = on })
 const top = () => nextTick(() => { sheet.value?.scrollTo(0, 0); sheet.value?.focus({ preventScroll: true }) })
-function open(id: string, source: 'shelf' | 'details' = 'shelf') {
+function open(id: string, source: 'shelf' | 'details' | 'news' = 'shelf') {
   // A story still being written is never thrown away by opening another.
   if (dirty.value) return
   draft.value = undefined
@@ -56,6 +56,7 @@ function shut() {
   openId.value = ''
   asking.value = false
   if (from.value === 'details') emit('back')
+  if (from.value === 'news') emit('home')
   from.value = 'shelf'
 }
 onBeforeUnmount(() => { reading.value = dirty.value = false })
@@ -98,7 +99,9 @@ async function save() {
   if (!title) return void (problem.value = 'Finish the title first.')
   const text = d.text.trim()
   if (!text && !d.photos.length) return void (problem.value = 'Write what happened first. A sentence is enough.')
-  const story: Story = { id: d.id, title, date: d.date, text, ...(d.by.trim() ? { by: d.by.trim() } : {}), ...(d.with.length ? { with: d.with } : {}), ...(d.photos.length ? { photos: d.photos } : {}), ...(d.quiet ? { quiet: true } : {}), ...(d.event ? { event: d.event } : {}) }
+  // A new story is dated when it's saved, not when it was started, so nobody misses one that took a week to write.
+  const known = storiesOn(owner.value).some(s => s.id === d.id)
+  const story: Story = { id: d.id, title, date: known ? d.date : new Date().toISOString(), text, ...(d.asked ? { asked: d.asked } : {}), ...(d.by.trim() ? { by: d.by.trim() } : {}), ...(d.with.length ? { with: d.with } : {}), ...(d.photos.length ? { photos: d.photos } : {}), ...(d.quiet ? { quiet: true } : {}), ...(d.event ? { event: d.event } : {}) }
   const list = storiesOn(owner.value)
   if (!await keep(list.some(s => s.id === d.id) ? list.map(s => s.id === d.id ? story : s) : [...list, story])) return
   fresh.value = ''
@@ -146,6 +149,26 @@ async function upload() {
   } catch (err) { problem.value = failure(err, 'Couldn’t add that photo.') } finally { saving.value = false; if (picker.value) picker.value.value = '' }
 }
 
+// Sends a link to this story with the device's own share sheet, or copies it where there isn't one.
+const sent = ref('')
+let sentTimer = 0
+async function send() {
+  const story = current.value?.story
+  if (!story) return
+  const url = storyLink(story.id), text = heading(story)
+  sent.value = ''
+  clearTimeout(sentTimer)
+  try {
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) return void await navigator.share({ title: text, text, url })
+    await navigator.clipboard.writeText(text + '\n' + url)
+    sent.value = 'Link copied. Paste it in a message.'
+    sentTimer = window.setTimeout(() => { sent.value = '' }, 4000)
+  } catch (err) {
+    if ((err as Error)?.name !== 'AbortError') sent.value = 'Copy this link: ' + url
+  }
+}
+watch(openId, () => { sent.value = '' })
+
 /** Steps back one thing. False means there was nothing here to step back from. */
 function escape() {
   if (!view.value) return false
@@ -185,13 +208,16 @@ defineExpose({ open, escape })
         <button type="button" class="pill accent" :disabled="saving" @click="save">{{ saving ? 'Saving…' : 'Save story' }}</button>
       </template>
       <template v-else>
-        <button type="button" class="pill st-back" @click="shut"><i class="mdi mdi-arrow-left" /> {{ from === 'details' ? 'Details' : 'All stories' }}</button>
+        <button type="button" class="pill st-back" @click="shut"><i class="mdi mdi-arrow-left" /> {{ from === 'details' ? 'Details' : from === 'news' ? 'Family stories' : 'All stories' }}</button>
+        <button type="button" class="pill st-send" aria-label="Send to family" @click="send"><i class="mdi mdi-share-variant-outline" /> <span>Send to family</span><small>Send</small></button>
         <button v-if="canEdit" type="button" class="pill" @click="edit"><i class="mdi mdi-pencil-outline" /> Edit</button>
       </template>
     </div>
 
+    <p v-if="sent" class="st-sent" role="status">{{ sent }}</p>
     <article ref="sheet" class="st-sheet" :class="{ pictured: photos.length }" tabindex="-1">
       <div class="st-words">
+        <p v-if="view.asked" class="st-asked">{{ view.asked.by === me ? 'You' : view.asked.by }} asked: {{ view.asked.question }}</p>
         <h2>The story of <Inline v-if="draft" v-model="draft.title" name="story-title" placeholder="the time…" label="Story title" /><template v-else>{{ view.title }}</template></h2>
         <p v-if="draft" class="st-by">Told by <Inline v-model="draft.by" name="story-by" placeholder="who?" label="Told by" /></p>
         <p v-else-if="view.by || moment" class="st-by">{{ [view.by && 'Told by ' + view.by, moment].filter(Boolean).join(' · ') }}</p>
@@ -226,7 +252,8 @@ defineExpose({ open, escape })
           <label class="st-quiet"><input v-model="draft.quiet" type="checkbox" name="story-quiet" /> <span>Don’t offer this one at the top of Details<small>For anything private or sad. It stays in Stories.</small></span></label>
           <button v-if="openId" type="button" class="pill danger" :class="{ sure }" :disabled="saving" @click="remove"><i class="mdi mdi-trash-can-outline" /> {{ sure ? 'Yes, delete this story' : 'Delete this story' }}</button>
         </details>
-        <button v-else-if="next" type="button" class="st-next" @click="open(next.id)"><small>Next about {{ first(person) }}</small><strong>{{ heading(next) }} <i class="mdi mdi-arrow-right" /></strong></button>
+        <button v-else-if="from === 'news' && queue" type="button" class="st-next" @click="emit('turn', queue)"><small>Next new story</small><strong>{{ heading(queue.story) }} <i class="mdi mdi-arrow-right" /></strong></button>
+        <button v-else-if="next && from !== 'news'" type="button" class="st-next" @click="open(next.id)"><small>Next about {{ first(person) }}</small><strong>{{ heading(next) }} <i class="mdi mdi-arrow-right" /></strong></button>
       </footer>
     </article>
 

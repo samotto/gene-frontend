@@ -5,8 +5,8 @@ import type { Person } from '../src/types/models'
 import { storage } from './mode'
 
 /** `title` is the words after "The story of". Photos are ids in the owner's files, the first being the cover. `quiet` keeps it off the top of Details.
- * `event` is the timeline event it goes with. */
-export interface Story { id: string, title: string, by?: string, date?: string, with?: string[], text: string, photos?: string[], quiet?: boolean, event?: string }
+ * `event` is the timeline event it goes with. `asked` is the question it answers, and who sent it. */
+export interface Story { id: string, title: string, by?: string, date?: string, with?: string[], text: string, photos?: string[], quiet?: boolean, event?: string, asked?: { by: string, question: string } }
 export interface Told { story: Story, owner: Person }
 
 /** Timeline rows without an event of their own (a birth or death date on the person) are named like this. */
@@ -43,11 +43,33 @@ export const heir = (story: Story, owner: string, persons: Person[]) => persons.
 
 // Which stories have been opened in this browser.
 const KEY = storage + ':stories-read'
-const read = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') } catch { return [] } })())
+const read = reactive(new Set<string>((() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') } catch { return [] } })()))
 export function markRead(id: string) {
   read.add(id)
   try { localStorage.setItem(KEY, JSON.stringify([...read])) } catch { /* only a convenience */ }
 }
+export function setRead(ids: string[]) {
+  read.clear()
+  ids.forEach(id => read.add(id))
+  try { localStorage.setItem(KEY, JSON.stringify([...read])) } catch { /* only a convenience */ }
+}
+// Stories older than two weeks when this browser first opened Gene never count as new, so nobody starts with a backlog.
+const SINCE = storage + ':stories-since'
+const since = (() => {
+  const fresh = new Date(Date.now() - 14 * 864e5).toISOString()
+  try { const kept = localStorage.getItem(SINCE); if (kept) return kept; localStorage.setItem(SINCE, fresh) } catch { /* treated as a first visit */ }
+  return fresh
+})()
+/** New to this reader: added since they started, not opened in this browser, and not told by them. */
+export const isNew = ({ story }: Told, me?: string) => !read.has(story.id) && (story.date ?? '') > since && !(me && story.by === me)
+// A link to one story. It opens after the reader has signed in to Gene.
+const LINK = '#story='
+export const storyLink = (id: string) => location.href.split('#')[0] + LINK + encodeURIComponent(id)
+export const linkedStory = () => { try { return location.hash.startsWith(LINK) ? decodeURIComponent(location.hash.slice(LINK.length)) : '' } catch { return '' } }
+/** Every story in the family once, newest first. */
+export const allStories = (persons: Person[]): Told[] => persons
+  .flatMap(owner => storiesOn(owner).map(story => ({ story, owner })))
+  .sort((a, b) => (b.story.date ?? '').localeCompare(a.story.date ?? ''))
 const last = new Map<string, string>()
 /** One story to offer on Details: at random, unread ones first, and not the same one twice running. */
 export function pickHook(personId: string, told: Told[]): string {
