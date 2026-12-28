@@ -76,7 +76,7 @@ async function createLone(form: LinkForm) {
     await data.savePerson(person)
     for (const extra of form.events ?? []) {
       const event = crypto.randomUUID()
-      await data.saveEvent({ id: event, type: extra.type, date: extra.date, pId: person.id, oId: '', locId: '', note: '', ...stamp(event) })
+      await data.saveEvent({ id: event, ...extra, pId: person.id, oId: '', locId: '', note: '', ...stamp(event) })
     }
     quick.value = undefined
     drawer.value = { id: person.id, editing: false }

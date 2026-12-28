@@ -1167,6 +1167,37 @@ p.pf-ask { justify-content: flex-start; }
 .quick .who-field { display: flex; align-items: center; gap: 9px; width: 100%; margin-top: 4px; padding: 10px 12px; border: 1px solid #ced0ca; border-radius: 10px; background: white; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; }
 .who-field i { color: var(--blue); font-size: 19px; line-height: 1; }
 
+/* Choosing what an event is: the same box, with an icon or emoji beside each one. */
+.what-panel li { min-height: 48px; }
+.what-panel li > b, .what-make header b { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #eeeee8; color: var(--blue); font-size: 18px; font-weight: 400; line-height: 1; }
+.what-panel li.head { min-height: 0; padding: 14px 10px 4px; color: var(--muted); font-size: 14px; font-weight: 600; cursor: default; }
+.what-panel li.head:first-child { padding-top: 6px; }
+.what-panel li.head:hover { background: none; }
+.what-panel li.far { cursor: default; }
+.what-new { display: flex; flex: none; align-items: center; gap: 12px; padding: 13px 16px; border-top: 1px solid #2426241a; color: var(--blue); font: inherit; font-weight: 600; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.what-new i { display: grid; flex: none; place-items: center; width: 34px; font-size: 20px; }
+.what-new:hover { background: #205de50d; }
+.what-new.on { background: #205de51f; }
+.what-make { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 12px; }
+.what-make header { display: flex; align-items: center; gap: 8px; }
+.what-make header button { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--muted); font-size: 20px; cursor: pointer; }
+.what-make header button:hover { background: #eeeee8; }
+.what-make header b { width: 40px; height: 40px; font-size: 22px; }
+.what-make input { min-width: 0; padding: 10px 12px; border: 1px solid #ced0ca; border-radius: 10px; background: white; color: inherit; font: inherit; }
+.what-make header input { flex: 1; font-weight: 600; }
+.what-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); align-content: start; gap: 2px; min-height: 92px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.what-grid button { height: 42px; border-radius: 10px; font-size: 24px; line-height: 1; cursor: pointer; }
+.what-grid button:hover { background: #2426240f; }
+.what-grid button[aria-pressed=true] { background: #205de51f; box-shadow: inset 0 0 0 2px var(--blue); }
+.what-grid p { grid-column: 1 / -1; }
+.what-make p { padding: 4px 2px; color: var(--muted); font-size: 14.5px; }
+.what-make .check { display: flex; flex: none; align-items: center; gap: 9px; padding: 0 2px; font-size: 14.5px; cursor: pointer; }
+.what-make .check input { flex: none; width: 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--blue); }
+.what-make .pill { flex: none; align-self: flex-end; }
+.moment > i.emoji, .who-field i.emoji, .nw-add > i.emoji { font-style: normal; line-height: 1; }
+.quick .quick-event .who-field { min-width: 0; margin: 0; }
+.quick-event .who-field span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* One story offered on Details, kept to a single slim row. */
 .st-hook { display: flex; flex: none; align-items: center; gap: 8px; max-width: 1240px; margin: -10px 0 -8px; padding: 0 var(--pad); }
 .st-lead { display: flex; flex: 0 1 auto; align-items: center; gap: 12px; min-width: 0; min-height: 48px; padding: 5px 16px 5px 18px; border-radius: 4px 14px 14px 14px; background: var(--blue); color: white; text-align: left; transition: background .2s; }

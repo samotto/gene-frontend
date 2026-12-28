@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useDataStore } from '../src/stores/data'
 import type { Person } from '../src/types/models'
 import Avatar from './Avatar.vue'
 import { closeness, matches } from './kin'
-import { stripHeight } from './mode'
 import { birthName, name, tell } from './names'
+import { useSearchPanel } from './searchPanel'
 
 // The one way to choose a person: a button that turns into a search box, with the closest
 // relatives of `near` already listed under it. What the button looks like is up to the page.
@@ -26,10 +26,9 @@ const list = useId()
 const button = ref<HTMLButtonElement>()
 const input = ref<HTMLInputElement>()
 const panel = ref<HTMLElement>()
-const on = ref(false)
+const { on, box, show, close } = useSearchPanel(button, input)
 const text = ref('')
 const at = ref(-1)
-const box = ref<Record<string, string>>({})
 
 const everyone = computed(() => {
   if (!on.value) return []
@@ -49,33 +48,11 @@ const rows = computed(() => [...(props.none && !text.value.trim() ? [null] : [])
 // Enter takes the best match, but only once something has been typed.
 watch(text, now => { at.value = now.trim() && found.value.length ? 0 : -1; panel.value?.querySelector('ul')?.scrollTo(0, 0) })
 
-function settle() {
-  const view = window.visualViewport, high = view?.height ?? innerHeight, top = view?.offsetTop ?? 0
-  // On a phone it fills the space above the keyboard. Elsewhere it opens where the button is.
-  if (innerWidth <= 740) return void (box.value = { left: '8px', right: '8px', top: top + 8 + stripHeight + 'px', maxHeight: high - 16 - stripHeight + 'px' })
-  const from = button.value!.getBoundingClientRect(), width = Math.max(340, Math.min(from.width, 460))
-  // Near the bottom of the screen it starts a little higher, so there is always room for a few names. The box itself never moves while typing.
-  const y = Math.max(top + 12 + stripHeight, Math.min(from.top, top + high - 342))
-  box.value = { left: Math.max(12, Math.min(from.left, innerWidth - width - 12)) + 'px', width: width + 'px', top: y + 'px', maxHeight: Math.min(430, top + high - 12 - y) + 'px' }
-}
 function open() {
   text.value = ''
   at.value = -1
-  on.value = true
-  settle()
-  addEventListener('resize', settle)
-  window.visualViewport?.addEventListener('resize', settle)
-  window.visualViewport?.addEventListener('scroll', settle)
-  nextTick(() => input.value?.focus({ preventScroll: true }))
+  show()
 }
-function stop() {
-  on.value = false
-  removeEventListener('resize', settle)
-  window.visualViewport?.removeEventListener('resize', settle)
-  window.visualViewport?.removeEventListener('scroll', settle)
-}
-function close() { stop(); nextTick(() => button.value?.focus({ preventScroll: true })) }
-onBeforeUnmount(stop)
 function choose(person: Person | null) { chosen.value = person?.id ?? ''; close() }
 function keys(event: KeyboardEvent) {
   if (event.isComposing) return

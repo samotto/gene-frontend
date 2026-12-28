@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import DateField from './DateField.vue'
 import PersonPick from './PersonPick.vue'
+import EventPick from './EventPick.vue'
+import { calledOf, emojiOf, iconOf, type Choice } from './eventTypes'
 import { parseDate } from './dateInput'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import type { Person } from '../src/types/models'
@@ -72,8 +74,13 @@ watch([family, kind], () => {
 }, { immediate: true })
 
 // Other life events can be noted while adding someone, instead of opening their folder afterwards.
-const EVENTS = ['Baptism', 'Confirmation', 'Graduation', 'Employment', 'Enlist', 'Move', 'Citizenship', 'Retirement', 'Funeral']
-const events = reactive<{ type: string, date: string }[]>([])
+const COMMON = ['Baptism', 'Graduation', 'Employment', 'Move', 'Immigration']
+// These have their own place in this form, or need a second person who is already recorded.
+const elsewhere = { Birth: 'Use Born below', Death: 'Use Died below', 'Adopted By': 'Tick Adopted, or do this from their page', Marriage: 'Add them as a spouse', Divorce: 'Add them as a spouse' }
+const events = reactive<{ what: Choice, date: string }[]>([])
+/** What the family has used before, with the ones just added here. */
+const known = computed(() => [...data.events, ...events.map(e => asEvent(e.what))])
+const asEvent = (what: Choice) => ({ id: '', ...what })
 const sharing = computed(() => shared.value.filter(s => form.share[s.slot]).map(s => s.slot))
 const dates = computed(() => {
   const spouse = !lone.value && kind.value === 'spouse'
@@ -83,9 +90,9 @@ const dates = computed(() => {
   const wedOn = parseDate(spouse ? form.wedOn : '')
   const divorcedOn = parseDate(spouse && form.divorced ? form.divorcedOn : '')
   if (born === null || died === null || adoptedOn === null || wedOn === null || divorcedOn === null) return null
-  const extra = other.value ? [] : events.map(e => ({ type: e.type, date: parseDate(e.date) }))
+  const extra = other.value ? [] : events.map(e => ({ ...e.what, date: parseDate(e.date) }))
   if (extra.some(e => e.date === null)) return null
-  return { born, died, adoptedOn, wedOn, divorcedOn, events: extra.map(e => ({ type: e.type, date: e.date! })) }
+  return { born, died, adoptedOn, wedOn, divorcedOn, events: extra.map(e => ({ ...e, date: e.date! })) }
 })
 const ready = computed(() => {
   if (!dates.value || (!other.value && !form.first.trim() && !form.last.trim())) return false
@@ -149,14 +156,14 @@ const role = (slot: Slot) => slot === 'dadId' ? 'Father' : 'Mother'
         </div>
         <div class="quick-events">
           <div v-for="(item, i) in events" :key="i" class="quick-event">
-            <select v-model="item.type" :name="'event-type-' + i" aria-label="Event"><option v-for="type in EVENTS" :key="type">{{ type }}</option></select>
+            <EventPick v-model="item.what" class="who-field" :name="'event-type-' + i" :events="known" :elsewhere="elsewhere"><i v-if="emojiOf(asEvent(item.what))" class="emoji" aria-hidden="true">{{ emojiOf(asEvent(item.what)) }}</i><i v-else class="mdi" :class="iconOf(asEvent(item.what))" aria-hidden="true" /><span>{{ calledOf(asEvent(item.what)) }}</span></EventPick>
             <DateField v-model="item.date" :name="'event-date-' + i" />
             <button type="button" class="circle" aria-label="Remove event" @click="events.splice(i, 1)"><i class="mdi mdi-close" /></button>
           </div>
           <div class="quick-event-add">
             <span>Add event</span>
-            <button v-for="type in EVENTS.slice(0, 5)" :key="type" type="button" class="chip" @click="events.push({ type, date: '' })">{{ type }}</button>
-            <button type="button" class="chip" @click="events.push({ type: EVENTS[5], date: '' })">More…</button>
+            <button v-for="type in COMMON" :key="type" type="button" class="chip" @click="events.push({ what: { type }, date: '' })">{{ type }}</button>
+            <EventPick class="chip" name="event-more" :model-value="{ type: '' }" :events="known" :elsewhere="elsewhere" @update:model-value="events.push({ what: $event, date: '' })">More…</EventPick>
           </div>
         </div>
         <div class="pair">

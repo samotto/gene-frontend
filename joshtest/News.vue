@@ -5,7 +5,7 @@ import type { Person } from '../src/types/models'
 import Avatar from './Avatar.vue'
 import StoryPhoto from './StoryPhoto.vue'
 import { describe, type Group } from './added'
-import { eventIcons } from './eventIcons'
+import { emojiOf, iconOf } from './eventTypes'
 import { name, tell } from './names'
 import { cover, heading, markRead, storiesOn, type Told } from './stories'
 
@@ -133,7 +133,8 @@ const invite = computed(() => props.unread.length ? undefined : quietOne.value ?
                 <button v-else type="button" class="nw-add" @click="emit('see', g)">
                   <span v-if="g.kind === 'photos'" class="nw-thumbs"><StoryPhoto v-for="i in g.items.slice(0, 3)" :id="i.id" :key="i.id" :owner="g.person.id" /></span>
                   <Avatar v-else-if="g.kind === 'people'" :person="g.person" />
-                  <i v-else class="mdi" :class="g.kind === 'papers' ? 'mdi-file-document-outline' : g.items.length > 1 ? 'mdi-calendar-multiple' : eventIcons[g.items[0].event?.type ?? ''] ?? 'mdi-calendar-blank-outline'" />
+                  <i v-else-if="g.items.length === 1 && g.items[0].event && emojiOf(g.items[0].event)" class="emoji" aria-hidden="true">{{ emojiOf(g.items[0].event) }}</i>
+                  <i v-else class="mdi" :class="g.kind === 'papers' ? 'mdi-file-document-outline' : g.items.length > 1 ? 'mdi-calendar-multiple' : iconOf(g.items[0].event!)" />
                   <span class="nw-what"><strong>{{ line(g) }}</strong><small v-if="detail(g)">{{ detail(g) }}</small><small>{{ credit(g) }}</small></span>
                 </button>
               </li>
