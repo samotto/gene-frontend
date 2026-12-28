@@ -17,18 +17,27 @@ http.interceptors.request.use(config => {
   return config
 })
 
-/** Changes one person's stories, starting from the newest copy of them so that nobody else's work is undone. */
-async function changeStories(ownerId: string, change: (stories: Story[]) => Story[]) {
+/** Changes extra fields on one person, starting from the newest copy of them so that nobody else's work is undone. */
+async function changePerson(ownerId: string, change: (owner: Person) => Partial<Person>) {
   for (let tries = 0; ; tries++) {
     const data = await fetchAllData(), owner = data.persons.find(p => p.id === ownerId)
     if (!owner) throw new Error('That person is gone')
-    const stories = change(storiesOn(owner))
-    try { return void await savePerson({ ...owner, stories: stories.length ? stories : undefined } as Person, data.versions.persons, false) } catch (err) {
+    try { return void await savePerson({ ...owner, ...change(owner) }, data.versions.persons, false) } catch (err) {
       // Someone else saved in between: read again and retry.
       if (!isAxiosError(err) || err.response?.status !== 409 || tries >= 4) throw err
     }
   }
 }
+
+const changeStories = (ownerId: string, change: (stories: Story[]) => Story[]) => changePerson(ownerId, owner => {
+  const stories = change(storiesOn(owner))
+  return { stories: stories.length ? stories : undefined }
+})
+/** Who added a picture and when, kept on the person as `files_added`, so the family's New page can show it. */
+const stampFile = (ownerId: string, file: string, by?: string) => changePerson(ownerId, owner => {
+  const { [file]: old, ...rest } = (owner.files_added && typeof owner.files_added === 'object' ? owner.files_added : {}) as Record<string, { by: string, at: string }>
+  return { files_added: by ? { ...rest, [file]: old ?? { by, at: new Date().toISOString() } } : rest }
+})
 
 export interface Kept { owner: string, file?: string }
 export interface Work { sid?: string, img?: string, text?: string, kept?: Kept, photo?: Kept, stale?: Kept[] }
@@ -71,11 +80,14 @@ export async function saveStory(work: Work, owner: string, story: { title: strin
   return fetchAllData()
 }
 
-export async function savePicture(work: Work, owner: string, filename: string, comment: string, note: () => void) {
+export async function savePicture(work: Work, owner: string, filename: string, comment: string, by: string, note: () => void) {
+  const gone = work.stale ?? []
   if (work.photo?.owner === owner) await updateFile(owner, work.photo.file!, '', comment)
   else await sendPicture(work, owner, filename, comment)
   work.kept = { ...work.photo! }
   note()
+  await stampFile(owner, work.photo!.file!, by)
+  for (const old of [...gone, ...(work.stale ?? [])]) if (old.file) await stampFile(old.owner, old.file).catch(() => {})
   await tidy(work)
   note()
 }

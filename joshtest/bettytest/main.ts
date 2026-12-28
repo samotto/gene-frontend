@@ -100,7 +100,7 @@ async function finish() {
     } else {
       const also = (d.who ?? []).filter(id => id !== '?' && id !== owner).map(id => mine(id) ? by : someone(id).name)
       const note = [d.text?.trim(), also.length ? 'Also in it: ' + also.join(', ') + '.' : '', d.who?.includes('?') ? myName() + ' doesn’t know who this is.' : '', 'Added by ' + by + '.'].filter(Boolean).join('\n')
-      await savePicture(d, owner, 'Picture from ' + myName() + '.jpg', note, save)
+      await savePicture(d, owner, 'Picture from ' + myName() + '.jpg', note, by, save)
     }
     d.over = true
     busy = false
