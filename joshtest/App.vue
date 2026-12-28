@@ -16,6 +16,7 @@ import { name, initials, tell, birthName } from './names'
 import { testFamily, otherTree, storage } from './mode'
 import { resetTestFamily } from './demo/api'
 import { tip } from './hover'
+import { lifetime, isoDate } from './timeline'
 
 const data = useDataStore()
 const state = ref<'loading' | 'login' | 'ready' | 'error'>('loading')
@@ -75,17 +76,14 @@ async function createLone(form: LinkForm) {
   } catch { edits.message.value = 'Couldn’t save that person. Check your connection and try again.' }
 }
 
-// Looking back in time: null means today.
-const year = ref<number | null>(null)
-const span = computed(() => {
-  const years = [...data.persons.flatMap(p => [p.dob, p.dod]), ...data.events.map(e => e.date)]
-    .map(date => date && /^\d{4}/.test(date) ? +date.slice(0, 4) : NaN).filter(n => !isNaN(n))
-  const max = new Date().getFullYear()
-  return { min: Math.min(max - 1, ...years), max }
+const asOf = ref<number | null>(null)
+const span = computed(() => lifetime(focus.value))
+watch([() => focus.value?.id, span], () => {
+  if (asOf.value !== null) asOf.value = span.value?.max ?? null
 })
 function timeTravel() {
-  year.value = year.value === null ? span.value.max : null
-  if (year.value !== null) editing.value = false
+  asOf.value = asOf.value === null ? span.value?.max ?? null : null
+  if (asOf.value !== null) editing.value = false
 }
 function storageKey() {
   return storage + ':focus:' + account.value?.id
@@ -238,21 +236,28 @@ watch(() => data.persons, list => {
           <span class="spacer" />
           <div class="more" :class="{ open: menu }" @click="menu = false">
             <template v-if="focus">
-              <button class="pill" :class="{ lit: year !== null }" :aria-pressed="year !== null" aria-label="Go back in time" title="See the family as it was in an earlier year" @click="timeTravel()">
-                <i class="mdi mdi-history" aria-hidden="true" /><span class="menu-only">Go back in time</span>
-              </button>
+              <div class="timeline" @click.stop>
+                <div v-if="asOf !== null && span" class="timebar">
+                  <input v-model.number="asOf" type="range" :min="span.min" :max="span.max" step="1"
+                    aria-label="Family tree date" :aria-valuetext="isoDate(asOf)" :title="isoDate(span.min) + ' – ' + isoDate(span.max)" />
+                  <output>{{ isoDate(asOf) }}</output>
+                </div>
+                <button class="pill" :class="{ lit: asOf !== null }" :aria-pressed="asOf !== null" aria-label="Timeline"
+                  :disabled="!span" :title="span ? 'Show or hide lifetime timeline' : 'A valid birth date is needed for the timeline'" @click="timeTravel()">
+                  <i class="mdi mdi-history" aria-hidden="true" />
+                </button>
+              </div>
               <div class="zoom" @click.stop>
                 <button aria-label="Zoom out" :disabled="zoom <= 15" @click="tree?.zoomBy(-10)"><i class="mdi mdi-minus" /></button>
                 <button class="percentage" aria-label="Reset zoom and center tree" title="Reset and center" @click="tree?.resetZoom()">{{ Math.round(zoom) }}%</button>
                 <button aria-label="Zoom in" :disabled="zoom >= 200" @click="tree?.zoomBy(10)"><i class="mdi mdi-plus" /></button>
               </div>
-              <button class="pill" aria-label="Fit tree" title="Fit the whole tree on screen" @click="tree?.fit()"><i class="mdi mdi-fit-to-screen-outline" aria-hidden="true" /><span class="menu-only">Fit tree</span></button>
               <div class="view-switch" :class="{ solo }" role="group" aria-label="Tree view">
                 <button :aria-pressed="solo" title="Show the household and list other relatives" @click="solo = true">Solo</button>
                 <button :aria-pressed="!solo" title="Show the complete tree" @click="solo = false">Complete</button>
               </div>
-              <button v-if="canEdit" class="pill" :class="{ lit: editing }" :aria-pressed="editing" :disabled="year !== null" aria-label="Edit tree"
-                :title="year !== null ? 'Return to today to edit' : ''" @click="editing = !editing">
+              <button v-if="canEdit" class="pill" :class="{ lit: editing }" :aria-pressed="editing" :disabled="asOf !== null" aria-label="Edit tree"
+                :title="asOf !== null ? 'Close the timeline to edit' : ''" @click="editing = !editing">
                 <i class="mdi" :class="editing ? 'mdi-check' : 'mdi-vector-polyline-edit'" aria-hidden="true" /><span>{{ editing ? 'Done' : 'Edit tree' }}</span>
               </button>
             </template>
@@ -280,13 +285,8 @@ watch(() => data.persons, list => {
               <i class="mdi mdi-undo" aria-hidden="true" />Undo
             </button>
           </div>
-          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :solo="solo" :year="year" :blocked="edits.blocked"
+          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :solo="solo" :as-of="asOf" :blocked="edits.blocked"
             @select="select" @open="open" @connect="connect" @relink="relink = $event" @reject="note = $event" @full="solo = false" />
-          <div v-if="year !== null" class="timebar">
-            <button aria-label="Back to today" title="Back to today" @click="year = null"><i class="mdi mdi-close" /></button>
-            <input v-model.number="year" type="range" :min="span.min" :max="span.max" step="1" aria-label="Year to show" />
-            <output>{{ year }}</output>
-          </div>
         </template>
         <div v-else class="gate">
           <form v-if="state === 'login'" @submit.prevent="signIn">
