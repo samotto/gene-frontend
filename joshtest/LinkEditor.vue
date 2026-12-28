@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DateField from './DateField.vue'
+import { parseDate } from './dateInput'
 import { onMounted, onUnmounted, reactive, ref } from 'vue'
 import type { Person } from '../src/types/models'
 import { SLOTS, type Edits, type Slot } from './edits'
@@ -19,10 +21,11 @@ const form = reactive({ wedOn: wed?.date ?? '', divorced: !!split, divorcedOn: s
 // The role can only be swapped when the child's other parent slot is empty.
 const canSwap = !!current && SLOTS.some(slot => slot !== current && !tools.find(b[slot]))
 const confirming = ref(false)
-const valid = (date: string) => !date || /^\d{4}(-\d{2}(-\d{2})?)?$/.test(date)
 async function save() {
-  if (![form.wedOn, form.divorcedOn, form.adoptedOn].every(valid)) return
-  const done = kind === 'marriage' ? await tools.reviseMarriage(a, b, form) : await tools.reviseParent(a, b, form)
+  const wedOn = parseDate(form.wedOn), divorcedOn = parseDate(form.divorced ? form.divorcedOn : ''), adoptedOn = parseDate(form.adopted ? form.adoptedOn : '')
+  if (wedOn === null || divorcedOn === null || adoptedOn === null) return
+  const values = { ...form, wedOn, divorcedOn, adoptedOn }
+  const done = kind === 'marriage' ? await tools.reviseMarriage(a, b, values) : await tools.reviseParent(a, b, values)
   if (done) emit('close')
 }
 async function remove() {
@@ -49,9 +52,9 @@ onUnmounted(() => sizes.disconnect())
     <form ref="card" class="quick" :style="place" @submit.prevent="save">
       <h2>{{ kind === 'marriage' ? name(a) + ' & ' + name(b) : name(a) + ' → ' + name(b) }}</h2>
       <template v-if="kind === 'marriage'">
-        <label>Married<input v-model="form.wedOn" name="wedOn" placeholder="YYYY-MM-DD" :aria-invalid="!valid(form.wedOn)" /></label>
+        <label>Married<DateField v-model="form.wedOn" name="wedOn" /></label>
         <label class="check"><input v-model="form.divorced" name="divorced" type="checkbox" /> Divorced</label>
-        <label v-if="form.divorced">Divorce date<input v-model="form.divorcedOn" name="divorcedOn" placeholder="YYYY-MM-DD" :aria-invalid="!valid(form.divorcedOn)" /></label>
+        <label v-if="form.divorced">Divorce date<DateField v-model="form.divorcedOn" name="divorcedOn" /></label>
       </template>
       <template v-else>
         <fieldset>
@@ -61,9 +64,9 @@ onUnmounted(() => sizes.disconnect())
             @click="form.slot = slot">{{ slot === 'dadId' ? 'Father' : 'Mother' }}</button>
         </fieldset>
         <label class="check"><input v-model="form.adopted" name="adopted" type="checkbox" /> Adoptive parent</label>
-        <label v-if="form.adopted">Adoption date<input v-model="form.adoptedOn" name="adoptedOn" placeholder="YYYY-MM-DD" :aria-invalid="!valid(form.adoptedOn)" /></label>
+        <label v-if="form.adopted">Adoption date<DateField v-model="form.adoptedOn" name="adoptedOn" /></label>
       </template>
-      <p class="hint">Dates can be a year, or a full date as YYYY-MM-DD.</p>
+      <p class="hint">Try 1967, Jun 1967, June 11, 1967 or 06111967.</p>
       <p v-if="tools.message.value" role="alert">{{ tools.message.value }}</p>
       <div class="quick-actions">
         <button v-if="!confirming" type="button" class="pill danger" @click="confirming = true">{{ kind === 'marriage' ? 'Remove marriage' : 'Disconnect' }}</button>

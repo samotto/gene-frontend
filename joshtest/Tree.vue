@@ -6,7 +6,7 @@ import { layout, type Folder } from './tree'
 import type { Link } from './edits'
 import { name, years, dates } from './names'
 import Avatar from './Avatar.vue'
-import { visibleAt } from './timeline'
+import { lifeDates, visibleAt } from './timeline'
 
 const props = defineProps<{ focus: Person, editing?: boolean, solo?: boolean, asOf?: number | null, blocked?: (kind: Link, from: Person, to: Person | null) => string }>()
 const zoom = defineModel<number>('zoom', { required: true })
@@ -57,7 +57,7 @@ const view = computed(() => {
   const date = props.asOf
   if (date == null) return { persons: data.persons, events: data.events }
   return {
-    persons: data.persons.filter(p => p.id === props.focus.id || visibleAt(p.dob, date)).map(p => visibleAt(p.dod, date) ? p : { ...p, dod: '' }),
+    persons: [...lifeDates(data.persons, data.events).values()].filter(p => p.id === props.focus.id || visibleAt(p.dob, date)).map(p => visibleAt(p.dod, date) ? p : { ...p, dod: '' }),
     events: data.events.filter(e => visibleAt(e.date, date)),
   }
 })
@@ -192,6 +192,16 @@ const near = computed(() => {
   for (const e of view.value.events) if (e.type === 'Marriage' && (e.pId === id || e.oId === id)) ids.add(e.pId === id ? e.oId : e.pId)
   return ids
 })
+// A previous zoom must not reposition the newly centered person.
+watch(() => props.focus.id, () => {
+  cancelAnimationFrame(frame)
+  clearTimeout(settle)
+  zooming.value = false
+  hot.value = null
+  aim = pinned = hold = null
+  drag = null
+}, { flush: 'sync' })
+onUnmounted(() => { cancelAnimationFrame(frame); clearTimeout(settle) })
 const point = (folder: Folder | null, event: PointerEvent) => { if (event.pointerType === 'mouse') hot.value = folder?.person.id ?? null }
 const lit = (a: Folder, b: Folder) => a.person.id === hot.value || b.person.id === hot.value
 // Lit lines are drawn last so they sit on top of the faded ones.
@@ -404,7 +414,7 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
             <i class="mdi" :class="ended ? 'mdi-heart-broken-outline' : 'mdi-heart-outline'" />
           </span>
         </template>
-        <TransitionGroup name="person">
+        <TransitionGroup name="person" :css="asOf == null">
           <article v-for="folder in tree.folders" :key="folder.person.id" class="folder"
             :data-id="folder.person.id"
             @pointerenter="point(folder, $event)" @pointerleave="point(null, $event)"

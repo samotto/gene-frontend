@@ -16,7 +16,7 @@ import { name, initials, tell, birthName } from './names'
 import { testFamily, otherTree, storage } from './mode'
 import { resetTestFamily } from './demo/api'
 import { tip } from './hover'
-import { lifetime, isoDate } from './timeline'
+import { lifeDates, lifetime, monthLabel } from './timeline'
 
 const data = useDataStore()
 const state = ref<'loading' | 'login' | 'ready' | 'error'>('loading')
@@ -77,7 +77,7 @@ async function createLone(form: LinkForm) {
 }
 
 const asOf = ref<number | null>(null)
-const span = computed(() => lifetime(focus.value))
+const span = computed(() => lifetime(focus.value && lifeDates(data.persons, data.events).get(focus.value.id)))
 watch([() => focus.value?.id, span], () => {
   if (asOf.value !== null) asOf.value = span.value?.max ?? null
 })
@@ -239,8 +239,8 @@ watch(() => data.persons, list => {
               <div class="timeline" @click.stop>
                 <div v-if="asOf !== null && span" class="timebar">
                   <input v-model.number="asOf" type="range" :min="span.min" :max="span.max" step="1"
-                    aria-label="Family tree date" :aria-valuetext="isoDate(asOf)" :title="isoDate(span.min) + ' – ' + isoDate(span.max)" />
-                  <output>{{ isoDate(asOf) }}</output>
+                    aria-label="Family tree month" :aria-valuetext="monthLabel(asOf)" :title="monthLabel(span.min) + ' – ' + monthLabel(span.max)" />
+                  <output>{{ monthLabel(asOf) }}</output>
                 </div>
                 <button class="pill" :class="{ lit: asOf !== null }" :aria-pressed="asOf !== null" aria-label="Timeline"
                   :disabled="!span" :title="span ? 'Show or hide lifetime timeline' : 'A valid birth date is needed for the timeline'" @click="timeTravel()">

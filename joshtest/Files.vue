@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DateField from './DateField.vue'
+import { parseDate } from './dateInput'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ACCEPT, asPhoto, contentUrl, deleteFile, failure, isImage, listFiles, noteOn, size, updateFile, uploadFile, type FileItem } from './files'
 import { storage } from './mode'
@@ -84,7 +86,8 @@ const note = ref('')
 watch(current, async (item, before) => {
   // Moving on or closing keeps what was typed about the last file.
   if (before && before.id !== item?.id && props.canEdit && !dropping && items.value.some(f => f.id === before.id) && (meta.date !== (before.date ?? '') || meta.comment !== before.comment)) {
-    const { date, comment } = meta
+    const date = parseDate(meta.date), comment = meta.comment
+    if (date === null || (date && date.length !== 10)) return
     updateFile(props.personId, before.id, date, comment)
       .then(next => { items.value = items.value.map(f => f.id === before.id ? next : f) })
       .catch(err => { problem.value = `Couldn’t save the note on ${before.filename}. ` + failure(err, '') })
@@ -97,14 +100,22 @@ watch(current, async (item, before) => {
   try { const url = await contentUrl(props.personId, item.id); if (openId.value === item.id) big.value = url } catch { note.value = 'Couldn’t open this file.' }
 })
 const changed = computed(() => !!current.value && (meta.date !== (current.value.date ?? '') || meta.comment !== current.value.comment))
+function canLeave() {
+  const date = parseDate(meta.date)
+  if (date !== null && (!date || date.length === 10)) return true
+  note.value = 'Choose a full date or clear the date before closing.'
+  return false
+}
+function closeFile() { if (canLeave()) openId.value = '' }
 function step(by: number) {
+  if (!canLeave()) return
   const list = sorted.value, i = list.findIndex(f => f.id === openId.value)
   if (i >= 0 && list.length > 1) openId.value = list[(i + by + list.length) % list.length].id
 }
 function keys(event: KeyboardEvent) {
   if (!openId.value) return
   const typing = ['INPUT', 'TEXTAREA'].includes((event.target as HTMLElement).tagName)
-  if (event.key === 'Escape') { event.stopPropagation(); openId.value = '' }
+  if (event.key === 'Escape') { event.stopPropagation(); closeFile() }
   else if (!typing && event.key === 'ArrowRight') step(1)
   else if (!typing && event.key === 'ArrowLeft') step(-1)
 }
@@ -115,7 +126,9 @@ async function saveMeta() {
   if (!item) return
   busy.value = true
   try {
-    const next = await updateFile(props.personId, item.id, meta.date, meta.comment)
+    const date = parseDate(meta.date)
+    if (date === null || (date && date.length !== 10)) return void (note.value = 'Choose a full date before saving.')
+    const next = await updateFile(props.personId, item.id, date, meta.comment)
     items.value = items.value.map(f => f.id === item.id ? next : f)
   } catch (err) { note.value = failure(err, 'Couldn’t save.') } finally { busy.value = false }
 }
@@ -198,8 +211,8 @@ defineExpose({ open: (id: string) => { if (items.value.some(f => f.id === id)) o
     <div v-if="over" class="files-over"><i class="mdi mdi-tray-arrow-up" /> Drop to add</div>
 
     <Teleport to="body">
-      <div v-if="current" class="viewer" role="dialog" aria-modal="true" :aria-label="current.filename" @pointerdown.self="openId = ''">
-        <div class="viewer-stage" @pointerdown.self="openId = ''">
+      <div v-if="current" class="viewer" role="dialog" aria-modal="true" :aria-label="current.filename" @pointerdown.self="closeFile">
+        <div class="viewer-stage" @pointerdown.self="closeFile">
           <button v-if="sorted.length > 1" type="button" class="circle nav prev" aria-label="Previous file" @click="step(-1)"><i class="mdi mdi-chevron-left" /></button>
           <img v-if="big && isImage(current)" :src="big" :alt="current.filename" />
           <iframe v-else-if="big" :src="big" :title="current.filename" />
@@ -207,11 +220,11 @@ defineExpose({ open: (id: string) => { if (items.value.some(f => f.id === id)) o
           <button v-if="sorted.length > 1" type="button" class="circle nav next" aria-label="Next file" @click="step(1)"><i class="mdi mdi-chevron-right" /></button>
         </div>
         <aside class="viewer-side">
-          <button type="button" class="circle close" aria-label="Close" @click="openId = ''"><i class="mdi mdi-close" /></button>
+          <button type="button" class="circle close" aria-label="Close" @click="closeFile"><i class="mdi mdi-close" /></button>
           <h2>{{ current.filename }}</h2>
           <p class="viewer-facts">{{ isImage(current) ? 'Photo' : 'PDF' }} · {{ size(current.size) }}</p>
           <template v-if="canEdit">
-            <label>Date<input v-model="meta.date" name="file-date" type="date" /></label>
+            <label>Date<DateField v-model="meta.date" name="file-date" full /></label>
             <label>Note<textarea v-model="meta.comment" name="file-note" rows="4" maxlength="4000" /></label>
             <button v-if="changed" type="button" class="pill accent" :disabled="busy" @click="saveMeta">Save</button>
           </template>

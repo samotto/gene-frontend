@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DateField from './DateField.vue'
+import { parseDate } from './dateInput'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import type { Person } from '../src/types/models'
 import { SLOTS, otherSlot, type Edits, type Link, type LinkForm, type Slot } from './edits'
@@ -70,14 +72,29 @@ watch([family, kind], () => {
 // Other life events can be noted while adding someone, instead of opening their folder afterwards.
 const EVENTS = ['Baptism', 'Confirmation', 'Graduation', 'Employment', 'Enlist', 'Move', 'Citizenship', 'Retirement', 'Funeral']
 const events = reactive<{ type: string, date: string }[]>([])
-const okDate = (date: string) => !date || /^\d{4}(-\d{2}(-\d{2})?)?$/.test(date.trim())
 const sharing = computed(() => shared.value.filter(s => form.share[s.slot]).map(s => s.slot))
-const ready = computed(() => !events.every(e => okDate(e.date)) ? false : lone.value ? !!(form.first.trim() || form.last.trim()) : !why(kind.value) && (!!other.value || !!(form.first.trim() || form.last.trim()))
-  && (kind.value !== 'sibling' || sharing.value.length > 0) && (!['parent', 'child'].includes(kind.value) || slots.value.length > 0))
+const dates = computed(() => {
+  const spouse = !lone.value && kind.value === 'spouse'
+  const born = parseDate(other.value ? '' : form.born)
+  const died = parseDate(other.value ? '' : form.died)
+  const adoptedOn = parseDate(!lone.value && form.adopted ? form.adoptedOn : '')
+  const wedOn = parseDate(spouse ? form.wedOn : '')
+  const divorcedOn = parseDate(spouse && form.divorced ? form.divorcedOn : '')
+  if (born === null || died === null || adoptedOn === null || wedOn === null || divorcedOn === null) return null
+  const extra = other.value ? [] : events.map(e => ({ type: e.type, date: parseDate(e.date) }))
+  if (extra.some(e => e.date === null)) return null
+  return { born, died, adoptedOn, wedOn, divorcedOn, events: extra.map(e => ({ type: e.type, date: e.date! })) }
+})
+const ready = computed(() => {
+  if (!dates.value || (!other.value && !form.first.trim() && !form.last.trim())) return false
+  if (lone.value) return true
+  return !why(kind.value) && (kind.value !== 'sibling' || sharing.value.length > 0)
+    && (!['parent', 'child'].includes(kind.value) || slots.value.length > 0)
+})
 function submit() {
-  if (!ready.value || props.busy) return
-  const details: LinkForm = { events: other.value ? [] : events.map(e => ({ type: e.type, date: e.date.trim() })), first: form.first, last: form.last, maiden: form.maiden, born: form.born, died: form.died, slot: form.slot, co: co.value,
-    adopted: form.adopted, adoptedOn: form.adoptedOn, wedOn: form.wedOn, divorced: form.divorced, divorcedOn: form.divorcedOn, share: sharing.value }
+  if (!ready.value || props.busy || !dates.value) return
+  const details: LinkForm = { ...dates.value, first: form.first, last: form.last, maiden: form.maiden, slot: form.slot, co: co.value,
+    adopted: form.adopted, divorced: form.divorced, share: sharing.value }
   if (lone.value) emit('create', details)
   else emit('submit', kind.value, anchor.value, other.value, details)
 }
@@ -137,7 +154,7 @@ const role = (slot: Slot) => slot === 'dadId' ? 'Father' : 'Mother'
         <div class="quick-events">
           <div v-for="(item, i) in events" :key="i" class="quick-event">
             <select v-model="item.type" :name="'event-type-' + i" aria-label="Event"><option v-for="type in EVENTS" :key="type">{{ type }}</option></select>
-            <input v-model="item.date" :name="'event-date-' + i" inputmode="numeric" placeholder="Year or YYYY-MM-DD" aria-label="When" :aria-invalid="!okDate(item.date)" />
+            <DateField v-model="item.date" :name="'event-date-' + i" />
             <button type="button" class="circle" aria-label="Remove event" @click="events.splice(i, 1)"><i class="mdi mdi-close" /></button>
           </div>
           <div class="quick-event-add">
@@ -147,8 +164,8 @@ const role = (slot: Slot) => slot === 'dadId' ? 'Father' : 'Mother'
           </div>
         </div>
         <div class="pair">
-          <label>Born<input v-model="form.born" name="born" type="date" /></label>
-          <label>Died<input v-model="form.died" name="died" type="date" /></label>
+          <label>Born<DateField v-model="form.born" name="born" /></label>
+          <label>Died<DateField v-model="form.died" name="died" /></label>
         </div>
       </template>
 
@@ -165,12 +182,12 @@ const role = (slot: Slot) => slot === 'dadId' ? 'Father' : 'Mother'
       </label>
       <template v-if="kind === 'parent' || kind === 'child'">
         <label class="check"><input v-model="form.adopted" name="adopted" type="checkbox" /> {{ kind === 'child' ? 'Adopted' : 'Adoptive parent' }}</label>
-        <label v-if="form.adopted">Adoption date<input v-model="form.adoptedOn" name="adoptedOn" type="date" /></label>
+        <label v-if="form.adopted">Adoption date<DateField v-model="form.adoptedOn" name="adoptedOn" /></label>
       </template>
       <template v-if="kind === 'spouse'">
-        <label>Married<input v-model="form.wedOn" name="wedOn" type="date" /></label>
+        <label>Married<DateField v-model="form.wedOn" name="wedOn" /></label>
         <label class="check"><input v-model="form.divorced" name="divorced" type="checkbox" /> Divorced</label>
-        <label v-if="form.divorced">Divorce date<input v-model="form.divorcedOn" name="divorcedOn" type="date" /></label>
+        <label v-if="form.divorced">Divorce date<DateField v-model="form.divorcedOn" name="divorcedOn" /></label>
       </template>
       <template v-if="kind === 'sibling'">
         <label v-for="{ slot, parent } in shared" :key="slot" class="check">
