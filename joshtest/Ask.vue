@@ -161,10 +161,10 @@ defineExpose({ escape })
 
     <div v-else class="st-sheet" role="status">
       <h2>{{ link ? kind === 'answer' ? who + ' has a link to answer' : who + '’s invite is ready' : 'Now press send in Messages' }}</h2>
-      <p class="as-note">{{ link ? 'This is the made-up family, so nothing was texted.' + (kind === 'answer' ? ' Open the link yourself to answer as ' + who + '.' : '') : 'When ' + who + ' texts back, come here and add the answer. It becomes ' + who + '’s story.' }}</p>
+      <p class="as-note">{{ link ? 'This is the made-up family, so nothing was texted.' + (kind === 'answer' ? ' Open the link yourself to answer as ' + who + '.' : kind === 'simple' ? ' Open the link yourself to see what ' + who + ' would.' : '') : 'When ' + who + ' texts back, come here and add the answer. It becomes ' + who + '’s story.' }}</p>
       <div class="as-go">
-        <a v-if="link && kind === 'answer'" class="pill accent" :href="link" target="_blank">Open {{ who }}’s link <i class="mdi mdi-arrow-right" /></a>
-        <button type="button" class="pill" :class="{ accent: !link || kind !== 'answer' }" @click="emit('done')">Done</button>
+        <a v-if="link && kind !== 'full'" class="pill accent" :href="link" target="_blank">Open {{ who }}’s link <i class="mdi mdi-arrow-right" /></a>
+        <button type="button" class="pill" :class="{ accent: !link || kind === 'full' }" @click="emit('done')">Done</button>
         <button v-if="!link" type="button" class="pill" @click="send">Messages didn’t open</button>
       </div>
     </div>

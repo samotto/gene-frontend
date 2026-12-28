@@ -6,7 +6,7 @@ import http from '../../src/api/http'
 import type { DataResponse } from '../../src/types/models'
 import { buildFamily, demoAccount } from './family'
 import { addNews, demoPhotos } from './stories'
-import { links } from './links'
+import { keyWorks, links } from './links'
 import { storage, filesDb } from '../mode'
 
 const KEY = storage + ':test-family:v3'
@@ -86,6 +86,8 @@ export function installTestFamily() {
     }
     const method = (config.method ?? 'get').toLowerCase()
     const path = (config.url ?? '').split('?')[0]
+    const signed = config.headers?.Authorization
+    if (signed && !keyWorks(KEY + ':links', String(signed))) fail(401, 'This device was turned off')
     if (path === '/users/me') return reply(demoAccount)
     if (path === '/auth/logout') return reply({ message: 'Logged out' })
     if (path === '/family' && method === 'get') return reply(family)

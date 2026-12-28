@@ -13,6 +13,7 @@ import { matches } from '../kin'
 import { dateLabel } from '../dateInput'
 import { name } from '../names'
 import { installTestFamily } from '../demo/api'
+import { claimLink, linksLive, whoseLink } from '../links'
 import { allStories, heading, toldAbout, type Told } from '../stories'
 import { around, questions, search, short, type Someone } from './family'
 import { canListen, listen } from './listen'
@@ -31,8 +32,8 @@ type Folder = 'story' | 'add' | 'see' | 'read'
 interface Draft extends Work, Answers, Added { id: number, kind: Task, me?: string, step?: string, over?: boolean, who?: string[], q?: string, title?: string, asked?: boolean, isNew?: boolean, known?: string, fix?: boolean, read?: string
   /** The person whose simplified view this was started from, to go back to. */
   from?: string }
-/** `hi` and `help` are kept on this device only, for the day the sign-in is lost: her name, and who to text about it. */
-interface State { n: number, drafts: Draft[], cur: number | null, me: string, hi?: string, help?: { name: string, phone: string } }
+/** `key` is this device's own sign-in, from a texted link. `hi` and `help` are kept on this device only, for the day the sign-in is lost: her name, and who to text about it. */
+interface State { n: number, drafts: Draft[], cur: number | null, me: string, key?: string, hi?: string, help?: { name: string, phone: string } }
 const fresh = (): State => ({ n: 0, drafts: [], cur: null, me: '' })
 
 const app = document.getElementById('app')!, file = document.getElementById('file') as HTMLInputElement
@@ -69,7 +70,7 @@ const worth = (d: Draft) => d.kind === 'story' ? d.text || d.who?.length && !d.f
 
 let people: Person[] = [], events: Event[] = [], places: Location[] = [], kin: Someone[] = [], told: Told[] = [], canSave = false, busy = false, me: Person | undefined
 /** Someone has just signed this device in, and is setting it up for a relative. */
-let settingUp = false, invited = '', helper = { name: '', phone: '' }
+let settingUp = false, helper = { name: '', phone: '' }
 const myName = () => me ? short(me) : ''
 const someone = (id = ''): Someone => kin.find(p => p.id === id) ?? { id, name: id.replace(/^new:/, ''), rel: 'Not in Gene yet', kind: 'other', rank: 999 }
 const mine = (id?: string) => !!me && id === me.id
@@ -199,7 +200,7 @@ const screens: Record<string, (d: Draft) => string> = {
     return `<main class="home"><div class="hi"><p>Hello, ${esc(myName())}.</p><h1 tabindex="-1">What would you like to do?</h1></div>${top}<div class="stack">${(['story', 'add', 'see', 'read'] as const).map(k => {
       const t = tasks[k], note = k === 'read' && none ? 'Nobody has told one yet.' : t.note
       return `<button class="f" data-do="${k === 'see' || k === 'add' ? 'go:' + k : 'start:' + k}" aria-label="${t.label}. ${note}"><span class="tab">${t.icon}${t.tab}${swoop}</span><span class="face"><span><b>${t.label}</b><small>${note}</small></span><span class="go">${icon.right}</span></span></button>`
-    }).join('')}</div><p class="mock">${test ? 'A made-up family. Nothing here is real.' : `What you add is saved for the family, from ${esc(myName())}.`} <button data-do="go:hello-who">Not ${esc(myName())}?</button></p></main>`
+    }).join('')}</div><p class="mock">${test ? 'A made-up family. Nothing here is real.' : `What you add is saved for the family, from ${esc(myName())}.`}${state.key ? '' : ` <button data-do="go:hello-who">Not ${esc(myName())}?</button>`}</p></main>`
   },
   hello: () => alone({ h: `Hello. Is this ${esc(myName())}?`, body: `<div class="many">${btn('yes', `Yes, I’m ${esc(myName())}`, 'blue')}${btn('go:hello-who', 'No')}</div>` }),
   'hello-who': () => alone({ h: settingUp ? 'Who is this page for?' : 'Who is using this page?', lead: settingUp ? 'Type their name.' : 'Type your name.', body: `<label for="who">Name<input type="text" id="who" value="${esc(find)}" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><ul class="ppl" id="mes" style="margin-top:18px">${mes()}</ul>${settingUp || test ? '' : '<p style="margin-top:26px"><button class="plain" data-do="go:hello-out">Sign this device out</button></p>'}` }),
@@ -476,6 +477,7 @@ function draw(still = false) {
   if (!people.length) return
   let s = location.hash.slice(1)
   const d = draft(), kind = s.split('-')[0]
+  if (state.key && s.startsWith('hello')) s = 'home'
   if (!me) s = s === 'hello-out' ? s : 'hello-who'
   else if (s !== 'hello-who' && s !== 'hello-out') {
     if (!state.me) s = 'hello'
@@ -551,7 +553,7 @@ function walk() {
   else if (trail.at(-2) === s) trail.pop()
   else if (trail.at(-1) !== s) { if (s.startsWith('pics-') && trail.at(-1)?.startsWith('pics-')) trail.pop(); trail.push(s) }
 }
-addEventListener('hashchange', () => { if (location.hash.startsWith('#join=')) return arrive(); walk(); msg = ''; other = false; find = ''; draw() })
+addEventListener('hashchange', () => { if (location.hash.startsWith('#join=')) return void arrive(); walk(); msg = ''; other = false; find = ''; draw() })
 
 const wait = (h: string, body = '', lead = '') => { app.innerHTML = alone({ h, body, lead }) }
 const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
@@ -580,6 +582,8 @@ function signIn(problem = '') {
     e.preventDefault()
     const email = field('email')!.value, pass = field('pass')!.value
     wait('One moment…')
+    state.key = undefined
+    useKey()
     try { await login(email, pass) } catch (err) { return signIn(isAxiosError(err) && err.response?.status === 401 ? 'Check your email and password.' : 'Couldn’t sign in. Please try again.') }
     settingUp = !state.me
     void load(true)
@@ -607,8 +611,7 @@ async function load(again = false) {
   }
   if (!people.length) return wait('There’s nobody in this family yet.')
   const called = people.filter(p => !p.dod && wanted && matches(wanted, p, people) === 2)
-  const it = people.find(p => p.id === (invited || state.me)) ?? called.find(p => short(p).toLowerCase() === wanted) ?? called[0]
-  invited = ''
+  const it = people.find(p => p.id === state.me) ?? called.find(p => short(p).toLowerCase() === wanted) ?? called[0]
   if (it) be(it)
   // Remembered from before this was kept, so a later sign-out can still greet them.
   if (it && it.id === state.me) { state.hi = myName(); save() }
@@ -616,15 +619,40 @@ async function load(again = false) {
   draw()
 }
 acts.reload = () => void load()
-/** Opened from a texted link, #join=TOKEN. Gene's server can't make or check these yet, so only the made-up family's work: #join=test-PERSON. */
-function arrive() {
+/** Opened from a texted link, #join=TOKEN. Asks "Is this you?" even on a device that has been used before. */
+async function arrive() {
   const token = /^#join=(.+)$/.exec(location.hash)?.[1]
   if (!token) return void load()
-  history.replaceState(null, '', location.pathname + location.search + '#hello')
-  if (!test) return wait('This link isn’t working.', '', 'Ask the person who sent it to text you a new one.')
-  // Asks "Is this you?" even on a device that has been used before.
-  invited = token.replace(/^test-/, '')
-  state.me = ''; state.cur = null
-  void load()
+  const closed = () => wait('This link isn’t working.', '', 'Ask the person who sent it to text you a new one.')
+  if (!test && !linksLive) { history.replaceState(null, '', location.pathname + location.search); return closed() }
+  const failed = (err: unknown) => isAxiosError(err) && err.response ? closed() : wait('That didn’t work.', `<div class="many">${btn('arrive', 'Try again', 'blue')}</div>`, 'Check your connection and try again.')
+  wait('One moment…')
+  let who = ''
+  try { who = esc(await whoseLink(token)) } catch (err) {
+    // Tapping the same text again later: this device has already joined, so just open the page.
+    if (state.key && isAxiosError(err) && err.response) { history.replaceState(null, '', location.pathname + location.search + '#home'); return void load() }
+    return failed(err)
+  }
+  wait(`Hello. Is this ${who}?`, `<div class="many">${btn('claim', `Yes, I’m ${who}`, 'blue')}${btn('notMe', 'No')}</div>`)
+  acts.notMe = () => wait(`This page is for ${who}.`, `<div class="many">${btn('arrive', 'Go back')}</div>`, 'Ask the person who sent it to text you one of your own.')
+  acts.claim = async () => {
+    wait('One moment…')
+    try {
+      const { key, person_id } = await claimLink(token)
+      state = { ...fresh(), n: state.n, drafts: state.drafts.filter(d => d.me === person_id), key, me: person_id }
+      save()
+    } catch (err) { return failed(err) }
+    history.replaceState(null, '', location.pathname + location.search + '#home')
+    useKey()
+    void load()
+  }
 }
-arrive()
+acts.arrive = () => void arrive()
+/** A device that joined by link sends its own key and never the Gene sign-in that may also be in this browser. */
+function useKey() {
+  http.defaults.withCredentials = !state.key
+  if (state.key) http.defaults.headers.common.Authorization = 'Bearer ' + state.key
+  else delete http.defaults.headers.common.Authorization
+}
+useKey()
+void arrive()
