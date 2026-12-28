@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import type { Event, Person } from '../src/types/models'
 import { cancelLink, canText, linksWork, listLinks, makeLink, type Scope, type SentLink } from './links'
-import { storage } from './mode'
+import { storage, testFamily } from './mode'
 import { name } from './names'
 
 export interface Idea { ask: string, title: string, with: string[] }
@@ -11,9 +11,10 @@ export interface Ask extends Idea { id: string, person: string, at: string, stat
 
 // Kept in this browser only. A phone number must not go on the person, where everyone who can open the tree would get it.
 interface Kept { phones: Record<string, string>, calls: Record<string, string>, asks: Ask[] }
-const KEY = storage + ':asks'
+// The main site and the previews show the same real family, so they share what has been entered.
+const KEY = testFamily ? storage + ':asks' : 'gene:asks'
 const empty = (): Kept => ({ phones: {}, calls: {}, asks: [] })
-const kept = ref<Kept>((() => { try { return { ...empty(), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return empty() } })())
+const kept = ref<Kept>((() => { try { return { ...empty(), ...JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(storage + ':asks') ?? '{}') } } catch { return empty() } })())
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(kept.value)) } catch { /* only for this visit */ } }
 
 export const first = (p: Person) => p.first_name || p.nickname || name(p)
