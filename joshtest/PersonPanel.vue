@@ -621,7 +621,7 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
                     <time data-part="date">{{ year(item.date) || '—' }}</time>
                     <i class="mdi" :class="item.icon" aria-hidden="true" />
                     <span><strong>{{ item.title }}</strong>
-                      <small v-if="item.where || (pretty(item.date) && pretty(item.date) !== year(item.date))">{{ [pretty(item.date) !== year(item.date) && pretty(item.date), item.where].filter(Boolean).join(' · ') }}</small>
+                      <small v-if="item.where || (pretty(item.date) && pretty(item.date) !== year(item.date))"><span v-if="pretty(item.date) !== year(item.date)" class="date">{{ pretty(item.date) }}</span>{{ item.where && pretty(item.date) !== year(item.date) ? ' · ' : '' }}{{ item.where }}</small>
                       <small v-if="item.note" class="why" data-part="note">{{ item.note }}</small>
                     </span>
                   </component>
