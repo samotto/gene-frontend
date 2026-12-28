@@ -4,10 +4,10 @@ import vue from '@vitejs/plugin-vue'
 
 export default defineConfig({
   plugins: [vue(), {
-    // The simple page, at /josh/hello/ and /josh/bettytest/, and the page a texted question opens, at /josh/answer/, are built only with the josh preview, never with the main site.
+    // Publish the public invitation destinations with the homepage and Josh preview.
     name: 'josh-pages',
-    config: ({ base }) => base === '/josh/'
-      ? { build: { rollupOptions: { input: ['index.html', 'hello/index.html', 'bettytest/index.html', 'answer/index.html'].map(page => fileURLToPath(new URL('joshtest/' + page, import.meta.url))) } } }
+    config: ({ base }) => base === '/josh/' || base === '/'
+      ? { build: { rollupOptions: { input: ['index.html', 'hello/index.html', 'answer/index.html', ...(base === '/josh/' ? ['bettytest/index.html'] : [])].map(page => fileURLToPath(new URL('joshtest/' + page, import.meta.url))) } } }
       : undefined,
   }],
 })

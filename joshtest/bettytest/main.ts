@@ -59,7 +59,7 @@ const tasks: Record<Folder, { tab: string, label: string, note: string, icon: st
 }
 
 // What has been entered, kept in this browser so stopping halfway loses nothing.
-const KEY = 'gene:josh:bettytest' + (test ? ':test' : '')
+const KEY = test ? 'gene:josh:bettytest:test' : 'gene:device:' + import.meta.env.BASE_URL
 let state = fresh()
 try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { /* start fresh */ }
 // The first version of this page kept finished things in the browser only. Offer those again, to be saved for real.

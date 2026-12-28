@@ -31,6 +31,8 @@ jobs:
       - name: Check published pages
         run: |
           test -s dist/site/index.html
+          test -s dist/site/answer/index.html
+          test -s dist/site/hello/index.html
           test -s dist/site/joshtest/index.html
           test ! -e dist/site/dad
           test ! -e dist/site/404.html

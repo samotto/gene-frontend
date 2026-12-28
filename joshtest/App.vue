@@ -117,7 +117,7 @@ async function load() {
       managing.value = true
     } else await data.loadAllData()
     account.value = profile.data
-    enableLinks(!!profile.data.links_live)
+    enableLinks(!!profile.data.links_live, profile.data.role === "Owner")
     adder.value = profile.data.name || ''
     loadedAt = Date.now()
     const saved = sessionStorage.getItem(storageKey())

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { isAxiosError } from 'axios'
 import { register, verifyEmail } from '../src/api/auth'
 import http from '../src/api/http'
 import { emailAction, home } from './mode'
@@ -51,8 +52,8 @@ async function submit() {
     else if (invite) await http.post('/viewers/accept', { token, name: name.value.trim(), password: password.value })
     else await http.post('/auth/reset-password', { token, new_password: password.value })
     location.replace(home)
-  } catch {
-    error.value = signup ? 'Could not create your account. Check your email address or try signing in.' :
+  } catch (err) {
+    error.value = join && isAxiosError(err) && err.response?.status === 409 ? 'That account already exists. Sign in instead.' : signup ? 'Could not create your account. Check your email address or try signing in.' :
       forgot ? 'Could not send the request. Try again.' : 'Could not complete this request. Check the link or request a new one.'
   } finally {
     busy.value = false

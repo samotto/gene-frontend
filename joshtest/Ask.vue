@@ -5,7 +5,8 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { useDataStore } from '../src/stores/data'
 import type { Person } from '../src/types/models'
 import { addAsk, addInvite, asksFor, dialable, dropAsk, first, forgetPhone, ideas, inviteText, invitesFor, learnCall, message, opening, phoneOf, setPhone, smsUrl, tidy, titleFrom, type Ask } from './asks'
-import { linkUrl, linksWork, type Scope } from './links'
+import { testFamily } from './mode'
+import { canInvite, linkUrl, linksWork, type Scope } from './links'
 import { toldAbout } from './stories'
 
 /** What can be picked first: any of the three, or only the two kinds of account. */
@@ -23,7 +24,7 @@ const kinds: { scope: Scope, title: string, note: string }[] = [
 ]
 /** An invite is only a link, so until links exist it can be read but not sent. */
 const sendable = computed(() => kind.value === 'answer' || linksWork)
-const offered = computed(() => kinds.filter(k => props.choose === 'all' || k.scope !== 'answer'))
+const offered = computed(() => kinds.filter(k => k.scope === 'answer' ? props.choose === 'all' : canInvite))
 const invites = computed(() => invitesFor(props.person.id))
 const turning = ref('')
 async function turnOff(id: string) {
@@ -50,6 +51,7 @@ const entry = ref('')
 const problem = ref('')
 const busy = ref(false)
 const link = ref('')
+const sms = ref('')
 const numberField = ref<HTMLInputElement>()
 function askNumber() {
   entry.value = phone.value
@@ -61,7 +63,7 @@ function next() {
   problem.value = ''
   if (kind.value === 'answer' && !ask.value) return void (problem.value = 'Finish the question first.')
   if (!text.value.trim()) own.value = undefined
-  if (!phone.value) return askNumber()
+  if (!testFamily && !phone.value) return askNumber()
   void send()
 }
 function useNumber() {
@@ -98,7 +100,10 @@ async function send() {
   }
   step.value = 'sent'
   // The made-up family has nobody to text, and its links only work in this browser.
-  if (!linksWork) location.href = smsUrl(dialable(phone.value), words)
+  if (!testFamily) {
+    sms.value = smsUrl(dialable(phone.value), words)
+    location.href = sms.value
+  }
 }
 const heading = ref<HTMLElement>()
 onMounted(() => heading.value?.focus({ preventScroll: true }))
@@ -160,12 +165,12 @@ defineExpose({ escape })
     </form>
 
     <div v-else class="st-sheet" role="status">
-      <h2>{{ link ? kind === 'answer' ? who + ' has a link to answer' : who + '’s invite is ready' : 'Now press send in Messages' }}</h2>
-      <p class="as-note">{{ link ? 'This is the made-up family, so nothing was texted.' + (kind === 'answer' ? ' Open the link yourself to answer as ' + who + '.' : kind === 'simple' ? ' Open the link yourself to see what ' + who + ' would.' : '') : 'When ' + who + ' texts back, come here and add the answer. It becomes ' + who + '’s story.' }}</p>
+      <h2>{{ testFamily && link ? kind === 'answer' ? who + ' has a link to answer' : who + '’s invite is ready' : 'Now press send in Messages' }}</h2>
+      <p class="as-note">{{ testFamily && link ? 'This is the made-up family, so nothing was texted.' + (kind === 'answer' ? ' Open the link yourself to answer as ' + who + '.' : kind === 'simple' ? ' Open the link yourself to see what ' + who + ' would.' : '') : link ? 'Send the message in Messages. The link is ready to use.' : 'When ' + who + ' texts back, come here and add the answer. It becomes ' + who + '’s story.' }}</p>
       <div class="as-go">
-        <a v-if="link && kind !== 'full'" class="pill accent" :href="link" target="_blank">Open {{ who }}’s link <i class="mdi mdi-arrow-right" /></a>
+        <a v-if="testFamily && link && kind !== 'full'" class="pill accent" :href="link" target="_blank">Open {{ who }}’s link <i class="mdi mdi-arrow-right" /></a>
         <button type="button" class="pill" :class="{ accent: !link || kind === 'full' }" @click="emit('done')">Done</button>
-        <button v-if="!link" type="button" class="pill" @click="send">Messages didn’t open</button>
+        <a v-if="sms" class="pill" :href="sms">Open Messages again</a>
       </div>
     </div>
   </div>

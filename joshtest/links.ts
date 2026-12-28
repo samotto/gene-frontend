@@ -1,13 +1,14 @@
 // Links sent by text. Each belongs to one person in the tree and does one thing: answer one question, open the simple
-// page as them, or set up their own account. The backend for these doesn't exist yet:
-// these are the routes the app expects, and only the made-up family has them (demo/links.ts).
+// page as them, or set up their own account. Demo links never leave this browser.
 import http from '../src/api/http'
 import { branch, testFamily } from './mode'
 
 /** Turn on only once the API has these routes and they've been tried. Until then a question to a real relative is
  * sent without a link, so that nobody can answer into nothing. */
-export let linksLive = import.meta.env.DEV
-export function enableLinks(enabled: boolean) {
+export let linksLive = false
+export let canInvite = false
+export function enableLinks(enabled: boolean, owner: boolean) {
+  canInvite = owner
   linksLive = enabled
   linksWork = tryable || (enabled && !testFamily)
 }
@@ -44,4 +45,4 @@ export const whoseLink = async (token: string) => (await http.post<{ name: strin
 /** Swaps the link for a key that keeps this one device signed in until someone turns it off. */
 export const claimLink = async (token: string) => (await http.post<{ key: string, person_id: string }>('/links/claim', { token }, open)).data
 /** The token goes after the #, which browsers don't send to the server. */
-export const linkUrl = (scope: Scope, token: string) => new URL(import.meta.env.BASE_URL + (scope === 'answer' ? 'answer/' : scope === 'simple' ? 'hello/' : '') + (testFamily ? '?test' : '') + (scope === 'full' ? '#account=' : scope === 'simple' ? '#join=' : '#') + token, location.href).href
+export const linkUrl = (scope: Scope, token: string) => new URL((testFamily ? import.meta.env.BASE_URL : '/') + (scope === 'answer' ? 'answer/' : scope === 'simple' ? 'hello/' : '') + (testFamily ? '?test' : '') + (scope === 'full' ? '#account=' : scope === 'simple' ? '#join=' : '#') + token, location.href).href

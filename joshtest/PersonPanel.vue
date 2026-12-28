@@ -11,6 +11,7 @@ import { ACCEPT, asPhoto, contentUrl, isImage, listFiles, shrink, uploadFile, fa
 import Avatar from './Avatar.vue'
 import { canAsk, invitesFor, loadAsks } from './asks'
 import Stories from './Stories.vue'
+import { canInvite } from './links'
 import StoryPhoto from './StoryPhoto.vue'
 import EventFile from './EventFile.vue'
 import { bornKey, cover, diedKey, fileEvents, heading, pickHook, storiesOn, toldAbout, heir, type Told } from './stories'
@@ -567,7 +568,7 @@ watch(relatedFiles, list => {
           </template>
           <template v-else-if="person && tab === 'Details'">
             <button v-if="person.id !== focusId" type="button" class="circle" aria-label="Show on tree" title="Show on tree" @click="showOnTree"><i class="mdi mdi-crosshairs-gps" /></button>
-            <button v-if="canEdit && canAsk(person) && name(person) !== me" type="button" class="pill" @click="text({ choose: 'invite' })"><i class="mdi mdi-message-outline" />{{ access }}</button>
+            <button v-if="canEdit && canInvite && canAsk(person) && name(person) !== me" type="button" class="pill" @click="text({ choose: 'invite' })"><i class="mdi mdi-message-outline" />{{ access }}</button>
             <button v-if="canEdit" type="button" class="pill" @click="begin"><i class="mdi mdi-pencil-outline" />Edit</button>
           </template>
           <button type="button" class="circle close" aria-label="Close" title="Close" @click="leave('close')"><i class="mdi mdi-close" /></button>
