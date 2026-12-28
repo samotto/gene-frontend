@@ -10,7 +10,7 @@ import type { Plan } from './join'
 
 /** Files, people and events this page added, the only ones it may delete. */
 const ours = new Set<string>()
-const allowed = [/^post \/auth\/login$/, /^put \/family\/person$/, /^post \/family\/(person|event)$/, /^post \/family\/person\/[^/]+\/attachments$/, /^put \/family\/person\/[^/]+\/attachments\/[^/]+$/]
+const allowed = [/^post \/auth\/(login|logout)$/, /^put \/family\/person$/, /^post \/family\/(person|event)$/, /^post \/family\/person\/[^/]+\/attachments$/, /^put \/family\/person\/[^/]+\/attachments\/[^/]+$/]
 http.interceptors.request.use(config => {
   const method = (config.method ?? 'get').toLowerCase(), ask = method + ' ' + config.url
   const own = /^delete \/family\/person\/[^/]+\/attachments\/([^/]+)$/.exec(ask)
