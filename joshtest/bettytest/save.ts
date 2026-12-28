@@ -2,17 +2,19 @@
 // only what it added itself. Everything goes in under the signed-in account, named as told by whoever uses the page.
 import { isAxiosError } from 'axios'
 import http from '../../src/api/http'
-import { fetchAllData, savePerson } from '../../src/api/data'
+import { deleteObject, fetchAllData, saveEvent, savePerson } from '../../src/api/data'
 import type { DataResponse, Person } from '../../src/types/models'
 import { deleteFile, updateFile, uploadFile } from '../files'
 import { storiesOn, type Story } from '../stories'
+import type { Plan } from './join'
 
-/** Files this page added, the only ones it may delete. */
+/** Files, people and events this page added, the only ones it may delete. */
 const ours = new Set<string>()
-const allowed = [/^post \/auth\/login$/, /^put \/family\/person$/, /^post \/family\/person\/[^/]+\/attachments$/, /^put \/family\/person\/[^/]+\/attachments\/[^/]+$/]
+const allowed = [/^post \/auth\/login$/, /^put \/family\/person$/, /^post \/family\/(person|event)$/, /^post \/family\/person\/[^/]+\/attachments$/, /^put \/family\/person\/[^/]+\/attachments\/[^/]+$/]
 http.interceptors.request.use(config => {
   const method = (config.method ?? 'get').toLowerCase(), ask = method + ' ' + config.url
   const own = /^delete \/family\/person\/[^/]+\/attachments\/([^/]+)$/.exec(ask)
+    ?? /^delete \/family\/(?:person|event)\/([^/]+)$/.exec(ask)
   if (method !== 'get' && !allowed.some(a => a.test(ask)) && !(own && ours.has(own[1]))) throw new Error('This page can’t do that')
   return config
 })
@@ -90,4 +92,48 @@ export async function savePicture(work: Work, owner: string, filename: string, c
   for (const old of [...gone, ...(work.stale ?? [])]) if (old.file) await stampFile(old.owner, old.file).catch(() => {})
   await tidy(work)
   note()
+}
+
+export interface Added { pid?: string, eid?: string, placed?: boolean }
+const conflict = (err: unknown) => isAxiosError(err) && err.response?.status === 409
+/** Adds a new person and their link to the family. The ids are kept before anything is sent, so trying again after a
+ * lost connection picks up where it stopped and never adds anyone twice. */
+export async function addPerson(work: Added, by: string, make: (id: string, people: Person[]) => Plan, note: () => void): Promise<DataResponse> {
+  const id = work.pid ??= crypto.randomUUID(), eid = work.eid ??= crypto.randomUUID()
+  note()
+  const added = { by, at: new Date().toISOString() }
+  for (let tries = 0; ; tries++) {
+    const data = await fetchAllData(), { person, event, parentOf, placed } = make(id, data.persons)
+    try {
+      let version = data.versions.persons
+      if (!data.persons.some(p => p.id === id)) version = await savePerson({ ...person, id, added }, version, true)
+      const child = parentOf && data.persons.find(p => p.id === parentOf.id)
+      if (child && child[parentOf.slot] !== id) await savePerson({ ...child, [parentOf.slot]: id }, version, false)
+      if (event && !data.events.some(e => e.id === eid)) await saveEvent({ ...event, id: eid, added }, data.versions.events, true)
+      work.placed = placed
+      note()
+      return await fetchAllData()
+    } catch (err) {
+      // Someone else saved in between: read again and carry on with what is missing.
+      if (!conflict(err) || tries >= 4) throw err
+    }
+  }
+}
+/** Takes back someone this page has just added, unless anybody has added to them since. False means they were left alone. */
+export async function removePerson(work: Added): Promise<DataResponse | false> {
+  for (let tries = 0; ; tries++) {
+    const data = await fetchAllData(), p = data.persons.find(x => x.id === work.pid)
+    if (p) {
+      const used = storiesOn(p).length || p.photo_id || p.files_added || data.persons.some(x => storiesOn(x).some(s => s.with?.includes(p.id)))
+        || data.events.some(e => e.id !== work.eid && (e.pId === p.id || e.oId === p.id))
+        || data.persons.filter(x => x.dadId === p.id || x.momId === p.id).length > 1
+      if (used) return false
+    }
+    try {
+      if (work.eid && data.events.some(e => e.id === work.eid)) { ours.add(work.eid); await deleteObject('event', work.eid, data.versions.events); continue }
+      if (p) { ours.add(p.id); await deleteObject('person', p.id, data.versions.persons) }
+      work.pid = work.eid = work.placed = undefined
+      return await fetchAllData()
+    } catch (err) { if (!conflict(err) || tries >= 6) throw err }
+  }
 }
