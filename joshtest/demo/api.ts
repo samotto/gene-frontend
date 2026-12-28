@@ -1,12 +1,13 @@
-// Runs /joshtest/ on the fictional family with no server at all. Every request
+// Runs /joshtest/, /sam/test/ and /josh/test/ on the fictional family with no server at all. Every request
 // the app would send to the Gene API is answered here from the browser's own
 // storage, so nothing typed into the test family can reach a real one.
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import http from '../../src/api/http'
 import type { DataResponse } from '../../src/types/models'
 import { buildFamily, demoAccount } from './family'
+import { storage, filesDb } from '../mode'
 
-const KEY = 'gene:joshtest:test-family:v2'
+const KEY = storage + ':test-family:v2'
 type Collection = 'persons' | 'events' | 'locations'
 
 function load(): DataResponse {
@@ -26,7 +27,7 @@ const memory = new Map<string, Stored>()
 let opened: Promise<IDBDatabase | null> | undefined
 const db = () => opened ??= new Promise<IDBDatabase | null>(done => {
   try {
-    const request = indexedDB.open('gene-joshtest-files', 1)
+    const request = indexedDB.open(filesDb, 1)
     request.onupgradeneeded = () => request.result.createObjectStore('files', { keyPath: 'id' })
     request.onsuccess = () => done(request.result)
     request.onerror = request.onblocked = () => done(null)

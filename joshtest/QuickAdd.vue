@@ -4,6 +4,7 @@ import type { Person } from '../src/types/models'
 import { SLOTS, otherSlot, type Edits, type Link, type LinkForm, type Slot } from './edits'
 import { name, option, birthName } from './names'
 import { useDataStore } from '../src/stores/data'
+import { stripHeight } from './mode'
 
 export interface Quick {
   kind: Link
@@ -89,7 +90,7 @@ function settle() {
   if (!el) return
   place.value = {
     left: Math.max(12, Math.min(props.request.x - el.offsetWidth / 2, window.innerWidth - el.offsetWidth - 12)) + 'px',
-    top: Math.max(12, Math.min(props.request.y + 14, window.innerHeight - el.offsetHeight - 12)) + 'px',
+    top: Math.max(12 + stripHeight, Math.min(props.request.y + 14, window.innerHeight - el.offsetHeight - 12)) + 'px',
   }
 }
 const sizes = new ResizeObserver(settle)

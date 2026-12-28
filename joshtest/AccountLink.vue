@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { register, verifyEmail } from '../src/api/auth'
 import http from '../src/api/http'
-import { emailAction } from './mode'
+import { emailAction, home } from './mode'
 
 const action = emailAction!
 const url = new URL(location.href)
@@ -43,7 +43,7 @@ async function submit() {
     if (verify) await verifyEmail(token!)
     else if (invite) await http.post('/viewers/accept', { token, name: name.value.trim(), password: password.value })
     else await http.post('/auth/reset-password', { token, new_password: password.value })
-    location.replace('/')
+    location.replace(home)
   } catch {
     error.value = signup ? 'Could not create your account. Check your email address or try signing in.' :
       forgot ? 'Could not send the request. Try again.' : 'Could not complete this request. Check the link or request a new one.'
@@ -72,7 +72,7 @@ onMounted(() => { if (verify) void submit() })
           </template>
           <p v-if="error" role="alert">{{ error }}</p>
           <button v-if="!sent" class="pill accent" :disabled="busy">{{ busy ? 'Please wait…' : title }}</button>
-          <a href="/">Return to Gene</a>
+          <a :href="home">Return to Gene</a>
         </form>
       </div>
     </main>

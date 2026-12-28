@@ -6,10 +6,12 @@ import 'vuetify/styles'
 import '@fontsource-variable/dm-sans'
 import './style.css'
 import App from './App.vue'
-import { testFamily, emailAction } from './mode'
+import { testFamily, emailAction, branch } from './mode'
+import Preview from './Preview.vue'
 import AccountLink from './AccountLink.vue'
 import { installTestFamily } from './demo/api'
 
 if (testFamily) installTestFamily()
 
-createApp(emailAction ? AccountLink : App).use(createPinia()).use(vuetify).mount('#app')
+const page = emailAction ? AccountLink : App
+createApp(branch ? Preview : page, branch ? { page } : undefined).use(createPinia()).use(vuetify).mount('#app')
