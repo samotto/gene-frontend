@@ -620,7 +620,7 @@ async function load(again = false) {
   wait('One moment…')
   try {
     const [profile, data] = await Promise.all([http.get<AuthUser>('/users/me'), fetchAllData()])
-    canSave = ['Owner', 'Admin'].includes(profile.data.role)
+    canSave = ['Owner', 'Editor'].includes(profile.data.role) || profile.data.role === 'Admin' && !profile.data.site_roles
     take(data)
   } catch (err) {
     const status = isAxiosError(err) ? err.response?.status : 0
