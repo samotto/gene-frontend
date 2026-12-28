@@ -141,7 +141,7 @@ defineExpose({ escape })
       </template>
       <label class="as-text"><span>The text {{ who }} will get from you</span><textarea v-model="text" name="ask-text" rows="3" :readonly="!sendable" /></label>
       <p v-if="problem" class="as-problem" role="alert">{{ problem }}</p>
-      <p v-if="!sendable" class="as-later"><b>This can’t be sent yet.</b> The link inside it doesn’t work until the account side of Gene is built.</p>
+      <p v-if="!sendable" class="as-later"><b>This can’t be sent yet.</b> Inviting people by text is coming soon. You can already text them a question.</p>
       <div v-else class="as-go">
         <button type="submit" class="pill accent" :disabled="busy"><i class="mdi mdi-message-outline" /> {{ busy ? 'One moment…' : 'Text it to ' + who }}</button>
         <p v-if="phone">To {{ phone }} <button type="button" @click="askNumber">Change</button></p>

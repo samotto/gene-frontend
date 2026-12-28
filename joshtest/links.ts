@@ -7,9 +7,11 @@ import { branch, testFamily } from './mode'
 /** Turn on only once the API has these routes and they've been tried. Until then a question to a real relative is
  * sent without a link, so that nobody can answer into nothing. */
 export const linksLive: boolean = false
-/** The buttons for texting someone. They stay off the main site until links work for real. */
-export const canText = branch === 'josh' || import.meta.env.DEV || linksLive
-export const linksWork = linksLive || testFamily && (branch === 'josh' || import.meta.env.DEV)
+/** The made-up family has working links only where the page they open is published. */
+const tryable = testFamily && (branch === 'josh' || import.meta.env.DEV)
+/** The buttons for texting someone: always for a real family, but not for made-up people nobody can text. */
+export const canText = !testFamily || tryable
+export const linksWork = linksLive && !testFamily || tryable
 
 export type Scope = 'answer' | 'simple' | 'full'
 /** Only a question carries `question`, `title` and `with_ids`. */
