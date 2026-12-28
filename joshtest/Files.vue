@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ACCEPT, asPhoto, contentUrl, deleteFile, failure, isImage, listFiles, size, updateFile, uploadFile, type FileItem } from './files'
+import { ACCEPT, asPhoto, contentUrl, deleteFile, failure, isImage, listFiles, noteOn, size, updateFile, uploadFile, type FileItem } from './files'
 import { storage } from './mode'
+import { hideNote, showNote } from './hover'
 
 const props = defineProps<{ personId: string, canEdit: boolean, photoId?: string }>()
 const emit = defineEmits<{ photo: [id: string] }>()
@@ -78,8 +79,16 @@ const big = ref('')
 const meta = reactive({ date: '', comment: '' })
 const busy = ref(false)
 const sure = ref(false)
+let dropping = false
 const note = ref('')
-watch(current, async item => {
+watch(current, async (item, before) => {
+  // Moving on or closing keeps what was typed about the last file.
+  if (before && before.id !== item?.id && props.canEdit && !dropping && items.value.some(f => f.id === before.id) && (meta.date !== (before.date ?? '') || meta.comment !== before.comment)) {
+    const { date, comment } = meta
+    updateFile(props.personId, before.id, date, comment)
+      .then(next => { items.value = items.value.map(f => f.id === before.id ? next : f) })
+      .catch(err => { problem.value = `Couldn’t save the note on ${before.filename}. ` + failure(err, '') })
+  }
   big.value = note.value = ''
   sure.value = false
   if (!item) return
@@ -114,14 +123,14 @@ async function remove() {
   const item = current.value
   if (!item) return
   if (!sure.value) return void (sure.value = true)
-  busy.value = true
+  busy.value = dropping = true
   try {
     await deleteFile(props.personId, item.id)
     if (item.id === props.photoId) emit('photo', '')
     const list = sorted.value, i = list.indexOf(item)
     openId.value = list[i + 1]?.id ?? list[i - 1]?.id ?? ''
     items.value = items.value.filter(f => f.id !== item.id)
-  } catch (err) { note.value = failure(err, 'Couldn’t delete.') } finally { busy.value = false }
+  } catch (err) { note.value = failure(err, 'Couldn’t delete.') } finally { busy.value = false; setTimeout(() => { dropping = false }) }
 }
 // A big picture is copied down to a small one first, so cards across the tree stay quick.
 async function useAsPhoto() {
@@ -134,7 +143,7 @@ async function useAsPhoto() {
     emit('photo', id)
   } catch (err) { note.value = failure(err, 'Couldn’t set the profile photo.') } finally { busy.value = false }
 }
-defineExpose({ added: (item: FileItem) => { items.value = [...items.value, item] } })
+defineExpose({ open: (id: string) => { if (items.value.some(f => f.id === id)) openId.value = id }, added: (item: FileItem) => { items.value = [...items.value, item] } })
 </script>
 
 <template>
@@ -173,7 +182,8 @@ defineExpose({ added: (item: FileItem) => { items.value = [...items.value, item]
       </button>
       <ul v-if="!shut[shelf.key]" class="file-list" :class="view">
         <li v-for="item in shelf.files" :key="item.id">
-          <button type="button" class="file" :title="item.filename" @click="openId = item.id">
+          <button type="button" class="file" :title="noteOn(item) ? undefined : item.filename" @click="openId = item.id"
+            @pointerenter="showNote($event, () => noteOn(item))" @pointerleave="hideNote" @pointerdown="hideNote">
             <span class="thumb" :ref="isImage(item) ? watchThumb : undefined" :data-id="item.id">
               <img v-if="thumbs[item.id]" :src="thumbs[item.id]" alt="" />
               <i v-else class="mdi" :class="isImage(item) ? 'mdi-image-outline' : 'mdi-file-pdf-box'" />

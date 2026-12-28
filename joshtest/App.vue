@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, watch } from 'vue'
+import { computed, ref, onBeforeUnmount, onMounted, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { login, logout, type AuthUser } from '../src/api/auth'
 import http from '../src/api/http'
@@ -15,6 +15,7 @@ import { useEdits, type Link, type LinkForm } from './edits'
 import { name, initials, tell, birthName } from './names'
 import { testFamily, otherTree, storage } from './mode'
 import { resetTestFamily } from './demo/api'
+import { tip } from './hover'
 import { lifetime, isoDate } from './timeline'
 
 const data = useDataStore()
@@ -32,6 +33,7 @@ const past = ref<string[]>([])
 const future = ref<string[]>([])
 const panel = ref<'people' | 'account' | null>(null)
 const drawer = ref<{ id: string | null, editing: boolean } | null>(null)
+const folder = ref<InstanceType<typeof PersonPanel>>()
 const relink = ref<Relink>()
 const query = ref('')
 const results = computed(() => data.persons
@@ -151,6 +153,27 @@ function edit(p?: Person) {
   panel.value = null
   drawer.value = { id: p?.id ?? null, editing: true }
 }
+// Closing plays the opening backwards, so the folder stays drawn until that has finished.
+const closing = ref(false)
+const folderOpen = computed(() => Boolean(drawer.value) && !closing.value)
+let closeTimer = 0
+function closeFolder() {
+  if (closing.value) return
+  closing.value = true
+  closeTimer = window.setTimeout(() => { drawer.value = null }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240)
+}
+watch(drawer, () => { clearTimeout(closeTimer); closing.value = false }, { flush: 'sync' })
+// Escape works wherever the focus is, and closes only the topmost thing.
+function escape(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || event.isComposing || panel.value || document.querySelector('.viewer')) return
+  if (quick.value) quick.value = undefined
+  else if (relink.value) relink.value = undefined
+  else if (folderOpen.value) folder.value?.escape()
+  else return
+  event.stopPropagation()
+}
+onMounted(() => window.addEventListener('keydown', escape, true))
+onBeforeUnmount(() => window.removeEventListener('keydown', escape, true))
 function center(p: Person) {
   if (p.id !== focus.value?.id) data.setSelectedPersonId(p.id)
 }
@@ -189,16 +212,17 @@ watch(() => data.persons, list => {
 
 <template>
   <v-app>
-    <main class="shell" :class="{ 'folder-open': drawer }">
+    <main class="shell" :class="{ 'folder-open': folderOpen }">
       <header class="toolbar">
-        <div class="brand">
+        <button class="brand" type="button" :disabled="!folderOpen" :title="folderOpen ? 'Back to the tree' : undefined" @click="folder?.leave('close')">
           <svg class="mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
             <path d="M7 10v3q0 5 5 5h12q5 0 5-5v-3M18 18v9" stroke="currentColor" stroke-width="2.6" />
             <g fill="currentColor"><circle cx="7" cy="8" r="5"/><circle cx="29" cy="8" r="5"/><circle cx="18" cy="28" r="5"/></g>
           </svg>
-          Gene<span v-if="testFamily" class="test-chip">Test family</span>
+          Gene<span v-if="folderOpen" class="sr-only">, back to the tree</span><span v-if="testFamily" class="test-chip">Test family</span>
           <svg class="slope" viewBox="0 0 90 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C43 0 41 60 90 60H0Z" /></svg>
-        </div>
+        </button>
+        <div id="folder-tabs" />
         <nav v-if="state === 'ready' && account">
           <template v-if="focus">
             <div class="travel">
@@ -248,7 +272,7 @@ watch(() => data.persons, list => {
           <button class="pill menu-toggle" :class="{ lit: menu }" aria-label="More" :aria-expanded="menu" @click="menu = !menu"><i class="mdi mdi-dots-horizontal" /></button>
         </nav>
       </header>
-      <div class="workspace">
+      <div class="workspace" :inert="folderOpen">
         <template v-if="state === 'ready' && focus">
           <h1 class="sr-only">Family tree</h1>
           <div v-if="editing" class="editbar">
@@ -322,11 +346,12 @@ watch(() => data.persons, list => {
         </template>
       </section>
     </v-dialog>
-    <PersonPanel v-if="drawer" :me="account?.name" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
-      @close="drawer = null" @open="open" @center="center" @relink="relink = $event" @created="created"
+    <PersonPanel v-if="drawer" ref="folder" :closing="closing" :me="account?.name" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
+      @close="closeFolder" @gone="drawer = null" @open="open" @center="center" @created="created"
       @add="quick = { ...$event, other: null }" />
     <LinkEditor v-if="relink" :key="relink.a.id + relink.b.id + relink.x" :request="relink" :tools="edits" @close="relink = undefined" />
     <QuickAdd v-if="quick" :key="quick.x + ':' + quick.y" :request="quick" :tools="edits" :busy="edits.busy.value" :error="edits.message.value"
       @submit="submitQuick" @create="createLone" @cancel="quick = undefined" />
+    <div v-if="tip.text" class="photo-note" :class="{ above: tip.above }" :style="{ left: tip.x + 'px', top: tip.y + 'px' }" role="tooltip"><p>{{ tip.text }}</p></div>
   </v-app>
 </template>

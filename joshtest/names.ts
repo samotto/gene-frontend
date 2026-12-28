@@ -5,6 +5,11 @@ export function name(person: Person) {
   return [person.first_name || person.nickname, person.last_name].filter(Boolean).join(' ') || 'Unnamed person'
 }
 
+/** The whole name, for the top of someone's own page. Cards and lists use the shorter `name`. */
+export function fullName(person: Person) {
+  return [person.first_name || person.nickname, person.middle_name, person.last_name].filter(Boolean).join(' ') || 'Unnamed person'
+}
+
 export function initials(label: string) {
   const parts = label.trim().split(/\s+/)
   return ((parts[0][0] || '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase()
