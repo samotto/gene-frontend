@@ -9,6 +9,7 @@ import type { Event, Person } from '../src/types/models'
 import Files from './Files.vue'
 import { ACCEPT, asPhoto, contentUrl, isImage, listFiles, shrink, uploadFile, failure, noteOn, type FileItem } from './files'
 import Avatar from './Avatar.vue'
+import { canAsk, invitesFor, loadAsks } from './asks'
 import Stories from './Stories.vue'
 import StoryPhoto from './StoryPhoto.vue'
 import EventFile from './EventFile.vue'
@@ -375,7 +376,12 @@ function escape() {
   else if (choosing.value) choosing.value = false
   else leave(editing.value ? 'reading' : 'close')
 }
-defineExpose({ escape, leave, readStory, show: (to: typeof tabs[number]) => { tab.value = to } })
+defineExpose({ escape, leave, readStory, show: (to: typeof tabs[number]) => { tab.value = to }, text })
+/** Opens the texting screen: straight to a question, or with the choice of what to send. */
+function text(how: { choose?: 'all' | 'invite', first?: string } = {}) { tab.value = 'Stories'; void nextTick(() => stories.value?.ask(how)) }
+/** The account someone already has from a texted invite, shown in place of "Invite". */
+const access = computed(() => { const i = person.value && invitesFor(person.value.id).find(i => i.status === 'joined'); return i ? (i.scope === 'simple' ? 'Simple account' : 'Full account') : 'Invite' })
+onMounted(loadAsks)
 const okDate = (text: string, original?: string) => stored(text, original) !== null
 const DATES = 'Check the date or choose between the two interpretations.'
 async function attempt(action: () => Promise<unknown>) {
@@ -561,6 +567,7 @@ watch(relatedFiles, list => {
           </template>
           <template v-else-if="person && tab === 'Details'">
             <button v-if="person.id !== focusId" type="button" class="circle" aria-label="Show on tree" title="Show on tree" @click="showOnTree"><i class="mdi mdi-crosshairs-gps" /></button>
+            <button v-if="canEdit && canAsk(person) && name(person) !== me" type="button" class="pill" @click="text({ choose: 'invite' })"><i class="mdi mdi-message-outline" />{{ access }}</button>
             <button v-if="canEdit" type="button" class="pill" @click="begin"><i class="mdi mdi-pencil-outline" />Edit</button>
           </template>
           <button type="button" class="circle close" aria-label="Close" title="Close" @click="leave('close')"><i class="mdi mdi-close" /></button>

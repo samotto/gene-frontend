@@ -1425,3 +1425,42 @@ button.nw-add:hover { background: #d3dff8; }
   .nw-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .new-story, .nw-lead, .nw-rest button { transition: none; } }
+
+/* Texting someone a question or an invite */
+.as-card { display: flex; align-items: center; gap: 14px; width: 100%; max-width: 640px; margin-top: 22px; padding: 18px 20px; border-radius: 4px 18px 18px 18px; background: var(--blue); color: white; text-align: left; }
+.as-card:hover { background: #104bcf; }
+.as-card b { flex: 1; font-size: 22px; font-weight: 600; line-height: 1.1; letter-spacing: -.04em; }
+.as-card small { display: block; margin-top: 5px; font-size: 16px; font-weight: 500; line-height: 1.3; letter-spacing: -.01em; }
+.as-card .mdi { font-size: 26px; }
+.st-shelf ul.as-waiting { grid-template-columns: minmax(0, 1fr); max-width: 640px; gap: 0; margin-top: 14px; }
+.as-waiting li { padding: 14px 0; border-bottom: 1px solid #2426241f; }
+.as-waiting strong { display: block; font-size: 18px; font-weight: 600; line-height: 1.2; letter-spacing: -.03em; }
+.as-waiting small { display: block; margin: 4px 0 10px; font-size: 15px; }
+.as .st-sheet { align-content: start; gap: 24px; width: 100%; max-width: calc(680px + 2 * var(--pad)); }
+.as h2:focus { outline: 0; }
+.as .as-q, .as .as-text { display: block; }
+.as label > span:not(.sr-only) { display: block; margin-bottom: 6px; font-size: 16px; font-weight: 540; color: #555852; }
+.pf .drawer .as .as-q textarea { width: 100%; margin: 0; padding: 0 0 8px; border: 0; border-bottom: 3px solid var(--blue); border-radius: 0; background: none; color: var(--blue); font-size: clamp(27px, 3.4cqw, 38px); font-weight: 600; line-height: 1.1; letter-spacing: -.05em; resize: none; field-sizing: content; }
+.pf .drawer .as .as-text textarea { width: 100%; margin: 0; padding: 14px 16px; border: 0; border-radius: 18px 18px 4px 18px; background: #eeeee8; font-size: 17px; line-height: 1.4; resize: none; field-sizing: content; min-height: 80px; }
+.as-ideas { margin-top: -10px; }
+.as-go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.as-go .pill { min-height: 46px; padding-inline: 20px; font-size: 17px; }
+.as-go p { font-size: 15px; }
+.as-go p button { min-height: 32px; padding: 0 4px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.as-note { max-width: 34em; font-size: 17px; line-height: 1.4; }
+.as-problem { color: #a3210f; font-weight: 600; }
+.pf .drawer .as .as-phone input { width: 100%; max-width: 380px; height: 62px; margin: 0; padding: 0 18px; border: 2px solid #6a6d66; border-radius: 4px 16px 16px 16px; background: white; font-size: 26px; font-weight: 600; letter-spacing: -.03em; }
+.pf .drawer .as .as-phone input:focus { outline: 0; border-color: var(--blue); }
+.as-kinds { display: grid; gap: 10px; }
+.as-kinds button { position: relative; padding: 17px 54px 18px 20px; border-radius: 4px 18px 18px 18px; background: #eeeee8; text-align: left; }
+.as-kinds button:first-child:not(:nth-last-child(2)) { background: var(--blue); color: white; }
+.as-kinds strong { display: block; font-size: 22px; font-weight: 600; line-height: 1.1; letter-spacing: -.04em; }
+.as-kinds small { display: block; margin-top: 6px; font-size: 16px; line-height: 1.35; }
+.as-kinds em { display: block; margin-top: 8px; font-size: 15px; font-style: normal; font-weight: 640; }
+.as-kinds .mdi { position: absolute; top: 50%; right: 18px; translate: 0 -50%; font-size: 24px; }
+.as-invites { margin: 0; padding: 0; list-style: none; }
+.as-invites li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #2426241f; font-size: 16px; }
+.as-later { max-width: 34em; padding: 14px 16px; border-radius: 4px 16px 16px 16px; box-shadow: inset 0 0 0 1px #24262440; font-size: 16.5px; line-height: 1.4; }
+.nw-ask .nw-else { min-height: 40px; margin-top: 8px; font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.as-go a.pill { text-decoration: none; }
+.toolbar .more > .pill { white-space: nowrap; }

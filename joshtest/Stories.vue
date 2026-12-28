@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useDataStore } from '../src/stores/data'
 import type { Person } from '../src/types/models'
 import Avatar from './Avatar.vue'
+import Ask from './Ask.vue'
+import { asksFor, canAsk, dropAsk, loadAsks, question, type Ask as Asked } from './asks'
+import { linksWork } from './links'
 import Inline from './Inline.vue'
 import PersonPick from './PersonPick.vue'
 import StoryPhoto from './StoryPhoto.vue'
@@ -40,12 +43,49 @@ const photos = computed(() => (view.value?.photos ?? []).filter(id => !missing.h
 /** A sentence or two is set larger, so a very short story still looks finished. */
 const brief = computed(() => (view.value?.text.length ?? 0) < 180)
 const sheet = ref<HTMLElement>()
-watch(() => !!view.value, on => { reading.value = on })
+
+// ---- Asking them for one, by text ----
+/** The question being written, if any. `again` is one already sent. */
+const query = ref<{ again?: Asked, choose?: 'all' | 'invite', first?: string }>()
+const askView = ref<InstanceType<typeof Ask>>()
+const askable = computed(() => props.canEdit && canAsk(props.person) && name(props.person) !== props.me)
+const waiting = computed(() => askable.value ? asksFor(props.person.id) : [])
+/** The sent question that the story being written answers. */
+let answering = ''
+function ask(how: NonNullable<typeof query.value> = {}) {
+  if (dirty.value || !askable.value) return
+  draft.value = undefined
+  openId.value = ''
+  query.value = how
+}
+function answer(a: Asked) {
+  begin({ id: crypto.randomUUID(), title: a.title, by: name(props.person), date: '', with: [...a.with], text: '', photos: [], ...(props.me ? { asked: { by: props.me, question: question(a.ask) } } : {}) })
+  answering = a.id
+  nextTick(() => sheet.value?.querySelector<HTMLElement>('[data-name="story-text"]')?.focus())
+}
+const unasking = ref('')
+async function unask(a: Asked) {
+  if (a.status === 'waiting' && unasking.value !== a.id) return void (unasking.value = a.id)
+  await dropAsk(a.id).catch(() => {})
+  unasking.value = ''
+}
+const days = (at: string) => { const n = Math.floor((Date.now() - Date.parse(at)) / 864e5); return n < 1 ? 'today' : n < 2 ? 'yesterday' : n + ' days ago' }
+// An answer can arrive while this page is open, usually while the reader is in another app.
+async function look() {
+  if (!linksWork || !askable.value || document.visibilityState !== 'visible') return
+  const before = waiting.value.length
+  await loadAsks()
+  if (waiting.value.length < before && !draft.value) await data.loadAllData().catch(() => {})
+}
+onMounted(() => { void look(); document.addEventListener('visibilitychange', look); window.addEventListener('focus', look) })
+onBeforeUnmount(() => { document.removeEventListener('visibilitychange', look); window.removeEventListener('focus', look) })
+
+watch(() => !!view.value || !!query.value, on => { reading.value = on })
 const top = () => nextTick(() => { sheet.value?.scrollTo(0, 0); sheet.value?.focus({ preventScroll: true }) })
 function open(id: string, source: 'shelf' | 'details' | 'news' = 'shelf') {
   // A story still being written is never thrown away by opening another.
   if (dirty.value) return
-  draft.value = undefined
+  draft.value = query.value = undefined
   if (!view.value) from.value = source
   openId.value = id
   markRead(id)
@@ -72,6 +112,7 @@ const mark = () => JSON.stringify(draft.value ?? null)
 watch(() => mark(), now => { dirty.value = !!draft.value && now !== before; problem.value = '' }, { flush: 'sync' })
 function begin(story: Draft) {
   before = JSON.stringify(story)
+  answering = ''
   draft.value = story
   problem.value = ''
   asking.value = sure.value = false
@@ -104,6 +145,8 @@ async function save() {
   const story: Story = { id: d.id, title, date: known ? d.date : new Date().toISOString(), text, ...(d.asked ? { asked: d.asked } : {}), ...(d.by.trim() ? { by: d.by.trim() } : {}), ...(d.with.length ? { with: d.with } : {}), ...(d.photos.length ? { photos: d.photos } : {}), ...(d.quiet ? { quiet: true } : {}), ...(d.event ? { event: d.event } : {}) }
   const list = storiesOn(owner.value)
   if (!await keep(list.some(s => s.id === d.id) ? list.map(s => s.id === d.id ? story : s) : [...list, story])) return
+  if (answering) await dropAsk(answering).catch(() => {})
+  answering = ''
   fresh.value = ''
   openId.value = d.id
   markRead(d.id)
@@ -171,6 +214,10 @@ watch(openId, () => { sent.value = '' })
 
 /** Steps back one thing. False means there was nothing here to step back from. */
 function escape() {
+  if (query.value) {
+    if (!askView.value?.escape()) query.value = undefined
+    return true
+  }
   if (!view.value) return false
   if (asking.value) asking.value = false
   else if (choosing.value) choosing.value = false
@@ -178,13 +225,25 @@ function escape() {
   else shut()
   return true
 }
-defineExpose({ open, escape })
+defineExpose({ open, escape, ask })
 </script>
 
 <template>
-  <div v-if="!view" class="st-shelf">
+  <Ask v-if="query" ref="askView" :person="person" :me="me" :again="query.again" :choose="query.choose" :first="query.first" @done="query = undefined" />
+  <div v-else-if="!view" class="st-shelf">
     <h2>{{ first(person) }}’s stories</h2>
     <p>{{ told.length ? told.length + (told.length === 1 ? ' story' : ' stories') + ' so far' : 'Nobody has told one yet' }}</p>
+    <button v-if="askable" type="button" class="as-card" @click="ask()"><b>Ask {{ first(person) }} for a story<small>Text a question. No account needed.</small></b><i class="mdi mdi-message-outline" /></button>
+    <ul v-if="waiting.length" class="as-waiting" aria-label="Questions you sent">
+      <li v-for="a in waiting" :key="a.id">
+        <p><strong>You asked {{ first(person) }} for the story of {{ a.ask }}</strong><small>{{ a.status === 'declined' ? first(person) + ' would rather not tell this one' : 'Sent ' + days(a.at) + '. No answer yet.' }}</small></p>
+        <div class="st-row">
+          <button v-if="a.status === 'waiting'" type="button" class="pill accent" @click="answer(a)">Add {{ first(person) }}’s answer</button>
+          <button v-if="a.status === 'waiting'" type="button" class="pill" @click="ask({ again: a })">Text again</button>
+          <button type="button" class="pill" @click="unask(a)">{{ a.status === 'declined' ? 'OK' : unasking === a.id ? 'Yes, take it back' : 'Cancel' }}</button>
+        </div>
+      </li>
+    </ul>
     <ul>
       <li v-for="{ story, owner: o } in told" :key="story.id">
         <button type="button" class="st-cover" :class="{ pictured: cover(story) }" @click="open(story.id)">
