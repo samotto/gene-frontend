@@ -24,6 +24,9 @@ export function around(me: Person, people: Person[], events: Event[]): Someone[]
     if (label === 'Grandparent') return as('other', 6, say(p.id, 'grandfather', 'grandmother', 'grandparent'))
     if (label === 'Niece / nephew') return as('other', 6, say(p.id, 'nephew', 'niece', 'niece or nephew'))
     if (label === 'Former spouse') return as('other', 8, 'You were married')
+    const pair = { 'Sibling-in-law': ['brother-in-law', 'sister-in-law'], 'Parent-in-law': ['father-in-law', 'mother-in-law'], 'Child-in-law': ['son-in-law', 'daughter-in-law'],
+      Stepchild: ['stepson', 'stepdaughter'], Stepparent: ['stepfather', 'stepmother'], 'Aunt / uncle': ['uncle', 'aunt'] }[label]
+    if (pair) return as('other', 7, say(p.id, pair[0], pair[1], pair.join(' or ')))
     return as('other', 7, !label ? 'In the family' : label === 'By marriage' ? 'Married into the family' : 'Your ' + label.toLowerCase().replace(' / ', ' or '))
   })
   // A child who died very young, or someone who died before this person was born, needs a different question.

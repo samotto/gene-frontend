@@ -7,14 +7,15 @@ import './style.css'
 import http from '../../src/api/http'
 import { login, type AuthUser } from '../../src/api/auth'
 import { fetchAllData } from '../../src/api/data'
-import type { Event, Person } from '../../src/types/models'
-import { contentUrl } from '../files'
+import type { Event, Location, Person } from '../../src/types/models'
+import { contentUrl, isImage, listFiles, noteOn, type FileItem } from '../files'
 import { matches } from '../kin'
 import { name } from '../names'
 import { installTestFamily } from '../demo/api'
-import { allStories, heading, type Told } from '../stories'
+import { allStories, heading, toldAbout, type Told } from '../stories'
 import { around, questions, search, short, type Someone } from './family'
 import { canListen, listen } from './listen'
+import { faceTile, familyBody, personScreen, whose } from './see'
 import { savePicture, saveStory, type Work } from './save'
 
 const test = new URLSearchParams(location.search).has('test')
@@ -23,8 +24,11 @@ if (test) installTestFamily()
 const wanted = test ? 'peggy' : /([a-z]+)test\/?(?:index\.html)?$/i.exec(location.pathname)?.[1]?.toLowerCase() ?? ''
 
 type Task = 'story' | 'photo' | 'read'
+type Folder = Task | 'see'
 /** `over` means it is saved to the family. `me` is who was using the page. */
-interface Draft extends Work { id: number, kind: Task, me?: string, step?: string, over?: boolean, who?: string[], q?: string, title?: string, asked?: boolean, read?: string }
+interface Draft extends Work { id: number, kind: Task, me?: string, step?: string, over?: boolean, who?: string[], q?: string, title?: string, asked?: boolean, read?: string
+  /** The person whose simplified view this was started from, to go back to. */
+  from?: string }
 interface State { n: number, drafts: Draft[], cur: number | null, me: string }
 const fresh = (): State => ({ n: 0, drafts: [], cur: null, me: '' })
 
@@ -40,9 +44,10 @@ const icon = {
   cam: svg('<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.500"/>'),
 }
 const swoop = '<svg class="s" viewBox="0 0 90 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C43 0 41 60 90 60H0Z"/></svg>'
-const tasks: Record<Task, { tab: string, label: string, note: string, icon: string }> = {
+const tasks: Record<Folder, { tab: string, label: string, note: string, icon: string }> = {
   story: { tab: 'Stories', label: 'Tell a story', note: 'Just talk. We’ll write it down.', icon: icon.story },
   photo: { tab: 'Pictures', label: 'Add a picture', note: 'Photos, letters, old papers.', icon: icon.photo },
+  see: { tab: 'Family', label: 'See your family', note: 'Faces, and who’s who.', icon: icon.person },
   read: { tab: 'Read', label: 'Read a family story', note: 'See what the others told.', icon: icon.read },
 }
 
@@ -54,9 +59,9 @@ try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } c
 for (const d of state.drafts) if (d.over && !d.kept) { d.over = false; d.step = d.kind === 'photo' ? 'photo-who' : 'story-check' }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* no room: it stays in memory until saved */ } }
 const draft = () => state.drafts.find(d => d.id === state.cur)
-const worth = (d: Draft) => d.kind === 'story' ? d.text || d.who?.length : d.kind === 'photo' ? d.img : false
+const worth = (d: Draft) => d.kind === 'story' ? d.text || d.who?.length && !d.from : d.kind === 'photo' ? d.img : false
 
-let people: Person[] = [], events: Event[] = [], kin: Someone[] = [], told: Told[] = [], canSave = false, busy = false, me: Person | undefined
+let people: Person[] = [], events: Event[] = [], places: Location[] = [], kin: Someone[] = [], told: Told[] = [], canSave = false, busy = false, me: Person | undefined
 const myName = () => me ? short(me) : ''
 const someone = (id = ''): Someone => kin.find(p => p.id === id) ?? { id, name: id.replace(/^new:/, ''), rel: 'Not in Gene yet', kind: 'other', rank: 999 }
 const mine = (id?: string) => !!me && id === me.id
@@ -64,12 +69,13 @@ const cap = (t: string) => t.trim().replace(/(^|\s)\p{Ll}/gu, c => c.toUpperCase
 const titled = (d: Draft) => d.title || (mine(d.who?.[0]) ? myName() : someone(d.who?.[0]).name)
 
 interface Readable { id: string, title: string, by: string, text: string, about?: string, photo?: { owner: string, id: string } }
-const shelf = (): Readable[] => [
-  ...told.map(({ story, owner }) => ({ id: story.id, title: heading(story), by: me && story.by === name(me) ? 'You' : story.by ?? '', text: story.text, about: owner.id, photo: story.photos?.[0] ? { owner: owner.id, id: story.photos[0] } : undefined })),
+const shelf = (from?: string): Readable[] => [
+  ...(from ? toldAbout(from, people) : told).map(({ story, owner }) => ({ id: story.id, title: heading(story), by: me && story.by === name(me) ? 'You' : story.by ?? '', text: story.text, about: owner.id, photo: story.photos?.[0] ? { owner: owner.id, id: story.photos[0] } : undefined })),
 ]
 
 // Moving around. Every screen has its own #name, so the device's own back button works too.
 let msg = '', other = false, typing = false, find = '', shown = ''
+let trail: string[] = []
 function go(step: string) {
   const d = draft()
   if (d && step.startsWith(d.kind + '-')) d.step = step
@@ -162,9 +168,9 @@ const screens: Record<string, (d: Draft) => string> = {
     const about = open && (open.kind === 'photo' ? 'adding your picture' : mine(open.who?.[0]) ? 'your story about yourself' : 'your story about ' + someone(open.who?.[0]).name)
     const top = open ? ask('resume:' + open.id, 'You stopped partway.', esc('Finish ' + about)) : showAsk() ? ask('answer', 'A question for you:', esc(waiting().q)) : ''
     const none = !shelf().length
-    return `<main class="home"><div class="hi"><p>Hello, ${esc(myName())}.</p><h1 tabindex="-1">What would you like to do?</h1></div>${top}<div class="stack">${(Object.keys(tasks) as Task[]).map(k => {
+    return `<main class="home"><div class="hi"><p>Hello, ${esc(myName())}.</p><h1 tabindex="-1">What would you like to do?</h1></div>${top}<div class="stack">${(Object.keys(tasks) as Folder[]).map(k => {
       const t = tasks[k], note = k === 'read' && none ? 'Nobody has told one yet.' : t.note
-      return `<button class="f" data-do="start:${k}" aria-label="${t.label}. ${note}"><span class="tab">${t.icon}${t.tab}${swoop}</span><span class="face"><span><b>${t.label}</b><small>${note}</small></span><span class="go">${icon.right}</span></span></button>`
+      return `<button class="f" data-do="${k === 'see' ? 'go:see' : 'start:' + k}" aria-label="${t.label}. ${note}"><span class="tab">${t.icon}${t.tab}${swoop}</span><span class="face"><span><b>${t.label}</b><small>${note}</small></span><span class="go">${icon.right}</span></span></button>`
     }).join('')}</div><p class="mock">${test ? 'A made-up family. Nothing here is real.' : `What you add is saved for the family, from ${esc(myName())}.`} <button data-do="go:hello-who">Not ${esc(myName())}?</button></p></main>`
   },
   hello: () => alone({ h: `Hello. Is this ${esc(myName())}?`, body: `<div class="many">${btn('yes', `Yes, I’m ${esc(myName())}`, 'blue')}${btn('go:hello-who', 'No')}</div>` }),
@@ -174,16 +180,16 @@ const screens: Record<string, (d: Draft) => string> = {
   'story-tell'(d) {
     const p = someone(d.who?.[0])
     return step(d, { h: esc(d.q || (p.kind === 'self' ? 'What would you like to tell us?' : `What would you like to say about ${p.name}?`)), lead: typing ? '' : 'Take as long as you like. You can fix it after.',
-      body: talkBox(d, d.asked || d.q && questions(p, myName()).length < 2 ? '' : btn('idea', d.q ? 'Ask me another' : 'Ask me a question')), bar: back(d.asked ? 'home' : 'story-who') + (typing || !canListen() || d.text ? next('textNext', d.text?.trim()) : '') })
+      body: talkBox(d, d.asked || d.q && questions(p, myName()).length < 2 ? '' : btn('idea', d.q ? 'Ask me another' : 'Ask me a question')), bar: (d.from ? btn('back', 'Back', '', icon.left) : back(d.asked ? 'home' : 'story-who')) + (typing || !canListen() || d.text ? next('textNext', d.text?.trim()) : '') })
   },
   'story-check': d => step(d, { h: 'Here is your story. Is it right?', body: words(d), bar: back('story-tell') + next('textKeep:story-picture', d.text?.trim(), 'Keep it') }),
   'story-picture': d => step(d, d.img ? { h: 'Is this the right picture?', body: `<img class="shot" src="${esc(d.img)}" alt="The picture you chose">`, bar: btn('noimg', 'Try another') + next('finish', 1, 'Yes') }
     : { h: 'Do you have a picture to go with it?', body: getPicture() + `<div class="many" style="margin-top:14px">${btn('finish', 'No, that’s all', 'line')}</div>`, bar: back('story-check') }),
   'story-done': d => step(d, { h: `Thank you, ${esc(myName())}. Your story is saved.`, lead: 'Your family can read it now.',
-    body: `<div class="card ${d.img ? 'pic' : ''}">${d.img ? `<img src="${esc(d.img)}" alt="">` : ''}<div><b>The story of ${esc(titled(d))}</b><p>${esc(d.text)}</p></div></div>` + change('story-check'), bar: btn('go:home', 'I’m finished') + btn('start:story', 'Tell another', 'blue') }),
+    body: `<div class="card ${d.img ? 'pic' : ''}">${d.img ? `<img src="${esc(d.img)}" alt="">` : ''}<div><b>The story of ${esc(titled(d))}</b><p>${esc(d.text)}</p></div></div>` + change('story-check'), bar: btn(d.from ? 'go:see-' + d.from : 'go:home', 'I’m finished') + btn('start:story', 'Tell another', 'blue') }),
 
   'photo-get': d => step(d, { h: d.img ? 'Can you see it clearly?' : 'Let’s get your picture.', lead: d.img ? '' : 'For a letter or an old photo, lay it flat near a window.',
-    body: d.img ? `<img class="shot" src="${esc(d.img)}" alt="The picture you chose">` : getPicture(), bar: d.img ? btn('noimg', 'Try again') + next('go:photo-who', 1, 'Yes') : back('home') }),
+    body: d.img ? `<img class="shot" src="${esc(d.img)}" alt="The picture you chose">` : getPicture(), bar: d.img ? btn('noimg', 'Try again') + next('go:photo-who', 1, 'Yes') : d.from ? btn('back', 'Back', '', icon.left) : back('home') }),
   'photo-who'(d) {
     const w = d.who ?? [], lost = w.includes('?')
     return step(d, { h: 'Who is in it, or whose is it?', lead: 'Tap everyone you know.', body: pickFrom(w, `<li><button data-pick="?" aria-pressed="${lost}"><i aria-hidden="true">${lost ? icon.check : '?'}</i><span><b>I don’t know</b></span></button></li>`), bar: back('photo-get') + next('whoNext', w.length) })
@@ -193,21 +199,21 @@ const screens: Record<string, (d: Draft) => string> = {
   'photo-done'(d) {
     const w = d.kept?.owner
     return step(d, { h: `Thank you, ${esc(myName())}. Your picture is saved.`, lead: mine(w) ? 'It’s on your own page.' : `It’s on ${esc(someone(w).name)}’s page.`,
-      body: `<div class="card pic"><img src="${esc(d.img)}" alt="Your picture">${d.text ? `<div><p style="margin:0">${esc(d.text)}</p></div>` : ''}</div>` + change('photo-who'), bar: btn('go:home', 'I’m finished') + btn('start:photo', 'Add another', 'blue') })
+      body: `<div class="card pic"><img src="${esc(d.img)}" alt="Your picture">${d.text ? `<div><p style="margin:0">${esc(d.text)}</p></div>` : ''}</div>` + change('photo-who'), bar: btn(d.from ? 'go:see-' + d.from : 'go:home', 'I’m finished') + btn('start:photo', 'Add another', 'blue') })
   },
 
   'read-list'(d) {
-    const all = shelf()
-    return all.length ? step(d, { h: 'Which story would you like?', body: `<ul class="shelf">${all.map(s => `<li><button class="${s.photo ? 'pic' : ''}" data-do="open:${esc(s.id)}">${picture(s)}<b>${esc(s.title)}</b><small>${s.by ? 'Told by ' + esc(s.by === 'You' ? 'you' : s.by) : 'A family story'}</small></button></li>`).join('')}</ul>`, bar: back('home') })
+    const all = shelf(d.from)
+    return all.length ? step(d, { h: d.from ? (mine(d.from) ? 'Stories about you' : 'Stories about ' + esc(someone(d.from).name)) : 'Which story would you like?', body: `<ul class="shelf">${all.map(s => `<li><button class="${s.photo ? 'pic' : ''}" data-do="open:${esc(s.id)}">${picture(s)}<b>${esc(s.title)}</b><small>${s.by ? 'Told by ' + esc(s.by === 'You' ? 'you' : s.by) : 'A family story'}</small></button></li>`).join('')}</ul>`, bar: d.from ? btn('back', 'Back', '', icon.left) : back('home') })
       : step(d, { h: 'Nobody has told a story yet.', lead: 'You could be the first. It can be a small one.', body: `<div class="many">${btn('start:story', 'Tell a story', 'blue', icon.story)}</div>`, bar: back('home') })
   },
   'read-one'(d) {
-    const all = shelf(), i = all.findIndex(s => s.id === d.read), s = all[i]
+    const all = shelf(d.from), i = all.findIndex(s => s.id === d.read), s = all[i]
     if (!s) return screens['read-list'](d)
     const p = someone(s.about)
     return step(d, { h: esc(s.title), lead: s.by ? 'Told by ' + esc(s.by === 'You' ? 'you' : s.by) : '',
       body: `${s.photo ? `<div class="big">${picture(s)}</div>` : ''}<p class="words">${esc(s.text)}</p>${speaks ? `<div class="or" style="margin-top:24px">${btn('aloud', 'Read it to me', '', icon.ear)}</div>` : ''}<div class="mind"><b>Does it remind you of something?</b>${btn('remind:' + (s.about ?? ''), mine(s.about) ? 'Tell another story' : 'Tell a story about ' + esc(p.name), 'blue')}</div>`,
-      bar: btn('go:read-list', 'All stories', '', icon.left) + (all.length > 1 ? next('open:' + all[(i + 1) % all.length].id, 1) : '') })
+      bar: (d.from ? btn('back', 'Back', '', icon.left) : btn('go:read-list', 'All stories', '', icon.left)) + (all.length > 1 ? next('open:' + all[(i + 1) % all.length].id, 1) : '') })
   },
 }
 const picture = (s: Readable) => s.photo ? `<span class="ph" data-face="${esc(s.photo.owner)}/${esc(s.photo.id)}"></span>` : ''
@@ -218,7 +224,7 @@ const mes = () => search(find, people.filter(p => !p.dod).map((p): Someone => ({
 function faces() {
   for (const el of app.querySelectorAll<HTMLElement>('[data-face]')) {
     const [owner, id] = el.dataset.face!.split('/')
-    contentUrl(owner, id).then(url => { el.style.backgroundImage = `url(${url})`; if (el.tagName === 'I') el.textContent = '' }).catch(() => { if (el.tagName !== 'I') el.remove() })
+    contentUrl(owner, id).then(url => { el.style.backgroundImage = `url(${url})`; if (el.matches('i,.pf')) el.textContent = '' }).catch(() => { if (!el.matches('i,.pf')) el.remove() })
   }
 }
 
@@ -252,8 +258,8 @@ function aloud(text: string) {
   speechSynthesis.speak(u)
 }
 
-function take(data: { persons: Person[], events: Event[] }) {
-  people = data.persons; events = data.events
+function take(data: { persons: Person[], events: Event[], locations: Location[] }) {
+  people = data.persons; events = data.events; places = data.locations; files.clear()
   told = allStories(people)
   const now = people.find(p => p.id === me?.id)
   if (now) be(now)
@@ -315,6 +321,7 @@ app.addEventListener('click', e => {
 app.addEventListener('input', e => {
   const t = e.target as HTMLInputElement
   if (t.id === 'find') { find = t.value; document.getElementById('found')!.innerHTML = found(draft()!.who ?? []); return faces() }
+  if (t.id === 'seek') { find = t.value; document.getElementById('seen')!.innerHTML = seen(); return faces() }
   if (t.id === 'who') { find = t.value; document.getElementById('mes')!.innerHTML = mes(); return faces() }
   if (t.id !== 'text') return
   keep()
@@ -322,7 +329,7 @@ app.addEventListener('input', e => {
   forward?.classList.toggle('blue', !!t.value.trim())
   forward?.classList.toggle('off', !t.value.trim())
 })
-app.addEventListener('keydown', e => { const t = e.target as HTMLElement; if (e.key === 'Enter' && /^(find|who)$/.test(t.id)) { e.preventDefault(); t.blur() } })
+app.addEventListener('keydown', e => { const t = e.target as HTMLElement; if (e.key === 'Enter' && /^(find|who|seek)$/.test(t.id)) { e.preventDefault(); t.blur() } })
 file.addEventListener('change', async () => {
   const f = file.files?.[0], d = draft()
   file.value = ''
@@ -350,10 +357,11 @@ function draw(still = false) {
   if (!me) s = 'hello-who'
   else if (s !== 'hello-who') {
     if (!state.me) s = 'hello'
+    else if (kind === 'see' || kind === 'kin' || kind === 'pics') return look(s, still)
     else if (!screens[s] || kind === 'hello') s = 'home'
     else if (s !== 'home') {
       const first = ['story-who', 'photo-get', 'read-list'].includes(s)
-      if (!d || d.kind !== kind || !first && kind !== 'read' && !worth(d)) s = 'home'
+      if (!d || d.kind !== kind || !first && kind !== 'read' && !worth(d) && !d.from) s = 'home'
       else if (s.endsWith('-done') && !d.over) s = kind + '-check'
     }
   }
@@ -363,7 +371,52 @@ function draw(still = false) {
   faces()
   if (still) { if (box()) box()!.style.animation = 'none' } else { app.querySelector('h1')!.focus({ preventScroll: true }); scrollTo(0, 0) }
 }
-addEventListener('hashchange', () => { msg = ''; other = false; find = ''; draw() })
+// The simplified view of one person, their family and their pictures. Only looking: nothing here is saved.
+const parts = { esc, icon, btn }
+const files = new Map<string, FileItem[]>()
+/** The pictures on someone's page other than their profile photo, and the ones cut from it. */
+const pictures = (p: Someone) => (files.get(p.id) ?? []).filter(f => isImage(f) && f.id !== p.person?.photo_id && !/ \(profile\)\.jpg$/.test(f.filename))
+function seen() {
+  const typed = find.trim(), hits = search(find, kin, people)
+  const near = [...kin.filter(p => p.kind !== 'self').slice(0, 11), kin[0]]
+  return (typed ? hits.slice(0, 40) : near).map(p => faceTile(p, myName(), parts)).join('') || '<li>Nobody by that name.</li>'
+}
+function look(s: string, still: boolean) {
+  const [, kind, at, id] = /^(see|kin|pics)(?:-(\d+)(?=-.*-.*-.*-.*-))?-?(.*)$/.exec(s)!, p = kin.find(k => k.id === id)
+  const screen = (h: string, body: string, bar: string, cls: string) => `<div class="step see ${cls}"><div class="top"><div class="tab">${icon.person}Family${swoop}</div><button class="stop" data-do="go:home">Close</button></div><main class="sheet"><div class="q"><h1 tabindex="-1">${h}</h1>${body}</div><div class="bar">${bar}</div></main></div>`
+  shown = s
+  if (!p?.person) app.innerHTML = screen('Who would you like to see?', `<ul class="tiles" id="seen">${seen()}</ul><label for="seek">Looking for someone else?<input type="text" id="seek" value="${esc(find)}" placeholder="Type their name" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label>`, back('home'), 'all')
+  else if (kind === 'kin') app.innerHTML = screen(mine(p.id) ? 'Your family' : esc(whose(p.name)) + ' family', familyBody(p, myName(), kin, events, parts), btn('back', 'Back', '', icon.left), 'kin')
+  else {
+    const pics = pictures(p), i = Number(at ?? 0) % (pics.length || 1), f = pics[i]
+    if (kind === 'pics' && f) app.innerHTML = screen(pics.length > 1 ? `Picture ${i + 1} of ${pics.length}` : 'One picture', `<div class="big one"><span class="ph" data-face="${esc(p.id)}/${esc(f.id)}"></span></div>${noteOn(f) ? `<p class="words">${esc(noteOn(f))}</p>` : ''}`, btn('back', 'Back', '', icon.left) + (pics.length > 1 ? next(`turn:${(i + 1) % pics.length}-${p.id}`, 1, 'Next picture') : ''), 'pics')
+    else app.innerHTML = personScreen({ p, me: myName(), kin, events, places, told: toldAbout(p.id, people), pictures: pics, question: questions(p, myName())[0][0] }, parts)
+    if (!files.has(p.id)) {
+      files.set(p.id, [])
+      listFiles(p.id).then(all => { files.set(p.id, all); if (shown === s && pictures(p).length) look(s, true) }).catch(() => files.delete(p.id))
+    }
+  }
+  faces()
+  if (still) for (const el of app.querySelectorAll<HTMLElement>('.q,.who')) el.style.animation = 'none'
+  else { app.querySelector('h1')!.focus({ preventScroll: true }); scrollTo(0, 0) }
+}
+acts.see = id => go('see-' + id)
+acts.kin = id => go('kin-' + id)
+acts.pics = id => go('pics-0-' + id)
+// Turning to the next picture replaces this one, so that the device's back button leaves the pictures at once.
+acts.turn = to => location.replace('#pics-' + to)
+acts.add = id => start('photo', { who: [id], from: id })
+acts.tell = id => { const [q, title] = questions(someone(id), myName())[0]; start('story', { who: [id], from: id, ...(toldAbout(id, people).length ? {} : { q, title }) }, 'story-tell') }
+acts.told = id => { const all = shelf(id); start('read', { from: id, read: all[0]?.id }, all.length > 1 ? 'read-list' : 'read-one') }
+acts.back = () => { if (trail.length > 1) history.back(); else go(draft()?.from ? 'see-' + draft()!.from : 'see') }
+/** Where the reader has been since the first screen, so Back retraces the people they looked at. */
+function walk() {
+  const s = location.hash.slice(1) || 'home'
+  if (s === 'home') trail = []
+  else if (trail.at(-2) === s) trail.pop()
+  else if (trail.at(-1) !== s) { if (s.startsWith('pics-') && trail.at(-1)?.startsWith('pics-')) trail.pop(); trail.push(s) }
+}
+addEventListener('hashchange', () => { walk(); msg = ''; other = false; find = ''; draw() })
 
 const wait = (h: string, body = '', lead = '') => { app.innerHTML = alone({ h, body, lead }) }
 function signIn(problem = '') {
