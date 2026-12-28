@@ -1267,4 +1267,5 @@ span.date { font-size: .96em; }
 .identity .date { letter-spacing: -.03em; }
 .roster .names .date { flex: none; }
 .date .ed:empty::before { font-family: 'DM Sans Variable', sans-serif; word-spacing: 0; }
-.pf .timeline time { padding-top: 2px; }
+.pf .timeline time { padding-top: 2px; font-weight: 600; }
+.pf .life .date { font-weight: 400; }
