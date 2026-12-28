@@ -1,11 +1,11 @@
 // The simple page for an older relative: what would you like to do, then one question per screen.
-// Published only with the josh preview, at /josh/bettytest/. It saves stories and pictures to the signed-in family;
+// Published only with the josh preview: at /josh/hello/ for anyone, and at /josh/bettytest/ for Betty. It saves stories and pictures to the signed-in family;
 // save.ts limits what it can change. /josh/bettytest/?test shows the made-up family, kept in this browser.
 import { isAxiosError } from 'axios'
 import '@fontsource-variable/dm-sans'
 import './style.css'
 import http from '../../src/api/http'
-import { login, type AuthUser } from '../../src/api/auth'
+import { login, logout, type AuthUser } from '../../src/api/auth'
 import { fetchAllData } from '../../src/api/data'
 import type { Event, Location, Person } from '../../src/types/models'
 import { contentUrl, isImage, listFiles, noteOn, type FileItem } from '../files'
@@ -31,7 +31,8 @@ type Folder = Task | 'see'
 interface Draft extends Work, Answers, Added { id: number, kind: Task, me?: string, step?: string, over?: boolean, who?: string[], q?: string, title?: string, asked?: boolean, isNew?: boolean, known?: string, fix?: boolean, read?: string
   /** The person whose simplified view this was started from, to go back to. */
   from?: string }
-interface State { n: number, drafts: Draft[], cur: number | null, me: string }
+/** `hi` and `help` are kept on this device only, for the day the sign-in is lost: her name, and who to text about it. */
+interface State { n: number, drafts: Draft[], cur: number | null, me: string, hi?: string, help?: { name: string, phone: string } }
 const fresh = (): State => ({ n: 0, drafts: [], cur: null, me: '' })
 
 const app = document.getElementById('app')!, file = document.getElementById('file') as HTMLInputElement
@@ -66,6 +67,8 @@ const draft = () => state.drafts.find(d => d.id === state.cur)
 const worth = (d: Draft) => d.kind === 'story' ? d.text || d.who?.length && !d.from : d.kind === 'photo' ? d.img : d.kind === 'person' ? d.first?.trim() && !d.known : false
 
 let people: Person[] = [], events: Event[] = [], places: Location[] = [], kin: Someone[] = [], told: Told[] = [], canSave = false, busy = false, me: Person | undefined
+/** Someone has just signed this device in, and is setting it up for a relative. */
+let settingUp = false, helper = { name: '', phone: '' }
 const myName = () => me ? short(me) : ''
 const someone = (id = ''): Someone => kin.find(p => p.id === id) ?? { id, name: id.replace(/^new:/, ''), rel: 'Not in Gene yet', kind: 'other', rank: 999 }
 const mine = (id?: string) => !!me && id === me.id
@@ -134,7 +137,7 @@ const back = (step: string) => btn('go:' + step, 'Back', '', icon.left)
 const next = (act: string, ok: unknown, label = 'Next') => btn(act, label + icon.right, ok ? 'blue' : 'off')
 interface Screen { h: string, lead?: string, body?: string, bar?: string, cls?: string }
 const sheet = ({ h, lead, body = '', bar }: Screen, cls = '', above = '') => `<main class="sheet ${cls}"><div class="q two"><div>${above}<h1 tabindex="-1">${h}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}</div><div class="r">${body}</div></div>${msg ? `<p class="say" role="alert">${msg}</p>` : ''}${bar ? `<div class="bar">${bar}</div>` : ''}</main>`
-const step = (d: Draft, s: Screen) => `<div class="step ${d.kind} ${s.cls ?? ''}"><div class="top"><div class="tab">${tasks[d.kind].icon}${tasks[d.kind].tab}${swoop}</div>${s.cls || location.hash.endsWith('-done') ? '' : `<button class="stop" data-do="go:home">${d.kind === 'read' ? 'Close' : 'Stop for now'}</button>`}</div>${sheet(s, '', s.cls === 'live' ? '<div class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>' : '')}</div>`
+const step = (d: Draft, s: Screen) => `<div class="step ${d.kind} ${s.cls ?? ''}"><div class="top"><div class="tab">${tasks[d.kind].icon}${tasks[d.kind].tab}${swoop}</div>${s.cls || location.hash.endsWith('-done') ? '' : `<button class="stop" data-do="go:home">${d.kind === 'read' ? 'Close' : d.kind === 'story' ? 'Stop for now' : 'Stop'}</button>`}</div>${sheet(s, '', s.cls === 'live' ? '<div class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>' : '')}</div>`
 const alone = (s: Screen) => `<div class="step">${sheet(s, 'only')}</div>`
 
 const face = (p: Someone, on: boolean) => on ? `<i aria-hidden="true">${icon.check}</i>` : `<i aria-hidden="true" ${p.person?.photo_id ? `data-face="${esc(p.id)}/${esc(p.person.photo_id)}"` : ''}>${p.kind === 'self' ? 'Me' : esc([...p.name][0] ?? '?')}</i>`
@@ -201,7 +204,10 @@ const screens: Record<string, (d: Draft) => string> = {
     }).join('')}</div><p class="mock">${test ? 'A made-up family. Nothing here is real.' : `What you add is saved for the family, from ${esc(myName())}.`} <button data-do="go:hello-who">Not ${esc(myName())}?</button></p></main>`
   },
   hello: () => alone({ h: `Hello. Is this ${esc(myName())}?`, body: `<div class="many">${btn('yes', `Yes, I’m ${esc(myName())}`, 'blue')}${btn('go:hello-who', 'No')}</div>` }),
-  'hello-who': () => alone({ h: 'Who is using this page?', lead: 'Type your name.', body: `<label for="who">Name<input type="text" id="who" value="${esc(find)}" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><ul class="ppl" id="mes" style="margin-top:18px">${mes()}</ul>` }),
+  'hello-who': () => alone({ h: settingUp ? 'Who is this page for?' : 'Who is using this page?', lead: settingUp ? 'Type their name.' : 'Type your name.', body: `<label for="who">Name<input type="text" id="who" value="${esc(find)}" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><ul class="ppl" id="mes" style="margin-top:18px">${mes()}</ul>${settingUp || test ? '' : '<p style="margin-top:26px"><button class="plain" data-do="go:hello-out">Sign this device out</button></p>'}` }),
+  'hello-out': () => alone({ h: 'Sign this device out?', lead: 'Someone in the family will have to sign it in again.', body: `<div class="many">${btn('go:home', 'No, go back', 'blue')}${btn('out', 'Yes, sign out', 'line')}</div>` }),
+  'hello-help': () => alone({ h: `If Gene ever signs out, who should ${esc(myName())} text?`, lead: 'They’ll see one button that texts this person. The number stays on this device.', body: `<form id="helper"><label for="hname">First name<input type="text" id="hname" value="${esc(helper.name)}" autocomplete="off" autocapitalize="words" required></label><label for="hphone">Mobile number<input type="tel" id="hphone" value="${esc(helper.phone)}" autocomplete="off" required></label><div class="many" style="margin-top:22px"><button class="b blue" type="submit">Save</button>${btn('go:hello-ready', 'Skip this')}</div></form>` }),
+  'hello-ready': () => alone({ h: `It’s ready for ${esc(myName())}.`, lead: standalone() ? 'From now on, the Gene icon opens straight to this page.' : 'From now on, this address opens straight to their page.', body: `<div class="many">${btn('go:home', 'Open the page', 'blue')}</div>` }),
 
   'story-who': d => step(d, { h: 'Who is your story about?', lead: 'Tap one person.', body: pickFrom(d.who ?? []), bar: back('home') + next('whoNext', d.who?.length) }),
   'story-tell'(d) {
@@ -326,7 +332,19 @@ function be(p: Person) {
 }
 const acts: Record<string, (arg: string) => unknown> = {
   go, start: k => k === 'story' && shown === 'home' && unfinished() ? go('again') : start(k as Task), finish: () => void finish(), talk, done: () => void doneTalking(),
-  yes() { state.me = me!.id; go('home') },
+  yes() { state.me = me!.id; settled() },
+  async out() {
+    wait('One moment…')
+    try { await logout() } catch { draw(); return nag('That didn’t work. Check your connection and try again.') }
+    // Anything unfinished stays, so signing out by mistake loses no words.
+    state = { ...fresh(), n: state.n, drafts: state.drafts.filter(d => worth(d) && !d.over) }
+    save()
+    people = []; me = undefined
+    signedOut()
+  },
+  helping: () => apple() && !standalone() ? iconFirst() : signIn(),
+  signin: () => signIn(),
+  signedOut: () => signedOut(),
   resume() { const d = unfinished(); if (!d) return start('story', {}, 'story-who'); state.cur = d.id; typing = false; go('story-check') },
   anew() { state.drafts = state.drafts.filter(d => d !== unfinished()); start('story') },
   answer: () => start('story', waiting(), 'story-tell'),
@@ -417,7 +435,7 @@ app.addEventListener('click', e => {
   const id = b.dataset.pick
   if (!id) return
   // Shown whenever nobody has been chosen, whatever the address says.
-  if (shown === 'hello-who') { be(people.find(p => p.id === id)!); state.me = id; state.cur = null; return go('home') }
+  if (shown === 'hello-who') { be(people.find(p => p.id === id)!); state.me = id; state.cur = null; return settled() }
   const d = draft()
   if (!d) return
   const w = d.who ?? []
@@ -475,12 +493,12 @@ function draw(still = false) {
   if (!people.length) return
   let s = location.hash.slice(1)
   const d = draft(), kind = s.split('-')[0]
-  if (!me) s = 'hello-who'
-  else if (s !== 'hello-who') {
+  if (!me) s = s === 'hello-out' ? s : 'hello-who'
+  else if (s !== 'hello-who' && s !== 'hello-out') {
     if (!state.me) s = 'hello'
     else if (s === 'again' && unfinished() || kind === 'see' || kind === 'kin' || kind === 'pics') return look(s, still)
-    else if (!screens[s] || kind === 'hello') s = 'home'
-    else if (s !== 'home') {
+    else if (!screens[s] || kind === 'hello' && !(settingUp && /-(help|ready)$/.test(s))) s = 'home'
+    else if (s !== 'home' && kind !== 'hello') {
       const first = ['story-who', 'photo-get', 'read-list', 'person-name'].includes(s)
       if (!d || d.kind !== kind || !first && kind !== 'read' && !worth(d) && !d.from && !d.known) s = 'home'
       else if (s.endsWith('-done') && !d.over) s = kind + '-check'
@@ -554,17 +572,46 @@ function walk() {
 addEventListener('hashchange', () => { walk(); msg = ''; other = false; find = ''; draw() })
 
 const wait = (h: string, body = '', lead = '') => { app.innerHTML = alone({ h, body, lead }) }
+const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
+/** Opened from its own icon on the home screen, which on an iPhone or iPad keeps its own sign-in, apart from Safari's. */
+const standalone = () => (navigator as { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches
+/** After choosing whose page it is: the helper finishes setting up, anyone else goes straight in. */
+function settled() { state.hi = myName(); save(); go(settingUp ? 'hello-help' : 'home') }
+
+/** What an older relative sees when there is no sign-in. Never a password: that is one step away, for whoever is helping. */
+function signedOut() {
+  msg = ''
+  const { hi, help } = state, helping = '<p style="margin-top:26px"><button class="plain" data-do="helping">I’m helping set this up</button></p>'
+  if (!hi) return wait('This page is set up by someone in your family.', `<div class="many">${btn('helping', 'I’m here to set it up', 'blue')}</div>`, 'If that’s not you, ask them to help. It only has to be done once.')
+  const text = encodeURIComponent(`Hi ${help?.name ?? ''}, Gene needs you to sign me in again.`)
+  wait(`Hello, ${esc(hi)}. Gene needs ${help ? esc(help.name) : 'someone in your family'} for a minute.`, (help ? `<div class="many"><a class="b blue" href="sms:${esc(help.phone.replace(/[^+\d]/g, ''))}?&body=${text}">Text ${esc(help.name)}</a>${btn('reload', 'Try again')}</div>` : `<div class="many">${btn('reload', 'Try again', 'blue')}</div>`) + helping, 'Nothing you told us is lost. This device has to be signed in again.')
+}
+/** Before signing in on an iPhone or iPad: the icon has to come first, because it won't share Safari's sign-in. */
+function iconFirst() {
+  msg = ''
+  wait('First, put Gene on the home screen.', `<ol class="how"><li>Tap <b>Share</b>, the square with an arrow. It may be behind the <b>•••</b> button.</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>. If you see <b>Open as Web App</b>, leave it on.</li><li>Close this page, open Gene from its <b>new icon</b>, and carry on there.</li></ol><div class="or" style="margin-top:26px">${btn('signedOut', 'Back', '', icon.left)}${btn('signin', 'Set it up here instead', 'line')}</div>`, 'The icon keeps its own sign-in, so sign in there and not here.')
+}
 function signIn(problem = '') {
   msg = ''
-  wait('Sign in to Gene', `<form id="in"><label for="email">Email<input type="email" id="email" name="email" autocomplete="username" required></label><label for="pass">Password<input type="password" id="pass" name="password" autocomplete="current-password" required></label>${problem ? `<p class="say" role="alert" style="padding-inline:0">${problem}</p>` : ''}<button class="b blue" type="submit" style="margin-top:20px">Sign in${icon.right}</button></form>`, 'Use your own Gene account. Someone in the family does this part once.')
+  wait('Sign in with your own Gene account', `<form id="in"><label for="email">Email<input type="email" id="email" name="email" autocomplete="username" required></label><label for="pass">Password<input type="password" id="pass" name="password" autocomplete="current-password" required></label>${problem ? `<p class="say" role="alert" style="padding-inline:0">${problem}</p>` : ''}<div class="or" style="margin-top:20px">${btn('signedOut', 'Back', '', icon.left)}<button class="b blue" type="submit">Sign in${icon.right}</button></div></form>`, 'For now, this leaves your whole account open on this device. Anyone holding it could change the tree.')
   document.getElementById('in')!.addEventListener('submit', async e => {
     e.preventDefault()
     const email = field('email')!.value, pass = field('pass')!.value
     wait('One moment…')
     try { await login(email, pass) } catch (err) { return signIn(isAxiosError(err) && err.response?.status === 401 ? 'Check your email and password.' : 'Couldn’t sign in. Please try again.') }
+    settingUp = !state.me
     void load(true)
   })
 }
+app.addEventListener('submit', e => {
+  if ((e.target as Element).id !== 'helper') return
+  e.preventDefault()
+  const name = cap(field('hname')!.value), phone = field('hphone')!.value.trim()
+  helper = { name, phone }
+  if (!name || phone.replace(/\D/g, '').length < 7) return nag('Type a first name and a full mobile number.')
+  state.help = helper
+  go('hello-ready')
+})
 async function load(again = false) {
   wait('One moment…')
   try {
@@ -573,13 +620,15 @@ async function load(again = false) {
     take(data)
   } catch (err) {
     const status = isAxiosError(err) ? err.response?.status : 0
-    if (status === 401 || status === 400) return signIn(again ? 'Allow cookies for Gene, then sign in again.' : '')
+    if (status === 401 || status === 400) return again ? signIn('Allow cookies for Gene, then sign in again.') : signedOut()
     return wait(status === 403 ? 'This account doesn’t have family access.' : 'Couldn’t load your family.', `<div class="many">${btn('reload', 'Try again', 'blue')}</div>`, status === 403 ? '' : 'Check your connection and try again.')
   }
   if (!people.length) return wait('There’s nobody in this family yet.')
   const called = people.filter(p => !p.dod && wanted && matches(wanted, p, people) === 2)
   const it = people.find(p => p.id === state.me) ?? called.find(p => short(p).toLowerCase() === wanted) ?? called[0]
   if (it) be(it)
+  // Remembered from before this was kept, so a later sign-out can still greet them.
+  if (it && it.id === state.me) { state.hi = myName(); save() }
   if (!people.some(p => p.id === state.me)) state.me = ''
   draw()
 }
