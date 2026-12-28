@@ -39,11 +39,12 @@ export function tie(p: Someone, kin: Someone[], events: Event[]) {
 
 /** A life in one plain line. No gender is recorded, so it never says he or she. */
 export function life(p: Person, events: Event[], places: Location[], today = new Date()) {
-  const born = year(p.dob), died = year(p.dod)
+  const born = year(p.dob), died = year(p.dod), gone = events.some(e => e.type === 'Death' && e.pId === p.id)
   const at = places.find(l => l.id === events.find(e => e.type === 'Birth' && e.pId === p.id)?.locId), city = at?.city || at?.name
   const from = city ? 'Born in ' + city + '. ' : ''
   if (born && died) return from + (born === died ? `Born and died in ${born}.` : `Lived from ${born} to ${died}.`)
   if (died) return from + `Died in ${died}.`
+  if (gone) return from + (born && !city ? `Born in ${born}. ` : '') + 'No longer living.'
   if (!born) return from.trim()
   const [y, m, d] = (p.dob ?? '').split('-').map(Number)
   const age = today.getFullYear() - y - (m && d && (today.getMonth() + 1 < m || today.getMonth() + 1 === m && today.getDate() < d) ? 1 : 0)

@@ -122,9 +122,9 @@ input[type=email],input[type=password]{display:block;width:100%;max-width:520px;
 .big{margin-bottom:22px}.big .ph{display:block;aspect-ratio:4/3;max-height:420px;border-radius:5px 22px 22px 22px;background:var(--grey) center/cover}
 .mind{display:flex;flex-direction:column;align-items:flex-start;gap:14px;margin-top:36px;padding-top:24px;border-top:1px solid #24262430}.mind b{font-size:26px;font-weight:600;letter-spacing:-.035em}
 
-/* four folders on the first screen */
-.f:nth-child(3){--c:#4b4e49;--on:#fff}.f:nth-child(4){--c:#a9aca3;--on:var(--ink)}
-.f:nth-child(2) .tab{margin-left:20%}.f:nth-child(3) .tab{margin:0 0 0 42%}.f:nth-child(4) .tab{margin-left:64%}
+/* five folders on the first screen, all in view at once */
+.f:nth-child(3){--c:#90938b;--on:var(--ink)}.f:nth-child(4){--c:#4b4e49;--on:#fff}.f:nth-child(5){--c:#a9aca3;--on:var(--ink)}
+.f:nth-child(2) .tab{margin-left:16%}.f:nth-child(3) .tab{margin:0 0 0 32%}.f:nth-child(4) .tab{margin-left:48%}.f:nth-child(5) .tab{margin-left:64%}
 
 /* the simplified view of one person */
 .see .tab{--c:var(--white)}
@@ -153,13 +153,15 @@ input[type=email],input[type=password]{display:block;width:100%;max-width:520px;
  .about{overflow:auto}
 }
 @media(min-width:561px) and (max-height:1000px){
- .hi{padding-block:14px 12px}.hi p{font-size:21px;margin-bottom:2px}.hi h1{font-size:44px}.wait{margin-bottom:10px;padding-block:8px}
- .face{padding:4px clamp(22px,4vw,56px) 74px}.face b{font-size:36px}.face small{margin-top:3px;font-size:20px}.home .tab{height:46px}.face .go,.wait .go{width:54px;height:54px}.f:last-child .face{padding-bottom:12px}.mock{padding-top:8px}
+ .hi{padding-block:8px 8px}.hi p{font-size:21px;margin-bottom:0}.hi h1{font-size:40px}.wait{margin-bottom:8px;padding-block:5px}
+ .face{padding:0 clamp(22px,4vw,56px) 70px}.f+.f{margin-top:-68px}.face b{font-size:31px}.face small{margin-top:1px;font-size:19px}.home .tab{height:40px}.face .go,.wait .go{width:50px;height:50px}.f:last-child .face{padding-bottom:12px}.mock{padding-top:8px}
 }
 @media(max-width:560px){
  .who>.pf{height:clamp(170px,28vh,300px)}.who.bare>.pf{height:clamp(90px,13vh,130px);font-size:80px}
  .about{padding-top:16px}.life{margin-top:8px}.ways{margin-top:14px;gap:8px}.ways button{min-height:70px;padding-block:7px}
- .f:nth-child(2) .tab{margin-left:16%}.f:nth-child(3) .tab{margin:0 0 0 34%}.f:nth-child(4) .tab{margin:0 0 0 50%}
+ .f:nth-child(n) .tab{height:40px;margin-right:0}.f:nth-child(2) .tab{margin-left:12%}.f:nth-child(3) .tab{margin-left:24%}.f:nth-child(4) .tab{margin-left:37%}.f:nth-child(5) .tab{margin-left:50%}
+ .hi{padding-block:8px 10px}.wait{margin-bottom:10px;padding-block:7px}.wait b{font-size:21px}
+ .face{padding:0 20px 66px}.face b{font-size:28px}.face small{margin-top:1px;font-size:18px}.f+.f{margin-top:-62px}.face .go{width:50px;height:50px}.f:last-child .face{padding-bottom:10px}
 }
 
 /* adding a person */

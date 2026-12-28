@@ -94,22 +94,23 @@ export async function savePicture(work: Work, owner: string, filename: string, c
   note()
 }
 
-export interface Added { pid?: string, eid?: string, placed?: boolean }
+export interface Added { pid?: string, eid?: string, did?: string, placed?: boolean }
 const conflict = (err: unknown) => isAxiosError(err) && err.response?.status === 409
 /** Adds a new person and their link to the family. The ids are kept before anything is sent, so trying again after a
  * lost connection picks up where it stopped and never adds anyone twice. */
 export async function addPerson(work: Added, by: string, make: (id: string, people: Person[]) => Plan, note: () => void): Promise<DataResponse> {
-  const id = work.pid ??= crypto.randomUUID(), eid = work.eid ??= crypto.randomUUID()
+  const id = work.pid ??= crypto.randomUUID(), eid = work.eid ??= crypto.randomUUID(), did = work.did ??= crypto.randomUUID()
   note()
   const added = { by, at: new Date().toISOString() }
   for (let tries = 0; ; tries++) {
-    const data = await fetchAllData(), { person, event, parentOf, placed } = make(id, data.persons)
+    const data = await fetchAllData(), { person, event, death, parentOf, placed } = make(id, data.persons)
     try {
       let version = data.versions.persons
       if (!data.persons.some(p => p.id === id)) version = await savePerson({ ...person, id, added }, version, true)
       const child = parentOf && data.persons.find(p => p.id === parentOf.id)
       if (child && child[parentOf.slot] !== id) await savePerson({ ...child, [parentOf.slot]: id }, version, false)
-      if (event && !data.events.some(e => e.id === eid)) await saveEvent({ ...event, id: eid, added }, data.versions.events, true)
+      let events = data.versions.events
+      for (const [key, e] of [[eid, event], [did, death]] as const) if (e && !data.events.some(x => x.id === key)) events = await saveEvent({ ...e, id: key, added }, events, true)
       work.placed = placed
       note()
       return await fetchAllData()
@@ -125,14 +126,15 @@ export async function removePerson(work: Added): Promise<DataResponse | false> {
     const data = await fetchAllData(), p = data.persons.find(x => x.id === work.pid)
     if (p) {
       const used = storiesOn(p).length || p.photo_id || p.files_added || data.persons.some(x => storiesOn(x).some(s => s.with?.includes(p.id)))
-        || data.events.some(e => e.id !== work.eid && (e.pId === p.id || e.oId === p.id))
+        || data.events.some(e => e.id !== work.eid && e.id !== work.did && (e.pId === p.id || e.oId === p.id))
         || data.persons.filter(x => x.dadId === p.id || x.momId === p.id).length > 1
       if (used) return false
     }
     try {
-      if (work.eid && data.events.some(e => e.id === work.eid)) { ours.add(work.eid); await deleteObject('event', work.eid, data.versions.events); continue }
+      const event = data.events.find(e => e.id === work.eid || e.id === work.did)
+      if (event) { ours.add(event.id); await deleteObject('event', event.id, data.versions.events); continue }
       if (p) { ours.add(p.id); await deleteObject('person', p.id, data.versions.persons) }
-      work.pid = work.eid = work.placed = undefined
+      work.pid = work.eid = work.did = work.placed = undefined
       return await fetchAllData()
     } catch (err) { if (!conflict(err) || tries >= 6) throw err }
   }
