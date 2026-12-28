@@ -4,10 +4,11 @@ import type { Event, Person } from '../../src/types/models'
 import { dateChoices } from '../dateInput'
 
 export type How = 'child' | 'spouse' | 'parent' | 'sib' | 'unsure'
+export type Living = 'yes' | 'no' | 'unsure'
 export type Slot = 'dadId' | 'momId'
 export const other = (slot: Slot): Slot => slot === 'dadId' ? 'momId' : 'dadId'
 /** The answers. `co` is the child's other parent, '' when nobody knows. `slot` is only asked when it can't be worked out. */
-export interface Answers { first?: string, last?: string, near?: string, how?: How, co?: string, slot?: Slot, born?: string }
+export interface Answers { first?: string, last?: string, near?: string, how?: How, co?: string, slot?: Slot, born?: string, living?: Living, died?: string }
 
 export const roleOf = (id: string, people: Person[]): Slot | undefined => people.some(p => p.dadId === id) ? 'dadId' : people.some(p => p.momId === id) ? 'momId' : undefined
 export const freeSlots = (child: Person, people: Person[]) => (['dadId', 'momId'] as const).filter(slot => !people.some(p => p.id === child[slot]))
@@ -29,9 +30,16 @@ export function sideOf(a: Answers, people: Person[]): Slot | undefined {
   return free.length === 1 ? free[0] : a.slot && free.includes(a.slot) ? a.slot : undefined
 }
 
-export interface Plan { person: Partial<Person>, event?: Omit<Event, 'id'>, parentOf?: { id: string, slot: Slot }, placed: boolean }
+export interface Plan { person: Partial<Person>, event?: Omit<Event, 'id'>, death?: Omit<Event, 'id'>, parentOf?: { id: string, slot: Slot }, placed: boolean }
 /** What to save. Anyone who can't be placed for certain is added unconnected, with what was said about them on their timeline. */
 export function plan(a: Answers, id: string, by: string, people: Person[]): Plan {
+  const made = place(a, id, by, people), dod = a.living === 'no' ? birthday(a.died ?? '') : null
+  if (dod) made.person.dod = dod
+  // Someone who died on a day nobody remembers still has a death on their timeline.
+  else if (a.living === 'no') made.death = { type: 'Death', pId: id, oId: '', date: '' }
+  return made
+}
+function place(a: Answers, id: string, by: string, people: Person[]): Plan {
   const near = people.find(p => p.id === a.near)
   const person: Partial<Person> = { first_name: a.first?.trim(), last_name: a.last?.trim() ?? '', ...(a.born ? { dob: birthday(a.born) ?? '' } : {}) }
   const loose = (said: string): Plan => ({ person, placed: false, ...(near ? { event: { type: 'Related to', pId: id, oId: near.id, date: '', quiet: true, note: `${by} added them: ${said}.` } } : {}) })
@@ -54,4 +62,6 @@ export function birthday(text: string, today = new Date()): string | null {
   const now = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-')
   return iso && iso.slice(0, 4) >= '1000' && iso <= now.slice(0, iso.length) ? iso : null
 }
+/** Nobody is asked whether a new baby or a child is still living. */
+export const asksLiving = (born = '', today = new Date()) => { const y = Number(birthday(born)?.slice(0, 4)); return !y || today.getFullYear() - y > 20 }
 export const unclear = (text: string) => dateChoices(text).length > 1

@@ -17,7 +17,7 @@ import { claimLink, linksLive, whoseLink } from '../links'
 import { allStories, heading, toldAbout, type Told } from '../stories'
 import { around, questions, search, short, type Someone } from './family'
 import { canListen, listen } from './listen'
-import { birthday, freeSlots, partnersOf, plan, sideOf, unclear, type Answers, type How, type Slot } from './join'
+import { asksLiving, birthday, freeSlots, partnersOf, plan, sideOf, unclear, type Answers, type How, type Living, type Slot } from './join'
 import { faceTile, familyBody, personScreen, whose } from './see'
 import { addPerson, removePerson, savePicture, saveStory, type Added, type Work } from './save'
 
@@ -27,7 +27,7 @@ if (test) installTestFamily()
 const wanted = test ? 'peggy' : /([a-z]+)test\/?(?:index\.html)?$/i.exec(location.pathname)?.[1]?.toLowerCase() ?? ''
 
 type Task = 'story' | 'photo' | 'read' | 'person'
-type Folder = 'story' | 'add' | 'see' | 'read'
+type Folder = Task | 'see'
 /** `over` means it is saved to the family. `me` is who was using the page. */
 interface Draft extends Work, Answers, Added { id: number, kind: Task, me?: string, step?: string, over?: boolean, who?: string[], q?: string, title?: string, asked?: boolean, isNew?: boolean, known?: string, fix?: boolean, read?: string
   /** The person whose simplified view this was started from, to go back to. */
@@ -49,11 +49,10 @@ const icon = {
   cam: svg('<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.500"/>'),
 }
 const swoop = '<svg class="s" viewBox="0 0 90 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C43 0 41 60 90 60H0Z"/></svg>'
-const tasks: Record<Folder | Task, { tab: string, label: string, note: string, icon: string }> = {
+const tasks: Record<Folder, { tab: string, label: string, note: string, icon: string }> = {
   story: { tab: 'Stories', label: 'Tell a story', note: 'Just talk. We’ll write it down.', icon: icon.story },
   photo: { tab: 'Pictures', label: 'Add a picture', note: 'Photos, letters, old papers.', icon: icon.photo },
-  person: { tab: 'People', label: 'Add a person', note: '', icon: icon.person },
-  add: { tab: 'Add', label: 'Add something', note: 'A person, or a picture.', icon: icon.plus },
+  person: { tab: 'People', label: 'Add a person', note: 'A new baby, or anyone missing.', icon: icon.person },
   see: { tab: 'Family', label: 'See your family', note: 'Faces, and who’s who.', icon: icon.person },
   read: { tab: 'Read', label: 'Read a family story', note: 'See what the others told.', icon: icon.read },
 }
@@ -139,7 +138,7 @@ const back = (step: string) => btn('go:' + step, 'Back', '', icon.left)
 const next = (act: string, ok: unknown, label = 'Next') => btn(act, label + icon.right, ok ? 'blue' : 'off')
 interface Screen { h: string, lead?: string, body?: string, bar?: string, cls?: string }
 const sheet = ({ h, lead, body = '', bar }: Screen, cls = '', above = '') => `<main class="sheet ${cls}"><div class="q two"><div>${above}<h1 tabindex="-1">${h}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}</div><div class="r">${body}</div></div>${msg ? `<p class="say" role="alert">${msg}</p>` : ''}${bar ? `<div class="bar">${bar}</div>` : ''}</main>`
-const step = (d: Draft, s: Screen) => `<div class="step ${d.kind} ${s.cls ?? ''}"><div class="top"><div class="tab">${tasks[d.kind].icon}${tasks[d.kind].tab}${swoop}</div>${s.cls || location.hash.endsWith('-done') ? '' : `<button class="stop" data-do="go:home">${d.kind === 'read' ? 'Close' : 'Stop for now'}</button>`}</div>${sheet(s, '', s.cls === 'live' ? '<div class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>' : '')}</div>`
+const step = (d: Draft, s: Screen) => `<div class="step ${d.kind} ${s.cls ?? ''}"><div class="top"><div class="tab">${tasks[d.kind].icon}${tasks[d.kind].tab}${swoop}</div>${s.cls || location.hash.endsWith('-done') ? '' : `<button class="stop" data-do="go:home">${d.kind === 'read' ? 'Close' : d.kind === 'story' ? 'Stop for now' : 'Stop'}</button>`}</div>${sheet(s, '', s.cls === 'live' ? '<div class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>' : '')}</div>`
 const alone = (s: Screen) => `<div class="step">${sheet(s, 'only')}</div>`
 
 const face = (p: Someone, on: boolean) => on ? `<i aria-hidden="true">${icon.check}</i>` : `<i aria-hidden="true" ${p.person?.photo_id ? `data-face="${esc(p.id)}/${esc(p.person.photo_id)}"` : ''}>${p.kind === 'self' ? 'Me' : esc([...p.name][0] ?? '?')}</i>`
@@ -187,19 +186,22 @@ function ask(d: Draft): string {
   if (!d.how) return 'person-how'
   if (d.how === 'child' && d.co === undefined && partnersOf(d.near, people, events).length) return 'person-co'
   if ((d.how === 'child' || d.how === 'parent') && !sideOf(d, people)) return 'person-slot'
-  return d.fix || d.born !== undefined ? 'person-check' : 'person-born'
+  if (d.born === undefined) return 'person-born'
+  if (d.living === undefined && asksLiving(d.born)) return 'person-living'
+  return d.living === 'no' && d.died === undefined ? 'person-died' : 'person-check'
 }
+
+/** A story with words in it that was never kept. Offered on opening "Tell a story", so that nothing said is lost. */
+const unfinished = () => state.drafts.filter(d => d.kind === 'story' && !d.over && d.me === state.me && d.text?.trim()).pop()
 
 const screens: Record<string, (d: Draft) => string> = {
   home() {
-    const open = state.drafts.filter(d => !d.over && d.me === state.me && worth(d)).pop()
     const ask = (act: string, a: string, b: string) => `<button class="wait" data-do="${act}"><span>${a}<b>${b}</b></span><span class="go">${icon.right}</span></button>`
-    const about = open && (open.kind === 'person' ? 'adding ' + open.first : open.kind === 'photo' ? 'adding your picture' : mine(open.who?.[0]) ? 'your story about yourself' : 'your story about ' + someone(open.who?.[0]).name)
-    const top = open ? ask('resume:' + open.id, 'You stopped partway.', esc('Finish ' + about)) : showAsk() ? ask('answer', 'A question for you:', esc(waiting().q)) : ''
+    const top = showAsk() ? ask('answer', 'A question for you:', esc(waiting().q)) : ''
     const none = !shelf().length
-    return `<main class="home"><div class="hi"><p>Hello, ${esc(myName())}.</p><h1 tabindex="-1">What would you like to do?</h1></div>${top}<div class="stack">${(['story', 'add', 'see', 'read'] as const).map(k => {
+    return `<main class="home"><div class="hi"><p>Hello, ${esc(myName())}.</p><h1 tabindex="-1">What would you like to do?</h1></div>${top}<div class="stack">${(['story', 'photo', 'person', 'see', 'read'] as const).map(k => {
       const t = tasks[k], note = k === 'read' && none ? 'Nobody has told one yet.' : t.note
-      return `<button class="f" data-do="${k === 'see' || k === 'add' ? 'go:' + k : 'start:' + k}" aria-label="${t.label}. ${note}"><span class="tab">${t.icon}${t.tab}${swoop}</span><span class="face"><span><b>${t.label}</b><small>${note}</small></span><span class="go">${icon.right}</span></span></button>`
+      return `<button class="f" data-do="${k === 'see' ? 'go:see' : 'start:' + k}" aria-label="${t.label}. ${note}"><span class="tab">${t.icon}${t.tab}${swoop}</span><span class="face"><span><b>${t.label}</b><small>${note}</small></span><span class="go">${icon.right}</span></span></button>`
     }).join('')}</div><p class="mock">${test ? 'A made-up family. Nothing here is real.' : `What you add is saved for the family, from ${esc(myName())}.`}${state.key ? '' : ` <button data-do="go:hello-who">Not ${esc(myName())}?</button>`}</p></main>`
   },
   hello: () => alone({ h: `Hello. Is this ${esc(myName())}?`, body: `<div class="many">${btn('yes', `Yes, I’m ${esc(myName())}`, 'blue')}${btn('go:hello-who', 'No')}</div>` }),
@@ -221,7 +223,7 @@ const screens: Record<string, (d: Draft) => string> = {
     body: `<div class="card ${d.img ? 'pic' : ''}">${d.img ? `<img src="${esc(d.img)}" alt="">` : ''}<div><b>The story of ${esc(titled(d))}</b><p>${esc(d.text)}</p></div></div>` + change('story-check'), bar: btn(d.from ? 'fresh:' + d.from : 'go:home', 'I’m finished') + btn('start:story', 'Tell another', 'blue') }),
 
   'photo-get': d => step(d, { h: d.img ? 'Can you see it clearly?' : 'Let’s get your picture.', lead: d.img ? '' : 'For a letter or an old photo, lay it flat near a window.',
-    body: d.img ? `<img class="shot" src="${esc(d.img)}" alt="The picture you chose">` : getPicture(), bar: d.img ? btn('noimg', 'Try again') + next('go:photo-who', 1, 'Yes') : d.from ? btn('back', 'Back', '', icon.left) : back('add') }),
+    body: d.img ? `<img class="shot" src="${esc(d.img)}" alt="The picture you chose">` : getPicture(), bar: d.img ? btn('noimg', 'Try again') + next('go:photo-who', 1, 'Yes') : d.from ? btn('back', 'Back', '', icon.left) : back('home') }),
   'photo-who'(d) {
     const w = d.who ?? [], lost = w.includes('?')
     return step(d, { h: 'Who is in it, or whose is it?', lead: 'Tap everyone you know.', body: pickFrom(w, `<li><button data-pick="?" aria-pressed="${lost}"><i aria-hidden="true">${lost ? icon.check : '?'}</i><span><b>I don’t know</b></span></button></li>`), bar: back('photo-get') + next('whoNext', w.length) })
@@ -248,11 +250,14 @@ const screens: Record<string, (d: Draft) => string> = {
   'person-co': d => step(d, { h: mine(d.near) ? `Who is ${esc(d.first)}’s other parent?` : `Besides ${esc(nearName(d))}, who is ${esc(d.first)}’s parent?`, body: choices('co', d.co, [...partnersOf(d.near!, people, events).map(p => [p.id, esc(short(p))] as const), ['', 'Someone else, or I’m not sure']]), bar: before + next('coNext', d.co !== undefined) }),
   'person-slot': d => step(d, { h: d.how === 'parent' ? `${esc(d.first)} is ${of(d)}…` : mine(d.near) ? `You are ${esc(d.first)}’s…` : `${esc(nearName(d))} is ${esc(d.first)}’s…`, body: choices('slot', d.slot, [['momId', 'Mother'], ['dadId', 'Father']]), bar: before + next('slotNext', d.slot) }),
   'person-born': d => step(d, { h: `When was ${esc(d.first)} born?`, lead: 'Just the year is fine. So is “about 1950”.', body: `<label for="born">Date or year<input type="text" id="born" value="${esc(d.born)}" autocomplete="off" enterkeyhint="done"></label><div class="many" style="margin-top:18px">${btn('noBorn', 'I don’t know')}</div>`, bar: before + next('bornNext', d.born?.trim()) }),
+  'person-living': d => step(d, { h: `Is ${esc(d.first)} still living?`, body: choices('living', d.living, [['yes', 'Yes'], ['no', 'No'], ['unsure', 'I’m not sure']]), bar: before + next('livingNext', d.living) }),
+  'person-died': d => step(d, { h: `When did ${esc(d.first)} die?`, lead: 'Just the year is fine.', body: `<label for="died">Date or year<input type="text" id="died" value="${esc(d.died)}" autocomplete="off" enterkeyhint="done"></label><div class="many" style="margin-top:18px">${btn('noDied', 'I don’t know')}</div>`, bar: before + next('diedNext', d.died?.trim()) }),
   'person-check'(d) {
     const side = sideOf(d, people), dad = side === 'dadId' ? 'father' : 'mother', co = people.find(p => p.id === d.co), who = mine(d.near) ? 'you' : nearName(d)
     const tie = d.how === 'child' ? co ? `The child of ${who} and ${mine(co.id) ? 'you' : short(co)}` : `${ofText(d)} child` : d.how === 'spouse' ? `${ofText(d)} husband, wife or partner` : d.how === 'parent' ? `${ofText(d)} ${dad}` : d.how === 'sib' ? `${ofText(d)} brother or sister` : `Related to ${who}, not sure how`
-    const born = birthday(d.born ?? '')
-    return step(d, { h: 'Is this right?', body: `<ul class="facts">${[[[d.first, d.last].filter(Boolean).join(' '), 'person-name', 'name'], [cap1(tie), 'person-near', 'relative'], [born ? 'Born ' + dateLabel(born) : 'Birthday not known', 'person-born', 'birthday']].map(([t, to, what]) => `<li>${esc(t)}<button class="b" data-do="fix:${to}" aria-label="Change ${what}">Change</button></li>`).join('')}</ul>`, bar: before + next('finish', 1, 'Yes') })
+    const born = birthday(d.born ?? ''), died = birthday(d.died ?? '')
+    const alive = !d.living ? [] : [[d.living === 'yes' ? 'Still living' : d.living === 'unsure' ? 'Not sure if they’re living' : died ? 'Died ' + dateLabel(died) : 'No longer living', 'person-living', 'whether they are living']]
+    return step(d, { h: 'Is this right?', body: `<ul class="facts">${[[[d.first, d.last].filter(Boolean).join(' '), 'person-name', 'name'], [cap1(tie), 'person-near', 'relative'], [born ? 'Born ' + dateLabel(born) : 'Birthday not known', 'person-born', 'birthday'], ...alive].map(([t, to, what]) => `<li>${esc(t)}<button class="b" data-do="fix:${to}" aria-label="Change ${what}">Change</button></li>`).join('')}</ul>`, bar: before + next('finish', 1, 'Yes') })
   },
   'person-done'(d) {
     const n = esc(d.first)
@@ -327,7 +332,7 @@ function be(p: Person) {
   kin = around(p, people, events)
 }
 const acts: Record<string, (arg: string) => unknown> = {
-  go, start: k => start(k as Task), finish: () => void finish(), talk, done: () => void doneTalking(),
+  go, start: k => k === 'story' && shown === 'home' && unfinished() ? go('again') : start(k as Task), finish: () => void finish(), talk, done: () => void doneTalking(),
   yes() { state.me = me!.id; settled() },
   async out() {
     wait('One moment…')
@@ -341,7 +346,8 @@ const acts: Record<string, (arg: string) => unknown> = {
   helping: () => apple() && !standalone() ? iconFirst() : signIn(),
   signin: () => signIn(),
   signedOut: () => signedOut(),
-  resume(id) { state.cur = Number(id); typing = false; go(draft()!.step ?? 'home') },
+  resume() { const d = unfinished(); if (!d) return start('story', {}, 'story-who'); state.cur = d.id; typing = false; go('story-check') },
+  anew() { state.drafts = state.drafts.filter(d => d !== unfinished()); start('story') },
   answer: () => start('story', waiting(), 'story-tell'),
   other() { other = true; draw(true); field('find')!.focus() },
   fewer() { other = false; find = ''; draw(true) },
@@ -350,6 +356,7 @@ const acts: Record<string, (arg: string) => unknown> = {
     if (key === 'how') { if (d.how !== v) d.co = d.slot = undefined; d.how = v as How }
     if (key === 'co') { d.co = v; d.slot = undefined }
     if (key === 'slot') d.slot = v as Slot
+    if (key === 'living') { if (d.living !== v) d.died = undefined; d.living = v as Living }
     msg = ''; save(); redraw()
     ;[...app.querySelectorAll<HTMLElement>('[data-do]')].find(x => x.dataset.do === 'set:' + what)?.focus({ preventScroll: true })
   },
@@ -369,10 +376,20 @@ const acts: Record<string, (arg: string) => unknown> = {
     const d = draft()!, typed = d.born?.trim() ?? ''
     if (!typed) return nag('Type a year, or tap “I don’t know”.')
     if (!birthday(typed)) return nag(unclear(typed) ? 'Type the month as a word, like March 4, 1950.' : 'We couldn’t read that date. Just the year is fine, like 1950.')
+    if (!asksLiving(typed)) d.living = d.died = undefined
+    go(ask(d))
+  },
+  livingNext() { const d = draft()!; if (!d.living) return nag('Tap one of the choices first.'); go(d.living === 'no' ? 'person-died' : ask(d)) },
+  noDied() { const d = draft()!; d.died = ''; go(ask(d)) },
+  diedNext() {
+    const d = draft()!, typed = d.died?.trim() ?? '', died = birthday(typed), born = birthday(d.born ?? '')
+    if (!typed) return nag('Type a year, or tap “I don’t know”.')
+    if (!died) return nag(unclear(typed) ? 'Type the month as a word, like March 4, 1998.' : 'We couldn’t read that date. Just the year is fine, like 1998.')
+    if (born && died.slice(0, 4) < born.slice(0, 4)) return nag(`That’s before ${d.first} was born. Please check the year.`)
     go(ask(d))
   },
   fix(step) { draft()!.fix = true; go(step) },
-  before() { if (trail.length > 1) history.back(); else go(shown === 'person-name' ? 'add' : 'person-name') },
+  before() { if (trail.length > 1) history.back(); else go(shown === 'person-name' ? 'home' : 'person-name') },
   // Taken off the tree and back to the last question, so nothing typed is lost.
   async undo() {
     const d = draft()!
@@ -440,8 +457,8 @@ app.addEventListener('input', e => {
   if (t.id === 'find') { find = t.value; document.getElementById('found')!.innerHTML = found(draft()!.kind === 'person' ? [draft()!.near ?? ''] : draft()!.who ?? []); return faces() }
   if (t.id === 'seek') { find = t.value; document.getElementById('seen')!.innerHTML = seen(); return faces() }
   if (t.id === 'who') { find = t.value; document.getElementById('mes')!.innerHTML = mes(); return faces() }
-  if (/^(first|last|born)$/.test(t.id)) {
-    const d = draft()!, key = t.id as 'first' | 'last' | 'born'
+  if (/^(first|last|born|died)$/.test(t.id)) {
+    const d = draft()!, key = t.id as 'first' | 'last' | 'born' | 'died'
     d[key] = t.value
     if (key === 'first') { d.isNew = false; d.known = undefined }
     save()
@@ -452,7 +469,7 @@ app.addEventListener('input', e => {
   forward?.classList.toggle('blue', !!t.value.trim())
   forward?.classList.toggle('off', !t.value.trim())
 })
-app.addEventListener('keydown', e => { const t = e.target as HTMLElement; if (e.key === 'Enter' && /^(find|who|seek|first|last|born)$/.test(t.id)) { e.preventDefault(); t.blur() } })
+app.addEventListener('keydown', e => { const t = e.target as HTMLElement; if (e.key === 'Enter' && /^(find|who|seek|first|last|born|died)$/.test(t.id)) { e.preventDefault(); t.blur() } })
 file.addEventListener('change', async () => {
   const f = file.files?.[0], d = draft()
   file.value = ''
@@ -481,7 +498,7 @@ function draw(still = false) {
   if (!me) s = s === 'hello-out' ? s : 'hello-who'
   else if (s !== 'hello-who' && s !== 'hello-out') {
     if (!state.me) s = 'hello'
-    else if (s === 'add' || kind === 'see' || kind === 'kin' || kind === 'pics') return look(s, still)
+    else if (s === 'again' && unfinished() || kind === 'see' || kind === 'kin' || kind === 'pics') return look(s, still)
     else if (!screens[s] || kind === 'hello' && !(settingUp && /-(help|ready)$/.test(s))) s = 'home'
     else if (s !== 'home' && kind !== 'hello') {
       const first = ['story-who', 'photo-get', 'read-list', 'person-name'].includes(s)
@@ -509,10 +526,11 @@ function seen() {
   return (typed ? hits.slice(0, 40) : near).map(p => faceTile(p, myName(), parts)).join('') || `<li class="nobody">Nobody by that name.${btn('missing', 'Add ' + esc(cap(typed)), 'blue', icon.plus)}</li>`
 }
 function look(s: string, still: boolean) {
-  if (s === 'add') {
+  if (s === 'again') {
+    const d = unfinished()!, about = mine(d.who?.[0]) ? 'yourself' : someone(d.who?.[0]).name
     shown = s
-    app.innerHTML = `<div class="step photo"><div class="top"><div class="tab">${icon.plus}Add${swoop}</div><button class="stop" data-do="go:home">Close</button></div>${sheet({ h: 'What would you like to add?', body: `<div class="many">${btn('start:person', 'A person', 'blue', icon.person)}${btn('start:photo', 'A picture', '', icon.photo)}</div>`, bar: back('home') })}</div>`
-    if (!still) { app.querySelector('h1')!.focus({ preventScroll: true }); scrollTo(0, 0) }
+    app.innerHTML = step(d, { cls: 'ask', h: `Carry on with your story about ${esc(about)}?`, body: `<div class="many">${btn('resume', 'Yes, carry on', 'blue')}${btn('anew', 'No, start a new one')}</div>`, bar: back('home') })
+    if (!still) app.querySelector('h1')!.focus({ preventScroll: true })
     return
   }
   const [, kind, at, id] = /^(see|kin|pics)(?:-(\d+)(?=-.*-.*-.*-.*-))?-?(.*)$/.exec(s)!, p = kin.find(k => k.id === id)
