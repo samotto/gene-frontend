@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { verifyEmail } from '../src/api/auth'
+import { register, verifyEmail } from '../src/api/auth'
 import http from '../src/api/http'
 import { emailAction } from './mode'
 
@@ -12,25 +12,41 @@ const password = ref('')
 const confirm = ref('')
 const error = ref('')
 const busy = ref(false)
+const email = ref('')
+const emailConfirm = ref('')
+const sent = ref(false)
+const signup = action === 'signup'
+const forgot = action === 'forgot'
 const invite = action === 'invite_token'
 const verify = action === 'verify_token'
-const title = verify ? 'Verify email' : invite ? 'Accept invitation' : 'Reset password'
-url.searchParams.delete(action)
-history.replaceState(null, '', url.pathname + url.search + url.hash)
+const title = signup ? 'Create an account' : forgot ? 'Request a reset link' : verify ? 'Verify email' : invite ? 'Accept invitation' : 'Reset password'
+if (!signup && !forgot) {
+  url.searchParams.delete(action)
+  history.replaceState(null, '', url.pathname + url.search + url.hash)
+}
 
 async function submit() {
   if (busy.value) return
-  if (!token) { error.value = 'Missing account link.'; return }
+  if (!signup && !forgot && !token) { error.value = 'Missing account link.'; return }
+  if (signup && email.value.toLowerCase() !== emailConfirm.value.toLowerCase()) { error.value = 'Email addresses do not match.'; return }
   if (password.value !== confirm.value) { error.value = 'Passwords do not match.'; return }
   busy.value = true
   error.value = ''
   try {
-    if (verify) await verifyEmail(token)
+    if (signup || forgot) {
+      if (signup) await register(email.value, password.value)
+      else await http.post('/auth/forgot-password', { email: email.value })
+      sent.value = true
+      password.value = confirm.value = ''
+      return
+    }
+    if (verify) await verifyEmail(token!)
     else if (invite) await http.post('/viewers/accept', { token, name: name.value.trim(), password: password.value })
     else await http.post('/auth/reset-password', { token, new_password: password.value })
     location.replace('/')
   } catch {
-    error.value = 'Could not complete this request. Check the link or request a new one.'
+    error.value = signup ? 'Could not create your account. Check your email address or try signing in.' :
+      forgot ? 'Could not send the request. Try again.' : 'Could not complete this request. Check the link or request a new one.'
   } finally {
     busy.value = false
   }
@@ -44,13 +60,18 @@ onMounted(() => { if (verify) void submit() })
       <div class="workspace gate">
         <form @submit.prevent="submit">
           <h1>{{ title }}</h1>
-          <template v-if="!verify">
+          <p v-if="sent" role="status">{{ signup ? 'Check your email to verify your account.' : 'If your account is eligible, a reset link was sent.' }}</p>
+          <template v-if="!sent && (signup || forgot)">
+            <label>Email<input v-model.trim="email" type="email" autocomplete="email" required /></label>
+            <label v-if="signup">Confirm email<input v-model.trim="emailConfirm" type="email" required /></label>
+          </template>
+          <template v-if="!sent && !verify && !forgot">
             <label v-if="invite">Name<input v-model.trim="name" required maxlength="120" autocomplete="name" /></label>
             <label>New password<input v-model="password" required type="password" minlength="12" maxlength="72" autocomplete="new-password" /></label>
             <label>Confirm password<input v-model="confirm" required type="password" autocomplete="new-password" /></label>
           </template>
           <p v-if="error" role="alert">{{ error }}</p>
-          <button class="pill accent" :disabled="busy">{{ busy ? 'Please wait…' : title }}</button>
+          <button v-if="!sent" class="pill accent" :disabled="busy">{{ busy ? 'Please wait…' : title }}</button>
           <a href="/">Return to Gene</a>
         </form>
       </div>

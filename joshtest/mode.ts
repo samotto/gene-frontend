@@ -15,4 +15,4 @@ export const otherTree = site
     : path.replace(/family\/?$/, '')
 const params = new URLSearchParams(location.search)
 export const emailAction = testFamily ? undefined :
-  (['verify_token', 'invite_token', 'reset_token'] as const).find(key => params.has(key))
+  (['verify_token', 'invite_token', 'reset_token', 'signup', 'forgot'] as const).find(key => params.has(key))
