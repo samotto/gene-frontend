@@ -1153,3 +1153,11 @@ p.pf-ask { justify-content: flex-start; }
 .place-list small { display: block; color: var(--muted); font-size: 12.5px; }
 .place-list .new { padding: 7px 9px; color: var(--blue); overflow-wrap: anywhere; }
 @media (pointer: coarse) { .place-list button { padding-block: 10px; } }
+
+/* Dates: Red Hat Mono, a little smaller so it looks the same size as DM Sans beside it, with narrower spaces. */
+.date, .pf .timeline time, .union-note { font-family: 'Red Hat Mono Variable', monospace; letter-spacing: -.02em; word-spacing: -.2em; }
+span.date { font-size: .96em; }
+.identity .date { letter-spacing: -.03em; }
+.roster .names .date { flex: none; }
+.date .ed:empty::before { font-family: 'DM Sans Variable', sans-serif; word-spacing: 0; }
+.pf .timeline time { padding-top: 2px; font-weight: 600; }
