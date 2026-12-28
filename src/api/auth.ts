@@ -6,7 +6,7 @@ export interface AuthUser {
   id: number
   name: string
   email: string
-  role: 'Admin' | 'Owner' | 'Viewer' | 'Pending'
+  role: 'Admin' | 'Owner' | 'Viewer' | 'Editor'
   owner: string | null
 }
 
