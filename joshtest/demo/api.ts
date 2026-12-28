@@ -1,0 +1,126 @@
+// Runs /joshtest/ on the fictional family with no server at all. Every request
+// the app would send to the Gene API is answered here from the browser's own
+// storage, so nothing typed into the test family can reach a real one.
+import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
+import http from '../../src/api/http'
+import type { DataResponse } from '../../src/types/models'
+import { buildFamily, demoAccount } from './family'
+
+const KEY = 'gene:joshtest:test-family:v2'
+type Collection = 'persons' | 'events' | 'locations'
+
+function load(): DataResponse {
+  try {
+    const saved = localStorage.getItem(KEY)
+    if (saved) return JSON.parse(saved)
+  } catch { /* storage unavailable or corrupt: start fresh */ }
+  return buildFamily()
+}
+let family = load()
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(family)) } catch { /* keep working in memory */ }
+}
+interface Stored { id: string, personId: string, filename: string, content_type: string, size: number, date: string | null, comment: string, blob: Blob, created: number }
+// Falls back to memory when the browser has no IndexedDB (private windows on some phones).
+const memory = new Map<string, Stored>()
+let opened: Promise<IDBDatabase | null> | undefined
+const db = () => opened ??= new Promise<IDBDatabase | null>(done => {
+  try {
+    const request = indexedDB.open('gene-joshtest-files', 1)
+    request.onupgradeneeded = () => request.result.createObjectStore('files', { keyPath: 'id' })
+    request.onsuccess = () => done(request.result)
+    request.onerror = request.onblocked = () => done(null)
+  } catch { done(null) }
+})
+const run = async <T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>) => {
+  const base = await db()
+  if (!base) return undefined
+  return new Promise<T | undefined>(done => {
+    try { const request = work(base.transaction('files', mode).objectStore('files')); request.onsuccess = () => done(request.result); request.onerror = () => done(undefined) } catch { done(undefined) }
+  })
+}
+const all = async () => (await run<Stored[]>('readonly', s => s.getAll())) ?? [...memory.values()]
+const put = async (item: Stored) => { memory.set(item.id, item); await run('readwrite', s => s.put(item)) }
+const drop = async (id: string) => { memory.delete(id); await run('readwrite', s => s.delete(id)) }
+
+export function resetTestFamily() {
+  try { localStorage.removeItem(KEY) } catch { /* nothing stored */ }
+  memory.clear()
+  void run('readwrite', s => s.clear())
+  family = buildFamily()
+}
+
+export function installTestFamily() {
+  http.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
+    const reply = (data: unknown, status = 200): AxiosResponse => ({ data, status, statusText: '', headers: {}, config })
+    const fail = (status: number, detail: unknown): never => {
+      throw new AxiosError('Request failed with status code ' + status, 'ERR_BAD_REQUEST', config, null, reply({ detail }, status))
+    }
+    const method = (config.method ?? 'get').toLowerCase()
+    const path = (config.url ?? '').split('?')[0]
+    if (path === '/users/me') return reply(demoAccount)
+    if (path === '/auth/logout') return reply({ message: 'Logged out' })
+    if (path === '/family' && method === 'get') return reply(family)
+
+    const edit = path.match(/^\/family\/(person|event|location)$/)
+    if (edit && (method === 'post' || method === 'put')) {
+      const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
+      const name = (edit[1] + 's') as Collection
+      const item = body[edit[1]]
+      if (family.versions[name] !== body.version) fail(409, { message: 'The ' + name + ' collection has changed', version: family.versions[name] })
+      const index = family[name].findIndex(current => current.id === item.id)
+      if (method === 'post' ? index >= 0 : index < 0) fail(method === 'post' ? 409 : 404, 'Object mismatch')
+      family = { ...family, [name]: method === 'post' ? [...family[name], item] : family[name].map((current, i) => i === index ? item : current),
+        versions: { ...family.versions, [name]: body.version + 1 } }
+      save()
+      return reply({ item, version: body.version + 1 }, method === 'post' ? 201 : 200)
+    }
+    const remove = path.match(/^\/family\/(person|event|location)\/([^/]+)$/)
+    if (remove && method === 'delete') {
+      const name = (remove[1] + 's') as Collection, target = remove[2]
+      if (family.versions[name] !== Number(config.params?.version)) fail(409, 'The ' + name + ' collection has changed')
+      if (!family[name].some(item => item.id === target)) fail(404, 'Object not found')
+      const next = { ...family, [name]: family[name].filter(item => item.id !== target), versions: { ...family.versions } }
+      next.versions[name]++
+      // Same clean-up of references as the real API.
+      if (name === 'persons') {
+        next.persons = next.persons.map(p => ({ ...p, dadId: p.dadId === target ? '' : p.dadId ?? '', momId: p.momId === target ? '' : p.momId ?? '' }))
+        next.events = next.events.filter(e => e.pId !== target).map(e => ({ ...e, oId: e.oId === target ? '' : e.oId ?? '' }))
+        next.versions.events++
+      } else if (name === 'locations') {
+        next.events = next.events.map(e => ({ ...e, locId: e.locId === target ? '' : e.locId ?? '' }))
+        next.versions.events++
+      }
+      family = next
+      save()
+      return reply({ message: remove[1] + ' deleted', versions: family.versions })
+    }
+    // Files stay in this browser too (IndexedDB), with the same rules as the real API.
+    const files = path.match(/^\/family\/person\/([^/]+)\/attachments(?:\/([^/]+))?(\/content)?$/)
+    if (files) {
+      const [, personId, fileId, content] = files
+      if (!family.persons.some(p => p.id === personId)) fail(404, 'Person not found')
+      const strip = ({ blob: _blob, personId: _p, ...item }: Stored) => item
+      if (!fileId && method === 'get') return reply((await all()).filter(f => f.personId === personId).sort((a, b) => a.created - b.created).map(strip))
+      if (!fileId && method === 'post') {
+        const body = config.data as FormData, file = body.get('file') as File
+        if (file.size > 20 * 1024 * 1024) fail(413, 'File exceeds 20 MB')
+        if (!['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'].includes(file.type)) fail(415, 'Choose a JPEG, PNG, GIF, WebP or PDF file')
+        const item: Stored = { id: crypto.randomUUID(), personId, filename: file.name.slice(0, 255), content_type: file.type, size: file.size,
+          date: (body.get('attachment_date') as string) || null, comment: (body.get('comment') as string) ?? '', blob: file, created: Date.now() }
+        await put(item)
+        return reply(strip(item), 201)
+      }
+      const item = (await all()).find(f => f.id === fileId && f.personId === personId) ?? fail(404, 'Attachment not found')
+      if (content && method === 'get') return reply(item.blob)
+      if (method === 'put') {
+        const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
+        const next = { ...item, date: body.date ?? null, comment: body.comment ?? '' }
+        await put(next)
+        return reply(strip(next))
+      }
+      if (method === 'delete') { await drop(item.id); return reply(null, 204) }
+    }
+    return fail(403, 'Not available in the test family')
+  }
+}

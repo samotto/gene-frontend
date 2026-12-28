@@ -1,0 +1,329 @@
+<script setup lang="ts">
+import { computed, ref, onMounted, watch } from 'vue'
+import { isAxiosError } from 'axios'
+import { login, logout, type AuthUser } from '../src/api/auth'
+import http from '../src/api/http'
+import { useDataStore } from '../src/stores/data'
+import type { Person } from '../src/types/models'
+import { comparePeopleByListName } from '../src/utils/person'
+import Avatar from './Avatar.vue'
+import Tree from './Tree.vue'
+import QuickAdd, { type Quick } from './QuickAdd.vue'
+import PersonPanel from './PersonPanel.vue'
+import LinkEditor, { type Relink } from './LinkEditor.vue'
+import { useEdits, type Link, type LinkForm } from './edits'
+import { name, initials, tell, birthName } from './names'
+import { testFamily, otherTree } from './mode'
+import { resetTestFamily } from './demo/api'
+
+const data = useDataStore()
+const state = ref<'loading' | 'login' | 'ready' | 'error'>('loading')
+const account = ref<AuthUser>()
+const email = ref('')
+const password = ref('')
+const busy = ref(false)
+const message = ref('')
+const canEdit = computed(() => ['Owner', 'Admin'].includes(account.value?.role ?? ''))
+const tree = ref<InstanceType<typeof Tree>>()
+const zoom = ref(80)
+const focus = computed(() => data.persons.find(p => p.id === data.selectedPersonId))
+const past = ref<string[]>([])
+const future = ref<string[]>([])
+const panel = ref<'people' | 'account' | null>(null)
+const drawer = ref<{ id: string | null, editing: boolean } | null>(null)
+const relink = ref<Relink>()
+const query = ref('')
+const results = computed(() => data.persons
+  .filter(p => [p.first_name, p.last_name, p.middle_name, p.nickname, birthName(p, data.persons)?.surname].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))
+  .sort(comparePeopleByListName))
+// Editing on the tree: Tree.vue reports what was dropped where; this decides what it means.
+const edits = useEdits()
+const editing = ref(false)
+const solo = ref(localStorage.getItem('gene:joshtest:solo') === '1')
+watch(solo, on => localStorage.setItem('gene:joshtest:solo', on ? '1' : '0'))
+const quick = ref<Quick>()
+const menu = ref(false)
+const note = ref('')
+watch(editing, () => { quick.value = undefined; note.value = edits.message.value = '' })
+function connect({ kind, from, to, x, y }: { kind: Link, from: Person, to: Person | null, x: number, y: number }) {
+  note.value = edits.message.value = ''
+  quick.value = { kind, anchor: from, other: to, x, y }
+}
+async function submitQuick(kind: Link, anchor: Person, other: Person | null, form: LinkForm) {
+  if (quick.value && await edits.apply(kind, anchor, other, form)) quick.value = undefined
+}
+// The Add person button: the same form, with the relative left open to choose.
+function addPerson() {
+  if (!focus.value) return edit()
+  panel.value = null
+  note.value = edits.message.value = ''
+  quick.value = { kind: 'child', anchor: focus.value, other: null, x: window.innerWidth / 2, y: 70, pick: true }
+}
+// Someone added without a relative lands in the Not connected list; open their folder so they aren't lost.
+async function createLone(form: LinkForm) {
+  const person: Person = { id: crypto.randomUUID(), first_name: form.first.trim(), last_name: form.last.trim() }
+  if (form.maiden.trim() && form.maiden.trim().toLowerCase() !== form.last.trim().toLowerCase()) person.maiden_name = form.maiden.trim()
+  if (form.born) person.dob = form.born
+  if (form.died) person.dod = form.died
+  try {
+    await data.savePerson(person)
+    for (const extra of form.events ?? []) await data.saveEvent({ id: crypto.randomUUID(), type: extra.type, date: extra.date, pId: person.id, oId: '', locId: '', note: '' })
+    quick.value = undefined
+    drawer.value = { id: person.id, editing: false }
+  } catch { edits.message.value = 'Couldn’t save that person. Check your connection and try again.' }
+}
+
+// Looking back in time: null means today.
+const year = ref<number | null>(null)
+const span = computed(() => {
+  const years = [...data.persons.flatMap(p => [p.dob, p.dod]), ...data.events.map(e => e.date)]
+    .map(date => date && /^\d{4}/.test(date) ? +date.slice(0, 4) : NaN).filter(n => !isNaN(n))
+  const max = new Date().getFullYear()
+  return { min: Math.min(max - 1, ...years), max }
+})
+function timeTravel() {
+  year.value = year.value === null ? span.value.max : null
+  if (year.value !== null) editing.value = false
+}
+function storageKey() {
+  return 'gene:joshtest:focus:' + account.value?.id
+}
+
+async function load() {
+  state.value = 'loading'
+  message.value = ''
+  try {
+    // The API checks the same HttpOnly cookie as Gene, including on hard refresh.
+    const [profile] = await Promise.all([http.get<AuthUser>('/users/me'), data.loadAllData()])
+    account.value = profile.data
+    const saved = sessionStorage.getItem(storageKey())
+    const initial = data.persons.find(p => p.id === saved)
+      ?? data.persons.find(p => name(p).toLowerCase() === profile.data.name.toLowerCase())
+      ?? data.persons[0]
+    data.setSelectedPersonId(initial?.id ?? null)
+    state.value = 'ready'
+  } catch (err) {
+    const status = isAxiosError(err) && err.response?.status
+    state.value = status === 401 || status === 400 ? 'login' : 'error'
+    if (state.value === 'error') {
+      message.value = status === 403 ? 'This account doesn’t have family access.' : 'Couldn’t load your tree. Check your connection and try again.'
+    }
+  }
+}
+onMounted(load)
+async function signIn() {
+  busy.value = true
+  message.value = ''
+  try {
+    await login(email.value, password.value)
+    password.value = ''
+    await load()
+    if (!account.value && state.value === 'login') message.value = 'Allow cookies for Gene, then sign in again.'
+  } catch (err) {
+    message.value = isAxiosError(err) && err.response?.status === 401
+      ? 'Check your email and password.' : 'Couldn’t sign in. Please try again.'
+  } finally {
+    busy.value = false
+  }
+}
+function resetTest() {
+  resetTestFamily()
+  sessionStorage.removeItem(storageKey())
+  window.location.reload()
+}
+async function signOut() {
+  try {
+    await logout()
+    sessionStorage.removeItem(storageKey())
+    window.location.reload()
+  } catch {
+    message.value = 'Couldn’t sign out. Please try again.'
+  }
+}
+
+function browse() {
+  query.value = ''
+  panel.value = 'people'
+}
+function open(p: Person) {
+  panel.value = null
+  drawer.value = { id: p.id, editing: false }
+}
+function edit(p?: Person) {
+  panel.value = null
+  drawer.value = { id: p?.id ?? null, editing: true }
+}
+function center(p: Person) {
+  if (p.id !== focus.value?.id) data.setSelectedPersonId(p.id)
+}
+function created(p: Person) {
+  data.setSelectedPersonId(p.id)
+  drawer.value = { id: p.id, editing: false }
+}
+function select(p: Person) {
+  panel.value = null
+  if (p.id === focus.value?.id) return tree.value?.center()
+  data.setSelectedPersonId(p.id)
+}
+let navigating = false
+watch(() => data.selectedPersonId, (id, old) => {
+  if (!id || state.value !== 'ready') return
+  sessionStorage.setItem(storageKey(), id)
+  if (old && !navigating) {
+    if (data.persons.some(p => p.id === old)) past.value.push(old)
+    future.value = []
+  }
+}, { flush: 'sync' })
+function travel(from: string[], to: string[]) {
+  const id = from.pop()
+  if (!id || !focus.value) return
+  to.push(focus.value.id)
+  navigating = true
+  data.setSelectedPersonId(id)
+  navigating = false
+}
+watch(() => data.persons, list => {
+  const valid = (id: string) => list.some(p => p.id === id)
+  past.value = past.value.filter(valid)
+  future.value = future.value.filter(valid)
+})
+</script>
+
+<template>
+  <v-app>
+    <main class="shell">
+      <header class="toolbar">
+        <div class="brand">
+          <svg class="mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <path d="M7 10v3q0 5 5 5h12q5 0 5-5v-3M18 18v9" stroke="currentColor" stroke-width="2.6" />
+            <g fill="currentColor"><circle cx="7" cy="8" r="5"/><circle cx="29" cy="8" r="5"/><circle cx="18" cy="28" r="5"/></g>
+          </svg>
+          Gene<span v-if="testFamily" class="test-chip">Test family</span>
+          <svg class="slope" viewBox="0 0 90 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C43 0 41 60 90 60H0Z" /></svg>
+        </div>
+        <nav v-if="state === 'ready' && account">
+          <template v-if="focus">
+            <div class="travel">
+              <button aria-label="Previous person" title="Previous person" :disabled="!past.length" @click="travel(past, future)"><i class="mdi mdi-arrow-left" /></button>
+              <button aria-label="Next person" title="Next person" :disabled="!future.length" @click="travel(future, past)"><i class="mdi mdi-arrow-right" /></button>
+            </div>
+            <button class="pill focus-name" :title="'Open ' + name(focus) + '’s folder'" @click="open(focus)" aria-live="polite">
+              <i class="mdi mdi-folder-open-outline" /><b>{{ name(focus) }}</b>
+            </button>
+          </template>
+          <span class="spacer" />
+          <div class="more" :class="{ open: menu }" @click="menu = false">
+            <template v-if="focus">
+              <button class="pill" :class="{ lit: year !== null }" :aria-pressed="year !== null" aria-label="Go back in time" title="See the family as it was in an earlier year" @click="timeTravel()">
+                <i class="mdi mdi-history" aria-hidden="true" /><span class="menu-only">Go back in time</span>
+              </button>
+              <div class="zoom" @click.stop>
+                <button aria-label="Zoom out" :disabled="zoom <= 15" @click="tree?.zoomBy(-10)"><i class="mdi mdi-minus" /></button>
+                <button class="percentage" aria-label="Reset zoom and center tree" title="Reset and center" @click="tree?.resetZoom()">{{ Math.round(zoom) }}%</button>
+                <button aria-label="Zoom in" :disabled="zoom >= 200" @click="tree?.zoomBy(10)"><i class="mdi mdi-plus" /></button>
+              </div>
+              <button class="pill" aria-label="Fit tree" title="Fit the whole tree on screen" @click="tree?.fit()"><i class="mdi mdi-fit-to-screen-outline" aria-hidden="true" /><span class="menu-only">Fit tree</span></button>
+              <button class="pill" :class="{ lit: solo }" :aria-pressed="solo" aria-label="Solo view" title="Show only this person’s household; list everyone else" @click="solo = !solo">
+                <i class="mdi mdi-account-details-outline" aria-hidden="true" /><span>Solo view</span>
+              </button>
+              <button v-if="canEdit" class="pill" :class="{ lit: editing }" :aria-pressed="editing" :disabled="year !== null" aria-label="Edit tree"
+                :title="year !== null ? 'Return to today to edit' : ''" @click="editing = !editing">
+                <i class="mdi" :class="editing ? 'mdi-check' : 'mdi-vector-polyline-edit'" aria-hidden="true" /><span>{{ editing ? 'Done' : 'Edit tree' }}</span>
+              </button>
+            </template>
+            <button v-if="canEdit" class="pill accent" aria-label="Add person" title="Add a person" @click="addPerson()"><i class="mdi mdi-plus" /><span class="menu-only">Add person</span></button>
+            <button class="pill account" :aria-label="'Account: ' + account.name" :title="account.email" @click="panel = 'account'">
+              <i v-if="testFamily" class="mdi mdi-test-tube" /><template v-else>{{ initials(account.name || account.email) }}</template><span class="menu-only">Account</span>
+            </button>
+          </div>
+          <button class="pill search" aria-label="Search people" title="Search people" @click="browse()">
+            <i class="mdi mdi-magnify" /><small>{{ data.persons.length }}</small>
+          </button>
+          <button class="pill menu-toggle" :class="{ lit: menu }" aria-label="More" :aria-expanded="menu" @click="menu = !menu"><i class="mdi mdi-dots-horizontal" /></button>
+        </nav>
+      </header>
+      <div class="workspace">
+        <template v-if="state === 'ready' && focus">
+          <h1 class="sr-only">Family tree</h1>
+          <div v-if="editing" class="editbar">
+            <button class="new-card" title="Drag onto a person" @pointerdown.prevent="tree?.startNew($event)">
+              <i class="mdi mdi-drag-vertical" aria-hidden="true" /><i class="mdi mdi-account-plus-outline" aria-hidden="true" /> New person
+            </button>
+            <p v-if="edits.message.value || note" role="alert">{{ edits.message.value || note }}</p>
+            <p v-else>Drag a new card onto someone, or pull from a card’s dots: <b>top</b> parent, <b>bottom</b> child, <b>left</b> sibling, <b>heart</b> spouse. Click a line or a year to change it.</p>
+            <button class="pill fit" :disabled="!edits.history.value.length || edits.busy.value" :title="edits.history.value.at(-1)?.label" @click="edits.undo()">
+              <i class="mdi mdi-undo" aria-hidden="true" />Undo
+            </button>
+          </div>
+          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :solo="solo" :year="year" :blocked="edits.blocked"
+            @select="select" @open="open" @connect="connect" @relink="relink = $event" @reject="note = $event" @full="solo = false" />
+          <div v-if="year !== null" class="timebar">
+            <button aria-label="Back to today" title="Back to today" @click="year = null"><i class="mdi mdi-close" /></button>
+            <input v-model.number="year" type="range" :min="span.min" :max="span.max" step="1" aria-label="Year to show" />
+            <output>{{ year }}</output>
+          </div>
+        </template>
+        <div v-else class="gate">
+          <form v-if="state === 'login'" @submit.prevent="signIn">
+            <a :href="otherTree">Looking for the test family?</a>
+            <i class="badge mdi mdi-family-tree" />
+            <h1>Sign in to Gene</h1>
+            <label>Email<input v-model="email" type="email" name="email" autocomplete="username" required /></label>
+            <label>Password<input v-model="password" name="password" type="password" autocomplete="current-password" required /></label>
+            <p v-if="message" role="alert">{{ message }}</p>
+            <button class="pill accent" :disabled="busy">{{ busy ? 'Signing in…' : 'Sign in' }} <i class="mdi mdi-arrow-right" aria-hidden="true" /></button>
+          </form>
+          <div v-else-if="state === 'error'" role="alert">
+            <p>{{ message }}</p>
+            <button class="pill dark" @click="load">Try again</button>
+            <button class="pill" @click="signOut">Sign out</button>
+          </div>
+          <div v-else-if="state === 'ready'">
+            <h1>No people yet</h1>
+            <button v-if="canEdit" class="pill dark" @click="edit()">Add first person</button>
+          </div>
+          <div v-else role="status"><i class="mdi mdi-loading mdi-spin" /> Opening family tree…</div>
+        </div>
+      </div>
+    </main>
+
+    <v-dialog :model-value="Boolean(panel)" max-width="480" scrollable @update:model-value="panel = null">
+      <section class="sheet" v-if="panel">
+        <div class="sheet-heading">
+          <h2>{{ panel === 'people' ? 'All people' : 'Account' }}</h2>
+          <button class="circle" aria-label="Close" @click="panel = null"><i class="mdi mdi-close" /></button>
+        </div>
+        <template v-if="panel === 'people'">
+          <input v-model="query" autofocus class="filter" type="search" aria-label="Search by name" placeholder="Search by name" @keydown.enter="results[0] && select(results[0])" />
+          <div class="list">
+            <button v-for="p in results" :key="p.id" @click="select(p)">
+              <Avatar :person="p" /><span>{{ name(p) }}<small v-if="birthName(p, data.persons)"> née {{ birthName(p, data.persons)!.surname }}</small><small v-if="tell(p, data.persons)"> · {{ tell(p, data.persons) }}</small></span> <i :class="['mdi', p.id === focus?.id ? 'mdi-crosshairs-gps' : 'mdi-arrow-right']" />
+            </button>
+            <p v-if="!results.length">No matching people.</p>
+          </div>
+        </template>
+        <template v-else-if="panel === 'account' && account">
+          <template v-if="testFamily">
+            <h3>Test family</h3>
+            <p>Everyone here is made up. Changes are kept only in this browser and never reach a real family.</p>
+            <button class="pill dark" @click="resetTest"><i class="mdi mdi-restore" /> Reset test family</button>
+            <a class="pill" :href="otherTree"><i class="mdi mdi-account-group-outline" /> Open my real family</a>
+          </template>
+          <template v-else>
+            <h3>{{ account.name }}</h3>
+            <p>{{ account.email }} · {{ account.role }}</p>
+            <p v-if="message" role="alert">{{ message }}</p>
+            <button class="pill dark" @click="signOut"><i class="mdi mdi-logout" /> Sign out</button>
+            <a class="pill" :href="otherTree"><i class="mdi mdi-test-tube" /> Open the test family</a>
+          </template>
+        </template>
+      </section>
+    </v-dialog>
+    <PersonPanel v-if="drawer" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
+      @close="drawer = null" @open="open" @center="center" @relink="relink = $event" @created="created"
+      @add="quick = { ...$event, other: null }" />
+    <LinkEditor v-if="relink" :key="relink.a.id + relink.b.id + relink.x" :request="relink" :tools="edits" @close="relink = undefined" />
+    <QuickAdd v-if="quick" :key="quick.x + ':' + quick.y" :request="quick" :tools="edits" :busy="edits.busy.value" :error="edits.message.value"
+      @submit="submitQuick" @create="createLone" @cancel="quick = undefined" />
+  </v-app>
+</template>
