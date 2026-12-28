@@ -261,36 +261,11 @@ h1, .sheet h3 { font-size: 28px; line-height: 1.12; font-weight: 540; letter-spa
 .quick-actions .pill.danger.sure { background: #a52d23; padding-inline: 14px; }
 input[aria-invalid=true] { border-color: #a52d23 !important; }
 
-/* Person folder: a panel that slides in from the right, for reading and editing. */
-.drawer-scrim { position: fixed; inset: var(--strip) 0 0; z-index: 2400; background: #24262426; display: flex; justify-content: flex-end; padding: 8px; }
-.drawer {
-  position: relative;
-  width: min(460px, 100%);
-  height: 100%;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  padding: 26px 24px 28px;
-  border-radius: 20px;
-  background: var(--paper);
-  color: var(--ink);
-  font-family: 'DM Sans Variable', sans-serif;
-  font-size: 15px;
-  letter-spacing: -.01em;
-  box-shadow: 0 10px 50px #24262447;
-  animation: drawer .28s var(--ease);
-}
-@keyframes drawer { from { translate: 40px 0; opacity: 0; } }
+/* Shared by the person folder's page: fields, buttons, relatives and timeline. */
 .drawer button { cursor: pointer; }
 .drawer button:focus-visible, .drawer input:focus-visible, .drawer select:focus-visible, .drawer textarea:focus-visible { outline: 3px solid #5984ec; outline-offset: 2px; }
-.drawer .close { position: absolute; top: 14px; right: 14px; background: var(--white); }
-.drawer .hero { display: flex; align-items: center; gap: 16px; padding-right: 40px; }
-.drawer .hero .avatar { width: 84px; height: 84px; font-size: 28px; background: var(--sky); }
 .drawer h2 { font-size: 27px; font-weight: 600; line-height: 1.1; letter-spacing: -.035em; overflow-wrap: anywhere; }
 .drawer .aka { margin-top: 2px; color: var(--muted); font-size: 15px; }
-.drawer .life { margin-top: 6px; font-size: 15px; font-weight: 560; }
-.drawer .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
-.drawer .actions .pill { height: 38px; }
 .drawer .note { margin-top: 18px; padding: 14px 16px; border-radius: 4px 14px 14px 14px; background: var(--white); white-space: pre-line; line-height: 1.45; }
 .drawer section { margin-top: 24px; }
 .drawer h3 { margin-bottom: 8px; color: var(--muted); font-size: 12.5px; font-weight: 680; letter-spacing: .05em; text-transform: uppercase; }
@@ -314,10 +289,6 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .timeline strong { font-weight: 600; }
 .timeline small { display: block; color: #53564f; font-size: 13px; }
 .timeline p { margin-top: 4px; color: #3d403a; font-size: 14px; line-height: 1.4; }
-.drawer .attachments { border: 0; max-width: none; padding: 0; }
-.drawer .edit { display: flex; flex-direction: column; gap: 14px; }
-.drawer .edit h2 { padding-right: 40px; margin-bottom: 4px; }
-.drawer .edit h3 { margin: 10px 0 -4px; }
 .drawer .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .drawer label { display: block; min-width: 0; font-size: 13.5px; font-weight: 600; }
 .drawer input, .drawer select, .drawer textarea {
@@ -344,9 +315,7 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .drawer .pill.danger { background: transparent; padding-inline: 6px; }
 .drawer .pill.danger.sure { background: #a52d23; padding-inline: 14px; }
 .drawer .pill:disabled { opacity: .4; cursor: default; }
-.drawer .add-event { align-self: flex-start; }
 .drawer [role=alert] { color: #a52d23; font-weight: 600; }
-.drawer footer { position: sticky; bottom: -28px; display: flex; align-items: center; gap: 8px; margin: 8px -24px -28px; padding: 14px 24px 18px; background: linear-gradient(transparent, var(--paper) 30%); }
 
 /* People with no link to this tree, and the phone version of the solo lists */
 .side.low { translate: 0 -100%; }
@@ -357,9 +326,6 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .side.tray { translate: 0 -100%; padding: 8px 10px 12px; border-radius: 18px; background: var(--paper); box-shadow: 0 6px 30px #2426244d; overflow-y: auto; pointer-events: auto; }
 .side.tray .circle { align-self: flex-end; flex: none; background: var(--white); margin-bottom: -22px; }
 .side.tray .roster { flex: none; max-height: 232px; }
-.add-kin { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; }
-.add-kin span { margin-right: 2px; color: var(--muted); font-size: 12.5px; font-weight: 680; letter-spacing: .05em; text-transform: uppercase; }
-.drawer .add-kin .pill { height: 34px; padding: 0 13px 0 9px; gap: 3px; font-size: 14px; }
 .timebar { position: absolute; left: 50%; bottom: 10px; translate: -50% 0; z-index: 6; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 18px 0 6px;
   border-radius: 50px; background: var(--ink); color: white; box-shadow: 0 6px 24px #24262459; }
 .timebar button { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-size: 18px; cursor: pointer; }
@@ -802,11 +768,6 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
   .timebar input { flex: 1; width: auto; min-width: 0; }
   .sheet, .gate form { padding: 18px; }
   .gate { padding: 12px; }
-  .drawer-scrim { padding: 0; }
-  .drawer { width: 100%; border-radius: 0; padding: 22px 18px 24px; }
-  .drawer .hero .avatar { width: 68px; height: 68px; font-size: 23px; }
-  .drawer h2 { font-size: 23px; }
-  .drawer footer { margin-inline: -18px; padding-inline: 18px; flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
@@ -919,129 +880,197 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .quick .chip { padding: 4px 10px; border-radius: 20px; background: #2426240f; font-size: 13px; font-weight: 560; cursor: pointer; }
 .quick .chip:hover { background: var(--blue); color: white; }
 
-/* Person folder, new look: a large folder over the tree. Tabs on top, a white page, and family on blue glass beside it.
-   The page keeps the .drawer class, so the form, timeline and file styles above still apply inside it. */
-.pf-scrim { display: block; padding: 0; background: transparent; }
-.pf { position: absolute; inset: 118px 86px 48px; --rail: 300px; color: var(--ink); font-family: 'DM Sans Variable', sans-serif; letter-spacing: -.01em; animation: drawer .32s var(--ease); }
+/* An open person takes over the whole folder. The Gene tab becomes the top of it and leads back to the tree,
+   with the person's own tabs beside it. The page keeps the .drawer class, so the file and form styles above still apply. */
+.pf { position: fixed; inset: calc(54px + var(--strip)) 8px 8px; z-index: 2400; --rail: 312px; border-radius: 0 20px 20px 20px; background: var(--blue); color: var(--ink);
+  font-family: 'DM Sans Variable', sans-serif; letter-spacing: -.01em; animation: folder .24s var(--ease); }
+@keyframes folder { from { translate: 0 10px; opacity: 0; } }
 .pf button { cursor: pointer; }
 .pf button:focus-visible { outline: 3px solid #5984ec; outline-offset: 2px; }
-/* The glass recolours the tree behind it to the brand blue, so it stays see-through without washing out to light blue. */
-.pf-glass { position: absolute; inset: 0; border-radius: 0 22px 22px 22px; background: #205de561;
-  -webkit-backdrop-filter: grayscale(1) brightness(.475) contrast(2.6) sepia(1) hue-rotate(180deg) saturate(6) blur(6px);
-  backdrop-filter: grayscale(1) brightness(.475) contrast(2.6) sepia(1) hue-rotate(180deg) saturate(6) blur(6px);
-  box-shadow: 0 24px 60px #2426244d, 0 3px 10px #24262424, inset 0 0 0 1px #ffffff24; }
-.pf.thin .pf-glass { background: #205de55c;
-  -webkit-backdrop-filter: grayscale(1) brightness(.475) contrast(2.6) sepia(1) hue-rotate(180deg) saturate(6) blur(2px);
-  backdrop-filter: grayscale(1) brightness(.475) contrast(2.6) sepia(1) hue-rotate(180deg) saturate(6) blur(2px); }
+.folder-open .toolbar nav { visibility: hidden; }
+.folder-open .workspace { visibility: hidden; transition: visibility 0s .24s; }
+.folder-open .brand { z-index: 6; background: var(--white); }
+.folder-open .brand .slope { fill: var(--white); }
 /* Tabs: the brand tab's curve without its long flat tail, which only works where it meets its own colour. */
-.pf-tabs { position: absolute; left: 0; bottom: calc(100% - 1px); z-index: 3; display: flex; align-items: flex-end; }
-.pf-tabs > * { position: relative; z-index: 4; display: flex; align-items: center; height: 46px; margin-right: 18px; padding: 0 6px 0 40px; border-radius: 20px 0 0;
+#folder-tabs { height: 100%; }
+.pf-tabs { position: relative; z-index: 3; display: flex; height: 100%; animation: tabs .28s var(--ease); }
+@keyframes tabs { from { translate: -40px 0; opacity: 0; } }
+.pf-tabs > * { position: relative; z-index: 4; display: flex; align-items: center; height: 46px; margin-right: 18px; padding: 0 6px 0 40px;
   --t: #c6c8c0; background: var(--t); color: #30332e; font-size: 15.5px; font-weight: 600; white-space: nowrap; }
-.pf-tabs > :first-child { padding-left: 24px; }
-.pf-tabs > :nth-child(2) { --t: #b7bab1; z-index: 3; }
-.pf-tabs > :nth-child(3) { --t: #a9aca2; z-index: 2; }
+.pf-tabs > :first-child { padding-left: 70px; }
+.pf-tabs > :nth-child(2) { --t: #b7bab1; z-index: 3; border-radius: 20px 0 0; }
 .pf-tabs > button:not(.on):hover { --t: #d1d3cb; }
 .pf-tabs > .on { --t: var(--blue); z-index: 5; color: white; }
 .pf-tabs svg { position: absolute; left: calc(100% - 1px); top: 0; width: 47px; height: 100%; fill: var(--t); pointer-events: none; }
-.pf-act { position: absolute; right: 0; top: -50px; z-index: 3; display: flex; gap: 8px; }
-.pf-act .pill { height: 40px; }
-.pf-act .circle { position: static; width: 40px; height: 40px; background: var(--ink); color: white; }
-.pf-act .pill:hover, .pf-act .circle:hover { background: #45483f; color: white; }
-.pf-in { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) var(--rail); overflow: hidden; border-radius: 0 22px 22px 22px; }
-.pf.editing .pf-in { grid-template-columns: minmax(0, 1fr); }
-.pf .drawer { z-index: 1; width: auto; height: 100%; padding: 44px clamp(28px, 4.4vw, 68px) 56px; border-radius: 0 22px 22px 22px; background: var(--white);
-  box-shadow: 0 3px 14px #1e3c783d; font-size: 16px; animation: none; container-type: inline-size; scrollbar-color: #c9cbc3 transparent; }
-.pf.thin .pf-in { align-items: start; }
-.pf.thin .drawer { height: auto; min-height: min(420px, 100%); max-height: 100%; }
+.pf-in { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) var(--rail); overflow: hidden; border-radius: inherit; }
+.pf.fresh .pf-in { grid-template-columns: minmax(0, 1fr); }
+/* The page itself never scrolls on a computer: a long timeline scrolls inside its own column. */
+.pf .drawer { z-index: 1; display: flex; flex-direction: column; position: relative; height: 100%; overscroll-behavior: contain; overflow: hidden; border-radius: 0 20px 20px 20px; background: var(--white);
+  color: var(--ink); font-size: 14.5px; container-type: inline-size; scrollbar-color: #c9cbc3 transparent; --pad: clamp(20px, 3.4cqw, 34px); }
+.pf .drawer section { margin: 0; }
+.pf .drawer .pill { flex: none; height: 32px; padding: 0 13px; gap: 5px; font-size: 13.5px; }
+.pf .drawer .pill i { font-size: 16px; }
+.pf .drawer .pill:not(.accent, .dark, .danger), .pf-bar .circle { background: #eeeee8; }
+.pf .drawer .pill:not(.accent, .dark, .danger):hover, .pf-bar .circle:hover { background: #dfe0d8; transform: none; }
+.pf .drawer .pill:hover { transform: none; }
+.pf .spacer { flex: 1; }
 
-.pf .hero { align-items: flex-start; justify-content: space-between; gap: 36px; padding-right: 0; }
-.pf .hero h2 { font-size: clamp(40px, 10.4cqw, 112px); line-height: .94; letter-spacing: -.06em; text-wrap: balance; overflow-wrap: break-word; }
-.pf .hero h2.long { font-size: clamp(34px, 7.4cqw, 80px); }
-.pf .life { margin-top: 20px; font-size: clamp(17px, 2.4cqw, 24px); font-weight: 540; line-height: 1.3; }
-.pf .aka { margin-top: 4px; font-size: clamp(16px, 2cqw, 20px); }
-.pol { width: clamp(150px, 27cqw, 290px); padding: 6px 6px 0; border-radius: 3px; background: white; box-shadow: 0 0 0 1px #2426241a, 0 6px 18px #24262414; }
-.pf .pol .avatar { display: grid; width: 100%; height: auto; aspect-ratio: 1 / 1.05; border-radius: 0; background: #d1d3cb; font-size: clamp(44px, 9cqw, 88px); font-weight: 600; letter-spacing: -.05em; }
-.pol > p { display: grid; place-items: center; height: 32px; color: var(--muted); font-size: 15px; font-weight: 500; }
-.pol .camera { right: 12px; bottom: 44px; width: 38px; height: 38px; }
-.pol .photo-menu { left: auto; right: 0; }
-.pf .drawer .actions { margin-top: 22px; }
-.pf .drawer h3 { margin-bottom: 10px; color: var(--ink); font-size: 22px; font-weight: 600; letter-spacing: -.035em; text-transform: none; }
-.pf-two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 48px; margin-top: 46px; }
-.pf-two > :only-child { grid-column: 1 / -1; max-width: 34em; }
-@container (max-width: 640px) { .pf-two { grid-template-columns: 1fr; } }
-.pf-story { font-size: clamp(21px, 2.9cqw, 28px); font-weight: 500; line-height: 1.25; letter-spacing: -.035em; text-wrap: pretty; }
-.pf-story button { display: inline; padding: 0; color: var(--blue); font: inherit; letter-spacing: inherit; text-align: left; }
-.pf-story button:hover { text-decoration: underline; text-underline-offset: .15em; }
-.pf .drawer .note { margin-top: 18px; padding: 0; background: none; font-size: 18px; line-height: 1.4; }
-.pf-mem figure { margin: 0 0 16px; }
-.pf-mem blockquote { font-size: 18px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
-.pf-mem figcaption { margin-top: 3px; color: var(--muted); font-size: 14px; }
-.pf-mem textarea { margin: 0 0 10px; }
-.pf-mem .row { justify-content: flex-start; }
-.pf .drawer .pill:not(.accent, .dark, .danger), .pf .drawer .kin-main, .pf .timeline li > i { background: #eeeee8; }
-.pf .drawer .kin .circle:hover { background: #eeeee8; }
-.pf .drawer input, .pf .drawer select, .pf .drawer textarea { border-color: #8f938a; background: white; }
-.pf .drawer .edit { max-width: 720px; }
-.pf .drawer .edit h3 { margin: 14px 0 -4px; }
-.pf .drawer .kin-main strong { white-space: normal; }
-.pf .drawer footer { bottom: -56px; margin: 8px 0 -56px; padding: 14px 0 22px; background: linear-gradient(transparent, var(--white) 30%); }
-.pf-title, .pf .files-bar h3 { margin-bottom: 26px; color: var(--ink); font-size: clamp(34px, 6cqw, 58px); font-weight: 600; line-height: 1; letter-spacing: -.055em; text-transform: none; }
-.pf .files-bar h3 { margin: 0 auto 0 0; }
-.pf .files-bar { margin-bottom: 22px; }
-.pf .files { margin-top: 0; padding-top: 0; border-top: 0; }
-.pf .drawer .pf-timeline { margin-top: 0; }
-.pf .timeline li { grid-template-columns: minmax(64px, 12cqw) 30px 1fr; gap: 14px; padding-bottom: 22px; font-size: 18px; }
-.pf .timeline li:not(:last-child)::before { left: calc(max(64px, 12cqw) + 29px); top: 32px; }
-.pf .timeline time { padding-top: 1px; font-size: clamp(20px, 3cqw, 28px); font-weight: 600; letter-spacing: -.04em; text-align: left; }
-.pf .timeline div { padding-top: 3px; }
-.pf .timeline small { font-size: 15px; }
-/* Family beside the page: each group is a small white folder on the glass. On a phone the same groups sit inside Details. */
-.pf-rail { overflow: auto; padding: 44px 22px 24px 30px; scrollbar-width: none; }
+.pf-bar { position: absolute; top: 18px; right: 18px; z-index: 2; display: flex; align-items: center; gap: 6px; }
+.pf-bar > p { display: none; }
+.pf-bar .circle { width: 32px; height: 32px; }
+.pf-bar .circle i { font-size: 18px; }
+
+.pf .hero, .pf-two { max-width: 1240px; }
+.pf-page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 22px; padding: 24px 0 0; }
+.pf .hero { display: flex; flex: none; align-items: center; gap: 22px; padding: 0 var(--pad); }
+.pf:not(.editing) .hero { padding-right: 180px; }
+.pf .hero h2 { font-size: clamp(28px, 5.4cqw, 46px); line-height: 1; letter-spacing: -.055em; text-wrap: balance; overflow-wrap: break-word; }
+.pf .life { margin-top: 9px; font-size: 16px; font-weight: 540; line-height: 1.3; }
+.pf .aka { margin-top: 1px; font-size: 15px; }
+.pol { width: 104px; padding: 4px 4px 0; border-radius: 3px; background: white; box-shadow: 0 0 0 1px #2426241a, 0 4px 12px #24262414; }
+.pf .pol .avatar { display: grid; width: 100%; height: auto; aspect-ratio: 1 / 1.05; border-radius: 0; background: #d1d3cb; font-size: 34px; font-weight: 600; letter-spacing: -.05em; }
+.pol > p { display: grid; place-items: center; height: 20px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.pol .camera { right: 8px; bottom: 26px; }
+.pol .photo-menu { left: calc(100% + 10px); top: 0; }
+.photo-menu ul { max-height: 130px; }
+
+.pf .drawer h3 { display: flex; flex: none; align-items: center; justify-content: space-between; min-height: 32px; margin-bottom: 4px; color: var(--ink); font-size: 17px; font-weight: 600; line-height: 1.15; letter-spacing: -.03em; text-transform: none; }
+.pf-two { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 28px; padding-left: var(--pad); }
+.pf.fresh .pf-two { grid-template-columns: minmax(0, 560px); }
+.pf-timeline { display: flex; flex-direction: column; min-height: 0; }
+.pf .timeline { flex: 1; min-height: 0; margin: 0 0 0 -8px; padding: 0 8px 18px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.pf-side { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 0 var(--pad) 18px 0; overflow-y: auto; scrollbar-width: thin; }
+.pf .drawer .empty { margin: 4px 0 0; }
+
+.pf .timeline li { display: block; padding: 0; }
+.pf .timeline li:not(:last-child, .event-form)::before { left: 69px; top: 32px; bottom: -4px; }
+.moment { display: grid; grid-template-columns: 40px 26px minmax(0, 1fr); align-items: start; gap: 10px; width: 100%; padding: 4px 8px 8px; border-radius: 10px; text-align: left; }
+button.moment:hover { background: #eeeee8; }
+.pf .timeline time { padding-top: 3px; font-size: 15px; font-weight: 640; letter-spacing: -.02em; text-align: left; }
+.moment > i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #eeeee8; color: var(--blue); font-size: 15px; }
+.moment > span { padding-top: 3px; line-height: 1.3; }
+.pf .timeline small { font-size: 13px; }
+.pf .timeline .why { color: #3d403a; }
+.pf .drawer .event-form { display: flex; align-items: stretch; margin: 4px 0 8px 8px; padding: 12px; gap: 8px; border-radius: 12px; background: #eeeee8; }
+.pf .drawer .event-form .pill:not(.dark, .danger) { background: var(--white); }
+.pf .timeline .event-form::before { display: none; }
+.pf .drawer .pair { gap: 8px; }
+
+.pf .drawer .note { margin: 0; padding: 0; border-radius: 0; background: none; line-height: 1.4; overflow-wrap: anywhere; }
+.pf .note:not(.whole), .pf-mem blockquote:not(.whole) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.pf-mem blockquote:not(.whole) { -webkit-line-clamp: 3; }
+.pf-more { padding: 3px 0; color: var(--blue); font-size: 13.5px; font-weight: 600; }
+.pf-more:hover { text-decoration: underline; }
+.pf-mem figure { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 4px; margin: 0 0 9px; }
+.pf-mem blockquote { grid-column: 1 / -1; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pf-mem figcaption { color: var(--muted); font-size: 12.5px; }
+.pf-mem figure .circle { width: 32px; height: 32px; background: transparent; color: var(--muted); }
+.pf-mem figure .circle:hover { background: #eeeee8; transform: none; }
+.pf-mem .row { justify-content: flex-start; align-items: center; gap: 10px; margin-top: 6px; }
+.pf-mem > textarea + .row { margin-bottom: 12px; }
+.pf-delete { margin-top: auto; }
+.pf .drawer .pill.danger { padding-inline: 6px; }
+.pf .drawer .pill.danger.sure { padding-inline: 13px; }
+
+/* Fields sit where the text was. */
+.pf-fields { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; padding-top: 34px; }
+.pf-fields label { grid-column: span 3; }
+.pf-fields .big { grid-column: span 4; }
+.pf .drawer label { color: var(--muted); font-size: 12px; }
+.pf .drawer input, .pf .drawer select, .pf .drawer textarea { margin-top: 2px; padding: 6px 9px; border-color: #b9bcb3; border-radius: 8px; background: white; font-size: 14.5px; }
+.pf .drawer textarea { margin: 0; }
+.pf .drawer .pf-fields .big input { padding-block: 4px; font-size: 19px; font-weight: 600; letter-spacing: -.03em; }
+
+.pf-ask { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 18px; border-top: 1px solid #2426241a; background: #eeeee8; }
+.pf-ask p { margin-right: auto; font-weight: 600; }
+.pf .drawer .pf-ask .pill:not(.danger) { background: var(--ink); color: white; }
+p.pf-ask { justify-content: flex-start; }
+
+.pf-files { flex: 1; min-height: 0; padding: 18px var(--pad) 28px; overflow-y: auto; scrollbar-width: thin; }
+.pf .files { padding-top: 0; border-top: 0; }
+.pf .files-bar { min-height: 32px; margin-bottom: 14px; padding-right: 26px; }
+.pf.editing .files-bar { padding-right: 170px; }
+.pf .files-bar h3 { flex: none; justify-content: flex-start; gap: 6px; margin: 0 auto 0 0; font-size: 20px; }
+
+/* Family beside the page: each group is a small white folder on the glass. On a phone the same groups end the page. */
+.pf-rail { overflow: auto; padding: 14px 16px 12px 20px; scrollbar-width: none; }
 .pf-rail::-webkit-scrollbar { display: none; }
-.pf-rail .pf-family { display: flex; flex-direction: column; gap: 38px; }
-.pf-rail section { position: relative; padding: 6px; border-radius: 0 16px 16px 16px; background: var(--white); box-shadow: 0 4px 14px #1e3c7829; }
-.pf-rail h3 { position: absolute; left: 0; bottom: calc(100% - 1px); height: 26px; padding: 0 13px; border-radius: 12px 10px 0 0; background: #d1d3cb; color: #393d36; font-size: 13px; font-weight: 600; line-height: 27px; }
-.pf-rail .kin { gap: 0; margin: 0; }
-.pf-rail .kin-main { min-height: 52px; padding: 5px 8px; border-radius: 12px; background: none; }
-.pf-rail .kin-main:hover { translate: none; background: #eeeee8; }
-.pf-rail .kin-main strong { font-size: 15px; white-space: normal; line-height: 1.15; }
-.pf-rail .kin .circle { width: 34px; height: 34px; }
-.pf-rail .kin .circle:hover { background: #eeeee8; }
-.pf-rail .empty, .pf-rail .add-kin span { color: white; }
-.pf-rail .add-kin { margin: -14px 0 0; }
-.pf-rail .add-kin .pill { height: 34px; padding: 0 13px 0 9px; gap: 3px; background: var(--white); font-size: 14px; }
-.pf .drawer .pf-family { margin-top: 34px; }
+.pf-family { display: flex; flex-direction: column; gap: 8px; }
+.pf-family h3 { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.pf-family h3 button { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--blue); color: white; font-size: 15px; }
+.pf .kin-main { width: 100%; min-height: 38px; gap: 9px; padding: 3px 7px; border-radius: 10px; background: none; }
+.pf .kin-main:hover:not(:disabled) { translate: none; background: #eeeee8; }
+.pf .kin-main:disabled { cursor: default; }
+.pf .kin-main .avatar { flex: none; width: 28px; height: 28px; font-size: 11px; }
+.pf .kin-main span:not(.avatar) { flex: 1; gap: 0; }
+.pf .kin-main strong { font-size: 14px; line-height: 1.15; white-space: normal; }
+.pf .kin-main small { font-size: 12px; line-height: 1.2; }
+.pf .kin-main > i { width: auto; color: var(--muted); font-size: 15px; }
+.pf-rail h3 { width: fit-content; height: 24px; padding: 0 12px; border-radius: 11px 9px 0 0; background: #d1d3cb; color: #393d36; font-size: 12.5px; font-weight: 600; }
+.pf-rail h3 button { margin-right: -6px; }
+.pf-rail .kin-main:first-of-type { border-top-left-radius: 0; }
+.pf-rail section { filter: drop-shadow(0 3px 6px #1e3c7824); }
+.pf-rail section > .kin-main { border-radius: 0; background: var(--white); }
+.pf-rail section > h3 + .kin-main { padding-top: 5px; border-top-right-radius: 14px; }
+.pf-rail section > .kin-main:last-child { padding-bottom: 5px; border-radius: 0 0 14px 14px; }
+.pf-rail section > h3 + .kin-main:last-child { border-radius: 0 14px 14px 14px; }
+.pf-rail .bare h3 { border-radius: 11px; }
+.pf-rail .empty { color: white; }
+.pf.dense .pf-rail .pf-family { gap: 5px; }
+.pf.dense .pf-rail h3 { height: 20px; font-size: 11.5px; }
+.pf.dense .pf-rail h3 button { width: 16px; height: 16px; font-size: 13px; }
+.pf.dense .kin-main { min-height: 22px; padding-block: 1px !important; }
+.pf.dense .kin-main .avatar { display: none; }
+.pf.dense .kin-main span { display: flex; align-items: baseline; gap: 6px; }
+.pf.dense .kin-main strong { flex: none; max-width: 72%; font-size: 13px; white-space: nowrap; }
+.pf.dense .kin-main small { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@container (max-width: 600px) {
+  .pf-two { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: 14px; }
+  .pf-timeline { padding-right: var(--pad); }
+  .pf-fields label, .pf-fields .big { grid-column: span 6; }
+  .pf-fields label:nth-child(5) { grid-column: 1 / -1; }
+}
 @media (max-width: 940px) {
-  .pf { inset: 114px 30px 28px; --rail: 240px; }
-  .pf-rail { padding-left: 22px; padding-right: 12px; }
-  .pf .drawer { padding-top: 32px; }
+  .pf { --rail: 250px; }
+  .pf-rail { padding-left: 14px; padding-right: 12px; }
+}
+/* Too small to hold everything at a readable size, so here the page scrolls and the timeline runs its full length. */
+@media (max-width: 740px), (max-height: 560px) {
+  .pf-page { display: block; overflow-y: auto; overscroll-behavior: contain; padding: 14px 0 26px; }
+  .pf-two { display: flex; flex-direction: column; gap: 18px; margin-top: 18px; padding: 0 var(--pad); }
+  .pf-timeline, .pf-side { padding: 0; }
+  .pf .timeline { padding-bottom: 0; }
+  .pf-side, .pf .timeline { overflow: visible; }
+  .pf-bar { position: static; flex: none; padding: 9px 10px 9px var(--pad); border-bottom: 1px solid #2426241a; }
+  .pf-bar > p { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+  .pf .hero, .pf:not(.editing) .hero { align-items: flex-start; padding-right: var(--pad); }
+  .pf .hero .life { display: none; }
+  .pf-fields { padding-top: 0; }
+  .pf .files-bar, .pf.editing .files-bar { padding-right: 0; }
+}
+/* iPhones zoom in on any field with text smaller than 16px. */
+@media (pointer: coarse), (max-width: 740px) {
+  .pf .drawer input, .pf .drawer select, .pf .drawer textarea { font-size: 16px; }
+  .pf .drawer .pill, .pf-bar .circle, .pf-mem figure .circle { height: 38px; }
+  .pf-bar .circle, .pf-mem figure .circle { width: 38px; }
+  .pf .drawer .pf-family h3 button { width: 34px; height: 34px; font-size: 19px; }
 }
 @media (max-width: 740px) {
-  .shell.folder-open .toolbar nav { visibility: hidden; }
-  .pf { inset: 65px 14px 67px; }
-  .pf-glass { border-radius: 20px 20px 0 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .pf-in { grid-template-columns: minmax(0, 1fr); border-radius: 20px 20px 0 0; }
+  .pf { inset: calc(51px + var(--strip)) 5px 5px; }
+  .pf, .pf .drawer { border-radius: 0 16px 16px 16px; }
+  .pf .drawer { --pad: 18px; }
+  .pf-in { grid-template-columns: minmax(0, 1fr); }
   .pf-rail { display: none !important; }
-  .pf .drawer, .pf.thin .drawer { height: 100%; padding: 22px 20px 34px; border-radius: 20px 20px 0 0; }
-  .pf-tabs { right: 0; bottom: auto; top: calc(100% - 1px); align-items: flex-start; }
-  .pf-tabs > * { flex: 1; justify-content: center; margin-right: 8px; padding: 0 0 0 16px; border-radius: 0 0 0 16px; font-size: 15px; }
-  .pf-tabs > :first-child { padding-left: 4px; }
-  .pf-tabs > :last-child { margin-right: 28px; }
-  .pf-tabs > span { flex: none; padding: 0 8px 0 20px; }
-  .pf-tabs svg { width: 29px; transform: scaleY(-1); }
-  .pf-act { position: fixed; right: 9px; top: calc(8px + var(--strip)); }
-  .pf-act .pill { width: 40px; padding: 0; justify-content: center; background: var(--white); color: var(--ink); }
-  .pf-act .pill span { display: none; }
-  .pf-act .circle { background: #494b47; }
+  .pf-tabs > * { margin-right: 12px; padding: 0 2px 0 30px; font-size: 15px; }
+  .pf-tabs > :first-child { padding-left: 46px; }
+  .pf-tabs svg { width: 32px; }
   .pf .hero { gap: 14px; }
-  .pf .hero h2 { font-size: clamp(34px, 12.4cqw, 50px); }
-  .pf .hero h2.long { font-size: 32px; }
-  .pf .life { margin-top: 14px; }
-  .pol { width: 126px; padding: 4px 4px 0; }
-  .pf .pol .avatar { font-size: 42px; }
-  .pol > p { height: 24px; font-size: 13px; }
-  .pol .camera { right: 8px; bottom: 32px; }
-  .pf-two { gap: 30px; margin-top: 30px; }
-  .pf-story { font-size: 22px; }
-  .pf .drawer footer { bottom: -34px; margin-bottom: -34px; }
+  .pf .hero h2 { font-size: 30px; }
+  .pol { width: 92px; }
+  .pf.editing .hero { flex-direction: column; }
+  .pf.editing .pf-fields { width: 100%; }
+  .pol .photo-menu { max-width: calc(100vw - 150px); }
+  .pf .drawer .pf-family { margin-top: 20px; padding: 0 var(--pad); gap: 12px; }
+  .pf .pf-family .kin-main { min-height: 44px; margin-inline: -7px; }
 }
