@@ -170,8 +170,8 @@ defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => {
   <section class="files" :class="{ over }" @dragover.prevent="over = canEdit" @dragleave="over = false" @drop.prevent="drop">
     <header class="files-bar">
       <h3>Files <span v-if="items.length">{{ items.length }}</span></h3>
-      <template v-if="items.length > 1">
-        <select v-model="sort" aria-label="Sort files"><option value="new">Newest added</option><option value="name">Name</option><option value="date">Date</option></select>
+      <template v-if="items.length">
+        <select v-if="items.length > 1" v-model="sort" aria-label="Sort files"><option value="new">Newest added</option><option value="name">Name</option><option value="date">Date</option></select>
         <div class="files-view" role="group" aria-label="File layout">
           <button type="button" :aria-pressed="view === 'grid'" aria-label="Grid" title="Grid" @click="view = 'grid'"><i class="mdi mdi-view-grid-outline" /></button>
           <button type="button" :aria-pressed="view === 'list'" aria-label="List" title="List" @click="view = 'list'"><i class="mdi mdi-format-list-bulleted" /></button>

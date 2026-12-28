@@ -7,8 +7,10 @@ import { branch, testFamily } from './mode'
  * sent without a link, so that nobody can answer into nothing. */
 export let linksLive = false
 export let canInvite = false
-export function enableLinks(enabled: boolean, owner: boolean) {
-  canInvite = owner
+export let canInviteFull = false
+export function enableLinks(enabled: boolean, role: string) {
+  canInvite = role === 'Owner' || role === 'Editor'
+  canInviteFull = role === 'Owner'
   linksLive = enabled
   linksWork = tryable || (enabled && !testFamily)
 }

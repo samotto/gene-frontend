@@ -896,8 +896,8 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .folder-open .workspace { visibility: hidden; transition: visibility 0s .24s; }
 /* Above the tabs, so its curve covers their edge while they slide in and out. */
 .brand { z-index: 6; }
-.folder-open .brand { background: var(--white); }
-.folder-open .brand .slope { fill: var(--white); }
+.folder-open .brand { background: #c6c8c0; }
+.folder-open .brand .slope { fill: #c6c8c0; }
 /* Tabs: the brand tab's curve without its long flat tail, which only works where it meets its own colour. */
 /* No width of its own, so the toolbar buttons are already in place when the tabs slide away. */
 #folder-tabs { width: 0; height: 100%; }
@@ -906,10 +906,9 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .pf-tabs > * { position: relative; z-index: 4; display: flex; align-items: center; height: 46px; margin-right: 18px; padding: 0 6px 0 40px;
   --t: #c6c8c0; background: var(--t); color: #30332e; font-size: 15.5px; font-weight: 600; white-space: nowrap; }
 .pf-tabs > :first-child { padding-left: 70px; }
-.pf-tabs > :nth-child(2) { --t: #b7bab1; z-index: 3; border-radius: 20px 0 0; }
-.pf-tabs > :nth-child(3) { --t: #a8aba2; z-index: 2; border-radius: 20px 0 0; }
+.pf-tabs > :nth-child(2) { --t: #c6c8c0; z-index: 3; border-radius: 20px 0 0; }
 .pf-tabs > button:not(.on):hover { --t: #d1d3cb; }
-.pf-tabs > .on { --t: var(--blue); color: white; }
+.pf-tabs > .on { --t: #fff; color: var(--ink); }
 .pf-tabs svg { position: absolute; left: calc(100% - 1px); top: 0; width: 47px; height: 100%; fill: var(--t); pointer-events: none; }
 .pf-in { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) var(--rail); overflow: hidden; border-radius: inherit; }
 .pf.fresh .pf-in { grid-template-columns: minmax(0, 1fr); }
@@ -917,7 +916,7 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 html:has(.pf), body:has(.pf) { overflow: clip; overscroll-behavior: none; }
 .shell:has(.pf) { min-height: 0; overflow: clip; }
 .pf-tabs { flex: none; width: max-content; }
-.pf-page, .pf-rail, .pf-side, .pf-files { overscroll-behavior: contain; }
+.pf-page, .pf-rail, .pf-side { overscroll-behavior: contain; }
 .pf-who.arrived { animation: folder .18s var(--ease); }
 .date-field { display: block; min-width: 0; max-width: 100%; }
 .date-field input { min-width: 0; width: 100%; }
@@ -1009,10 +1008,14 @@ button.moment:hover { background: #205de50f; }
 .pf .drawer .pf-ask .pill:not(.danger) { background: var(--ink); color: white; }
 p.pf-ask { justify-content: flex-start; }
 
-.pf-files { flex: 1; min-height: 0; padding: 18px var(--pad) 28px; overflow-y: auto; scrollbar-width: thin; }
 .pf .files { padding-top: 0; border-top: 0; }
-.pf .files-bar { min-height: 32px; margin-bottom: 14px; padding-right: 26px; }
-.pf.editing .files-bar { padding-right: 170px; }
+.pf .files-bar { min-height: 32px; margin-bottom: 14px; flex-wrap: wrap; }
+.pf .files { min-width: 0; flex: none; }
+.pf .files-bar select { max-width: 100%; appearance: auto; }
+.pf .files-bar .files-view { flex: none; }
+.pf .file-list.grid { grid-template-columns: repeat(auto-fill, minmax(min(96px,100%), 1fr)); }
+.pf .file-list.list .file-name { min-width: 0; }
+.pf .files-bar .files-add { white-space: nowrap; }
 .pf .files-bar h3 { flex: none; justify-content: flex-start; gap: 6px; margin: 0 auto 0 0; font-size: 20px; }
 
 /* Family beside the page: each group is a small white folder on the glass. On a phone the same groups end the page. */
@@ -1093,7 +1096,6 @@ p.pf-ask { justify-content: flex-start; }
   .pf-bar { position: static; flex: none; padding: 9px 10px 9px var(--pad); border-bottom: 1px solid #2426241a; }
   .pf-bar > p { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
   .pf .hero { align-items: flex-start; padding-right: var(--pad); }
-  .pf .files-bar, .pf.editing .files-bar { flex-wrap: wrap; padding-right: 0; }
 }
 /* iPhones zoom in on any field with text smaller than 16px. */
 @media (pointer: coarse), (max-width: 740px) {
@@ -1222,12 +1224,6 @@ p.pf-ask { justify-content: flex-start; }
 .ev-file img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .pf .ev-with .circle { flex: none; width: 28px; height: 28px; background: none; color: var(--muted); }
 .pf .ev-with .circle:hover { color: #a52d23; transform: none; }
-.few-photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.few-photos .ev-file, .few-photos .ev-file.picture { width: 100%; height: auto; aspect-ratio: 1; border-radius: 4px 12px 12px 12px; }
-.few-photos .ev-file:not(.picture) { justify-content: center; padding: 0; }
-.few-photos .ev-file:not(.picture) span { display: none; }
-.pf-few > .ev-file { display: flex; width: fit-content; margin-top: 8px; }
-.pf-few .pf-more { display: block; margin-top: 6px; }
 .viewer-side select { display: block; width: 100%; margin-top: 5px; padding: 10px 12px; border: 1px solid #ced0ca; border-radius: 10px; background: white; font-size: 16px; appearance: auto; }
 
 /* Stories: a shelf of covers, and one story filling the folder a page at a time. */
@@ -1437,7 +1433,7 @@ button.nw-add:hover { background: #d3dff8; }
 .as .as-q, .as .as-text { display: block; }
 .as label > span:not(.sr-only) { display: block; margin-bottom: 6px; font-size: 16px; font-weight: 540; color: #555852; }
 .pf .drawer .as .as-q textarea { width: 100%; margin: 0; padding: 0 0 8px; border: 0; border-bottom: 3px solid var(--blue); border-radius: 0; background: none; color: var(--blue); font-size: clamp(27px, 3.4cqw, 38px); font-weight: 600; line-height: 1.1; letter-spacing: -.05em; resize: none; field-sizing: content; }
-.pf .drawer .as .as-text textarea { width: 100%; margin: 0; padding: 14px 16px; border: 0; border-radius: 18px 18px 4px 18px; background: #eeeee8; font-size: 17px; line-height: 1.4; resize: none; field-sizing: content; min-height: 80px; }
+.pf .drawer .as .as-text textarea, .pf .drawer .as textarea.as-text { width: 100%; margin: 0; padding: 14px 16px; border: 0; border-radius: 18px 18px 4px 18px; background: #eeeee8; font-size: 17px; line-height: 1.4; resize: none; field-sizing: content; min-height: 80px; }
 .as-ideas { margin-top: -10px; }
 .as-go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .as-go .pill { min-height: 46px; padding-inline: 20px; font-size: 17px; }
@@ -1445,8 +1441,6 @@ button.nw-add:hover { background: #d3dff8; }
 .as-go p button { min-height: 32px; padding: 0 4px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .as-note { max-width: 34em; font-size: 17px; line-height: 1.4; }
 .as-problem { color: #a3210f; font-weight: 600; }
-.pf .drawer .as .as-phone input { width: 100%; max-width: 380px; height: 62px; margin: 0; padding: 0 18px; border: 2px solid #6a6d66; border-radius: 4px 16px 16px 16px; background: white; font-size: 26px; font-weight: 600; letter-spacing: -.03em; }
-.pf .drawer .as .as-phone input:focus { outline: 0; border-color: var(--blue); }
 .as-kinds { display: grid; gap: 10px; }
 .as-kinds button { position: relative; padding: 17px 54px 18px 20px; border-radius: 4px 18px 18px 18px; background: #eeeee8; text-align: left; }
 .as-kinds button:first-child:not(:nth-last-child(2)) { background: var(--blue); color: white; }
