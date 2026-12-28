@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useDataStore } from '../src/stores/data'
 import type { Event, Person } from '../src/types/models'
 import Files from './Files.vue'
@@ -10,7 +10,7 @@ import { SLOTS, type Edits, type Link } from './edits'
 import type { Relink } from './LinkEditor.vue'
 
 /** `id` null means a new person is being created. */
-const props = defineProps<{ id: string | null, focusId?: string, canEdit: boolean, startEditing?: boolean, tools: Edits }>()
+const props = defineProps<{ id: string | null, focusId?: string, canEdit: boolean, startEditing?: boolean, tools: Edits, me?: string }>()
 const emit = defineEmits<{ close: [], open: [person: Person], center: [person: Person], relink: [link: Relink], created: [person: Person],
   add: [link: { kind: Link, anchor: Person, x: number, y: number }] }>()
 const adds: [Link, string][] = [['parent', 'Parent'], ['sibling', 'Sibling'], ['spouse', 'Partner'], ['child', 'Child']]
@@ -38,7 +38,7 @@ const life = computed(() => {
   if (!p) return ''
   const age = ageAt(p.dob, p.dod)
   if (p.dod) return [pretty(p.dob) || '?', pretty(p.dod)].join(' – ') + (age != null ? ' · aged ' + age : '')
-  return p.dob ? 'Born ' + pretty(p.dob) + (age != null ? ' · age ' + age : '') : 'No dates recorded'
+  return p.dob ? 'Born ' + pretty(p.dob) + (age != null && age < 110 ? ' · age ' + age : '') : 'No dates recorded'
 })
 
 const family = computed(() => {
@@ -84,6 +84,69 @@ const timeline = computed(() => {
   if (p.dod && !has('Death')) items.push({ key: 'died', date: p.dod, icon: icons.Death, title: 'Died', where: '', note: '', event: null })
   return items.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'))
 })
+
+// ---- The folder: tabs, the sentence about this person, and memories ----
+const tabs = ['Details', 'Timeline', 'Files'] as const
+const tab = ref<typeof tabs[number]>('Details')
+// Family sits beside the page on a wide screen and inside Details on a narrow one.
+const wideQuery = matchMedia('(min-width: 741px)')
+const wide = ref(wideQuery.matches)
+const onWide = () => { wide.value = wideQuery.matches }
+wideQuery.addEventListener('change', onWide)
+onBeforeUnmount(() => wideQuery.removeEventListener('change', onWide))
+
+const first = (p: Person) => p.first_name || p.nickname || name(p)
+// Present tense only when there is a birth year, no death, and they could still be alive.
+const living = computed(() => { const p = person.value; return !!p && !p.dod && !!year(p.dob) && new Date().getFullYear() - +year(p.dob) < 110 })
+type Bit = string | Person
+const listed = (groups: Bit[][]) => groups.flatMap((bits, i) => [...(i ? [i === groups.length - 1 ? ' and ' : ', '] : []), ...bits])
+const counts = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
+/** One sentence built from the links already recorded. Names in it open that person. */
+const story = computed<Bit[]>(() => {
+  const p = person.value
+  if (!p) return []
+  const parents = SLOTS.map(slot => find(p[slot])).filter((q): q is Person => !!q)
+  const kids = data.persons.filter(c => c.dadId === p.id || c.momId === p.id).sort((a, b) => (a.dob || '9').localeCompare(b.dob || '9'))
+  const weds = props.tools.spouses(p).map(who => ({ who, date: props.tools.marriageOf(p, who).wed?.date })).sort((a, b) => (a.date || '9').localeCompare(b.date || '9'))
+  const clauses: Bit[][] = []
+  if (weds.length) clauses.push(['married ', ...listed(weds.map(w => [w.who, ...(year(w.date) ? [' in ' + year(w.date)] : [])]))])
+  if (kids.length) clauses.push([`${living.value ? 'has' : 'had'} ${counts[kids.length] ?? kids.length} ${kids.length > 1 ? 'children' : 'child'}`, ...(kids.length < 7 ? [': ', ...listed(kids.map(k => [k]))] : [])])
+  const child = listed(parents.map(q => [q]))
+  if (!clauses.length) return parents.length ? [`${first(p)} ${living.value ? 'is' : 'was'} the child of `, ...child, '.'] : []
+  return [first(p), ...(parents.length ? [', child of ', ...child, ','] : []), ' ', ...listed(clauses), '.']
+})
+
+// Memories are kept on the person as an extra field. A save sends the whole person, so nothing else is lost.
+interface Memory { text: string, by?: string, date?: string }
+const memories = computed<Memory[]>(() => {
+  const kept = person.value?.memories
+  return Array.isArray(kept) ? kept.filter((m): m is Memory => !!m && typeof m === 'object' && typeof (m as Memory).text === 'string') : []
+})
+const question = computed(() => {
+  const p = person.value
+  if (!p) return ''
+  return (living.value || year(p.dod) >= '1950' ? 'What do you remember about ' : 'What has been passed down about ') + first(p) + '?'
+})
+const writing = ref(false)
+const memory = ref('')
+async function saveMemories(list: Memory[]) {
+  const p = person.value
+  if (!p) return false
+  const next: Person = { ...p, memories: list }
+  if (!list.length) delete next.memories
+  return attempt(() => data.savePerson(next))
+}
+async function addMemory() {
+  const text = memory.value.trim()
+  if (!text) return void (writing.value = false)
+  const entry: Memory = { text, date: new Date().toISOString().slice(0, 10) }
+  if (props.me) entry.by = props.me
+  if (await saveMemories([...memories.value, entry])) { memory.value = ''; writing.value = false }
+}
+const removeMemory = (index: number) => saveMemories(memories.value.filter((_, i) => i !== index))
+/** With almost nothing recorded, the page shrinks and more of the tree shows through the folder. */
+const thin = computed(() => family.value.reduce((n, group) => n + group.rows.length, 0) + timeline.value.length + memories.value.length + (person.value?.note ? 1 : 0) <= 3)
+watch(() => props.id, () => { tab.value = 'Details'; writing.value = false; memory.value = '' })
 
 // ---- Editing ----
 const editing = ref(false)
@@ -190,15 +253,36 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
 </script>
 
 <template>
-  <div class="drawer-scrim" @pointerdown.self="emit('close')">
-    <aside class="drawer" :aria-label="person ? name(person) : 'New person'" @keydown.esc="emit('close')">
-      <button class="circle close" aria-label="Close" @click="emit('close')"><i class="mdi mdi-close" /></button>
+  <div class="drawer-scrim pf-scrim" @pointerdown.self="emit('close')">
+    <section class="pf" :class="{ thin: thin && person && !editing, editing: editing || !person }" :aria-label="person ? name(person) : 'New person'" @keydown.esc="emit('close')">
+      <div class="pf-glass" aria-hidden="true" />
+      <div class="pf-tabs" role="group" aria-label="Sections">
+        <template v-if="person && !editing">
+          <button v-for="item in tabs" :key="item" type="button" :class="{ on: tab === item }" :aria-pressed="tab === item" @click="tab = item">{{ item }}<svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg></button>
+        </template>
+        <span v-else class="on">{{ person ? 'Editing' : 'New person' }}<svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg></span>
+      </div>
+      <div class="pf-act">
+        <button v-if="person && !editing && canEdit" type="button" class="pill dark" @click="begin"><i class="mdi mdi-pencil-outline" /><span>Edit</span></button>
+        <button type="button" class="circle close" aria-label="Close" @click="emit('close')"><i class="mdi mdi-close" /></button>
+      </div>
+      <div class="pf-in">
+    <aside class="drawer">
 
       <!-- Reading -->
       <template v-if="person && !editing">
+        <div v-show="tab === 'Details'">
         <header class="hero">
-          <div class="portrait">
+          <div>
+            <h2 :class="{ long: name(person).split(/\s/).some(word => word.length > 10) }">{{ name(person) }}</h2>
+            <p class="life">{{ life }}</p>
+            <p v-if="born || (person.nickname && person.first_name)" class="aka">
+              <span v-if="born">née {{ born.surname }}</span>{{ born && person.nickname && person.first_name ? ' · ' : '' }}<template v-if="person.nickname && person.first_name">“{{ person.nickname }}”</template>
+            </p>
+          </div>
+          <div class="portrait pol">
             <Avatar :person="person" />
+            <p>{{ year(person.dob) }}</p>
             <template v-if="canEdit">
               <button type="button" class="circle camera" :aria-label="person.photo_id ? 'Change profile photo' : 'Add profile photo'" :title="person.photo_id ? 'Change profile photo' : 'Add profile photo'" :disabled="saving" :aria-expanded="choosing" @click="choosePhoto"><i class="mdi" :class="saving ? 'mdi-loading mdi-spin' : 'mdi-camera-outline'" /></button>
               <div v-if="choosing" class="photo-menu" role="dialog" aria-label="Profile photo">
@@ -218,20 +302,39 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
               <input ref="photoPicker" class="files-input" type="file" :accept="ACCEPT.replace(',application/pdf', '')" @change="pickPhoto" />
             </template>
           </div>
-          <div>
-            <h2>{{ name(person) }}</h2>
-            <p v-if="born || (person.nickname && person.first_name)" class="aka">
-              <span v-if="born">née {{ born.surname }}</span>{{ born && person.nickname && person.first_name ? ' · ' : '' }}<template v-if="person.nickname && person.first_name">“{{ person.nickname }}”</template>
-            </p>
-            <p class="life">{{ life }}</p>
-          </div>
         </header>
-        <div class="actions">
-          <button v-if="person.id !== focusId" class="pill accent" @click="emit('center', person)"><i class="mdi mdi-crosshairs-gps" /> Center on tree</button>
-          <button v-if="canEdit" class="pill dark" @click="begin"><i class="mdi mdi-pencil-outline" /> Edit details</button>
+        <div v-if="person.id !== focusId" class="actions">
+          <button type="button" class="pill accent" @click="emit('center', person)"><i class="mdi mdi-crosshairs-gps" /> Center on tree</button>
         </div>
-        <p v-if="person.note" class="note">{{ person.note }}</p>
+        <p v-if="problem" role="alert">{{ problem }}</p>
 
+        <div v-if="story.length || person.note || canEdit || memories.length" class="pf-two">
+          <div v-if="story.length || person.note">
+            <h3>What we know</h3>
+            <p v-if="story.length" class="pf-story"><template v-for="(bit, index) in story" :key="index"><button v-if="typeof bit !== 'string'" type="button" @click="emit('open', bit)">{{ first(bit) }}</button><template v-else>{{ bit }}</template></template></p>
+            <p v-if="person.note" class="note">{{ person.note }}</p>
+          </div>
+          <div v-if="canEdit || memories.length" class="pf-mem">
+            <h3 id="pf-question">{{ question }}</h3>
+            <figure v-for="(item, index) in memories" :key="index">
+              <blockquote>{{ item.text }}</blockquote>
+              <figcaption v-if="item.by">{{ item.by }}</figcaption>
+            </figure>
+            <template v-if="canEdit">
+              <template v-if="writing">
+                <textarea v-model="memory" name="memory" rows="4" aria-labelledby="pf-question" />
+                <div class="row">
+                  <button type="button" class="pill" @click="writing = false">Cancel</button>
+                  <button type="button" class="pill dark" :disabled="saving" @click="addMemory">{{ saving ? 'Saving…' : 'Save memory' }}</button>
+                </div>
+              </template>
+              <button v-else type="button" class="pill dark" @click="writing = true"><i class="mdi mdi-plus" /> {{ memories.length ? 'Add another' : 'Add a memory' }}</button>
+            </template>
+          </div>
+        </div>
+
+        <Teleport defer to="#pf-rail" :disabled="!wide">
+        <div class="pf-family">
         <section v-for="group in family" :key="group.title">
           <h3>{{ group.title }}</h3>
           <div v-for="{ who, detail, link } in group.rows" :key="who.id" class="kin">
@@ -250,8 +353,12 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
           </button>
         </div>
 
-        <section>
-          <h3>Timeline</h3>
+        </div>
+        </Teleport>
+        </div>
+
+        <section v-show="tab === 'Timeline'" class="pf-timeline">
+          <p class="pf-title">Timeline</p>
           <p v-if="!timeline.length" class="empty">No dates or events recorded.</p>
           <ol class="timeline">
             <li v-for="item in timeline" :key="item.key">
@@ -265,7 +372,9 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
             </li>
           </ol>
         </section>
+        <div v-show="tab === 'Files'">
         <Files ref="files" :key="person.id" :person-id="person.id" :can-edit="canEdit" :photo-id="person.photo_id ? String(person.photo_id) : ''" @photo="setPhoto" />
+        </div>
       </template>
 
       <!-- Editing -->
@@ -312,6 +421,14 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
           <button v-else type="button" class="pill add-event" @click="editEvent()"><i class="mdi mdi-plus" /> Add event</button>
         </template>
 
+        <template v-if="person && memories.length">
+          <h3>Memories</h3>
+          <div v-for="(item, index) in memories" :key="index" class="kin">
+            <div class="kin-main"><i class="mdi mdi-format-quote-open" /><span><strong>{{ item.text }}</strong><small v-if="item.by">{{ item.by }}</small></span></div>
+            <button type="button" class="circle" aria-label="Delete this memory" title="Delete memory" :disabled="saving" @click="removeMemory(index)"><i class="mdi mdi-trash-can-outline" /></button>
+          </div>
+        </template>
+
         <p v-if="problem" role="alert">{{ problem }}</p>
         <footer>
           <template v-if="person">
@@ -324,5 +441,8 @@ async function removeEvent(e: Event) { await attempt(() => data.deleteEvent(e.id
         </footer>
       </form>
     </aside>
+        <nav v-show="person && !editing" id="pf-rail" class="pf-rail" aria-label="Family" />
+      </div>
+    </section>
   </div>
 </template>

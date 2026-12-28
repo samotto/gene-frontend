@@ -191,7 +191,7 @@ watch(() => data.persons, list => {
 
 <template>
   <v-app>
-    <main class="shell">
+    <main class="shell" :class="{ 'folder-open': drawer }">
       <header class="toolbar">
         <div class="brand">
           <svg class="mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
@@ -321,7 +321,7 @@ watch(() => data.persons, list => {
         </template>
       </section>
     </v-dialog>
-    <PersonPanel v-if="drawer" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
+    <PersonPanel v-if="drawer" :me="account?.name" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
       @close="drawer = null" @open="open" @center="center" @relink="relink = $event" @created="created"
       @add="quick = { ...$event, other: null }" />
     <LinkEditor v-if="relink" :key="relink.a.id + relink.b.id + relink.x" :request="relink" :tools="edits" @close="relink = undefined" />
