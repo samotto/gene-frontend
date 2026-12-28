@@ -11,7 +11,8 @@ import Avatar from './Avatar.vue'
 import Stories from './Stories.vue'
 import StoryPhoto from './StoryPhoto.vue'
 import EventFile from './EventFile.vue'
-import { bornKey, diedKey, fileEvents, heading, missing, pickHook, storiesOn, toldAbout } from './stories'
+import { bornKey, diedKey, fileEvents, heading, missing, pickHook, storiesOn, toldAbout, heir } from './stories'
+import { handOn } from './handOn'
 import Inline from './Inline.vue'
 import Pick from './Pick.vue'
 import PlaceField from './PlaceField.vue'
@@ -126,7 +127,7 @@ const timeline = computed<Moment[]>(() => {
   return items.sort((a, b) => (a.sort || '9999').localeCompare(b.sort || '9999'))
 })
 
-// ---- The folder: tabs and memories ----
+// ---- The folder: tabs ----
 const tabs = ['Details', 'Stories', 'Files'] as const
 const tab = ref<typeof tabs[number]>('Details')
 // Family sits beside the page on a wide screen and inside Details on a narrow one.
@@ -138,7 +139,6 @@ onBeforeUnmount(() => wideQuery.removeEventListener('change', onWide))
 
 const first = (p: Person) => p.first_name || p.nickname || name(p)
 // Present tense only when there is a birth year, no death, and they could still be alive.
-const living = computed(() => { const p = person.value; return !!p && !p.dod && !!year(p.dob) && new Date().getFullYear() - +year(p.dob) < 110 })
 
 // ---- What goes with each event: stories, and files of anyone the event belongs to ----
 const moments = computed(() => timeline.value.map((m): [string, string] => [m.links[0], [year(m.date), m.title].filter(Boolean).join(' · ')]))
@@ -194,48 +194,15 @@ async function readStory(id: string) {
   stories.value?.open(id, 'details')
 }
 
-// Memories are kept on the person as an extra field. A save sends the whole person, so nothing else is lost.
-interface Memory { text: string, by?: string, date?: string }
-const NEWEST = 2
-const memories = computed<Memory[]>(() => {
-  const kept = person.value?.memories
-  return Array.isArray(kept) ? kept.filter((m): m is Memory => !!m && typeof m === 'object' && typeof (m as Memory).text === 'string') : []
-})
-const question = computed(() => {
-  const p = person.value
-  if (!p) return ''
-  return (living.value || year(p.dod) >= '1950' ? 'What do you remember about ' : 'What has been passed down about ') + first(p) + '?'
-})
-const writing = ref(false)
-const memory = ref('')
-async function saveMemories(list: Memory[]) {
-  const p = person.value
-  if (!p) return false
-  return attempt(() => data.savePerson({ ...p, memories: list.length ? list : undefined }))
-}
-async function addMemory() {
-  const text = memory.value.trim()
-  if (!text) return void (writing.value = false)
-  if (await saveMemories([...memories.value, freshMemory(text)])) { memory.value = ''; writing.value = false }
-}
-// Newest first. Only a couple show until "See all" is pressed, so the page fits on one screen.
-const allMemories = ref(false)
-const wholeNote = ref(false)
-const shown = computed(() => {
-  const list = (editing.value ? draftMemories.value : memories.value).map((item, index) => ({ item, index })).reverse()
-  return allMemories.value ? list : list.slice(0, NEWEST)
-})
-const total = computed(() => editing.value ? draftMemories.value.length : memories.value.length)
-watch(() => props.id, () => { tab.value = 'Details'; writing.value = false; memory.value = ''; leaving.value = ''; allMemories.value = wholeNote.value = false })
+watch(() => props.id, () => { tab.value = 'Details'; leaving.value = '' })
 
 // ---- Editing: the same page, where the words themselves can be typed over ----
 const editing = ref(false)
 const saving = ref(false)
 const problem = ref('')
 const sure = ref(false)
-const form = reactive({ first_name: '', middle_name: '', last_name: '', maiden_name: '', nickname: '', dob: '', dod: '', pic: '', note: '' })
+const form = reactive({ first_name: '', middle_name: '', last_name: '', maiden_name: '', nickname: '', dob: '', dod: '', pic: '' })
 const fields = Object.keys(form) as (keyof typeof form)[]
-const draftMemories = ref<Memory[]>([])
 const page = ref<HTMLElement>()
 const scrolled = ref(false)
 // The name slides in when the page moves on to someone else, but not when editing ends.
@@ -250,9 +217,9 @@ watch(() => props.id, () => {
 }, { flush: 'post' })
 let filled = ''
 const before = ref('')
-const snapshot = () => JSON.stringify([form, draftMemories.value, draftFiles.value, draftStories.value])
+const snapshot = () => JSON.stringify([form, draftFiles.value, draftStories.value])
 const personChanged = computed(() => editing.value && snapshot() !== before.value)
-const unsaved = computed(() => personChanged.value || eventsChanged.value || moves.value.length > 0 || (writing.value && !!memory.value.trim()) || storyDirty.value)
+const unsaved = computed(() => personChanged.value || eventsChanged.value || moves.value.length > 0 || storyDirty.value)
 
 // Events are edited as copies and saved together with everything else.
 const drafts = ref<Draft[]>([])
@@ -351,7 +318,6 @@ function begin() {
   gone.value = []
   moves.value = []
   active.value = activeKin.value = ''
-  draftMemories.value = memories.value.map(m => ({ ...m }))
   draftFiles.value = person.value ? fileEvents(person.value) : {}
   draftStories.value = {}
   // A birth name worked out from their parents is shown on the page, so it can be corrected here too.
@@ -362,27 +328,18 @@ function begin() {
   problem.value = ''
   leaving.value = ''
   sure.value = false
-  // A memory being typed carries over into the fields rather than vanishing.
-  if (writing.value && memory.value.trim()) draftMemories.value.push(freshMemory(memory.value.trim()))
-  writing.value = false
-  memory.value = ''
   tab.value = 'Details'
   editing.value = true
   arrived.value = false
   if (!p) focusField('first_name')
 }
 const focusField = (field: string) => nextTick(() => document.querySelector<HTMLElement>(`.pf [data-name="${field}"]`)?.focus())
-/** Enter saves from a one-line field; in notes and memories it starts a new line. */
+/** Enter saves from a one-line field; in an event's note it starts a new line. */
 function enter(event: KeyboardEvent) {
   const el = event.target as HTMLElement
   if (!el.matches('.ed[contenteditable]') || el.ariaMultiLine === 'true' || event.isComposing) return
   event.preventDefault()
   save()
-}
-const freshMemory = (text: string): Memory => ({ text, date: new Date().toISOString().slice(0, 10), ...(props.me ? { by: props.me } : {}) })
-function draftMemory() {
-  draftMemories.value.push(freshMemory(''))
-  focusField('memory-' + (draftMemories.value.length - 1))
 }
 function finish() { editing.value = false; moves.value = []; active.value = activeKin.value = ''; choosing.value = false; leaving.value = ''; problem.value = '' }
 
@@ -402,8 +359,6 @@ function showOnTree() {
 }
 function discard() {
   const to = leaving.value
-  writing.value = false
-  memory.value = ''
   if (to === 'close' || !props.id) emit('close')
   else finish()
 }
@@ -413,8 +368,7 @@ function escape() {
   else if (tab.value === 'Stories' && stories.value?.escape()) return
   else if (document.querySelector('.place-list')) (document.activeElement as HTMLElement | null)?.blur()
   else if (choosing.value) choosing.value = false
-  else if (writing.value && !memory.value.trim()) writing.value = false
-  else leave(editing.value || writing.value ? 'reading' : 'close')
+  else leave(editing.value ? 'reading' : 'close')
 }
 defineExpose({ escape, leave })
 const okDate = (text: string, original?: string) => stored(text, original) !== null
@@ -470,9 +424,8 @@ async function save() {
   })) return
   if (props.id && !personChanged.value && !moves.value.length) return finish()
   const typed = Object.fromEntries(fields.map(key => [key, form[key].trim()])) as typeof form
+  // Fields the page doesn't show, such as older notes and memories, are saved back as they were.
   const next: Person = { ...(person.value ?? { id: crypto.randomUUID() }), ...typed, dob, dod, ...(person.value && moves.value.length ? slotsOf(person.value) : {}) }
-  const kept = draftMemories.value.filter(m => m.text.trim()).map(m => ({ ...m, text: m.text.trim() }))
-  if (kept.length || next.memories) next.memories = kept.length ? kept : undefined
   if (Object.keys(draftFiles.value).length || next.file_events) next.file_events = Object.keys(draftFiles.value).length ? { ...draftFiles.value } : undefined
   if (person.value && storiesOn(person.value).length) next.stories = storiesOn(person.value).map(s => draftStories.value[s.id] === undefined ? s : { ...s, event: draftStories.value[s.id] || undefined })
   // An untouched autofill, or one that matches the last name, isn't written to the record.
@@ -529,9 +482,11 @@ async function pickPhoto() {
     await setPhoto(item.id)
   } catch (err) { problem.value = failure(err, 'Couldn’t add that photo.') } finally { saving.value = false; if (photoPicker.value) photoPicker.value.value = '' }
 }
+/** Stories about nobody else go with them. The rest are kept by someone who's in them. */
+const lost = computed(() => person.value ? storiesOn(person.value).filter(s => !heir(s, person.value!.id, data.persons)).length : 0)
 async function remove() {
   const p = person.value
-  if (p && await attempt(() => data.deletePerson(p.id))) emit('gone')
+  if (p && await attempt(async () => { await handOn(p, data); await data.deletePerson(p.id) })) emit('gone')
 }
 function cancel() { if (props.id) finish(); else emit('close') }
 
@@ -555,10 +510,8 @@ function openKin(row: Kin) {
 }
 
 // ---- Fitting on one screen ----
-// A large family switches to tighter rows, and long text gets a "See all", only when it really doesn't fit.
+// A large family switches to tighter rows only when it really doesn't fit.
 const dense = ref(false)
-const clippedNote = ref(false)
-const clippedMemory = ref(false)
 const clipped = (el: Element) => el.scrollHeight > el.clientHeight + 1
 async function fit() {
   // Editing keeps the rows as they were, so nothing jumps.
@@ -568,11 +521,8 @@ async function fit() {
   if (!root) return
   const rail = document.getElementById('pf-rail')
   if (!editing.value) dense.value = wide.value && !!rail && clipped(rail)
-  if (editing.value) return
-  if (!wholeNote.value) clippedNote.value = [...root.querySelectorAll('.note')].some(clipped)
-  if (!allMemories.value) clippedMemory.value = [...root.querySelectorAll('blockquote')].some(clipped)
 }
-watch([() => props.id, groups, shown, editing, wide, () => person.value?.note, wholeNote], fit, { flush: 'post' })
+watch([() => props.id, groups, editing, wide], fit, { flush: 'post' })
 onMounted(() => { fit(); addEventListener('resize', fit) })
 onBeforeUnmount(() => removeEventListener('resize', fit))
 watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!props.id || props.startEditing) begin() }, { immediate: true })
@@ -712,38 +662,8 @@ watch(relatedFiles, list => {
                 <p v-if="!ownFiles.length" class="empty">Nothing here yet.</p>
                 <button v-if="ownFiles.length > few.photos.length + few.papers.length" type="button" class="pf-more" @click="tab = 'Files'">See all {{ ownFiles.length }}</button>
               </section>
-              <section v-if="editing || person?.note" :class="{ late: !person?.note && person }">
-                <h3 id="pf-notes">Notes</h3>
-                <p v-if="editing" class="note" :class="{ whole: wholeNote }"><Inline v-model="form.note" name="note" multiline placeholder="Add a note" label="Notes" /></p>
-                <template v-else>
-                  <p class="note" :class="{ whole: wholeNote }">{{ person!.note }}</p>
-                  <button v-if="clippedNote || wholeNote" type="button" class="pf-more" @click="wholeNote = !wholeNote">{{ wholeNote ? 'Show less' : 'Read all' }}</button>
-                </template>
-              </section>
-              <section v-if="person && (canEdit || memories.length)" class="pf-mem">
-                <h3 id="pf-question">{{ question }}</h3>
-                <template v-if="writing">
-                  <textarea v-model="memory" name="memory" rows="3" aria-labelledby="pf-question" />
-                  <div class="row">
-                    <button type="button" class="pill dark" :disabled="saving" @click="addMemory">{{ saving ? 'Saving…' : 'Save memory' }}</button>
-                    <button type="button" class="pill" @click="writing = false; memory = ''">Cancel</button>
-                  </div>
-                </template>
-                <figure v-for="{ item, index } in shown" :key="index">
-                  <template v-if="editing">
-                    <blockquote :class="{ whole: allMemories }"><Inline v-model="item.text" :name="'memory-' + index" multiline placeholder="Write a memory" label="Memory" /></blockquote>
-                    <button type="button" class="circle" aria-label="Delete this memory" title="Delete this memory" @click="draftMemories.splice(index, 1)"><i class="mdi mdi-trash-can-outline" /></button>
-                  </template>
-                  <blockquote v-else :class="{ whole: allMemories }">{{ item.text }}</blockquote>
-                  <figcaption v-if="item.by">{{ item.by }}</figcaption>
-                </figure>
-                <div class="row">
-                  <button v-if="canEdit && !writing" type="button" class="pill" @click="editing ? draftMemory() : (writing = true)"><i class="mdi mdi-plus" /> Add a memory</button>
-                  <button v-if="total > NEWEST || (clippedMemory && !editing)" type="button" class="pf-more" @click="allMemories = !allMemories">{{ allMemories ? 'Show fewer' : total > NEWEST ? `See all ${total}` : 'Read all' }}</button>
-                </div>
-              </section>
               <div v-if="editing && person" class="pf-delete">
-                <button type="button" class="pill danger" :class="{ sure }" :disabled="saving" @click="sure ? remove() : (sure = true)"><i class="mdi mdi-trash-can-outline" /> {{ sure ? 'Yes, delete ' + name(person) : 'Delete person' }}</button>
+                <button type="button" class="pill danger" :class="{ sure }" :disabled="saving" @click="sure ? remove() : (sure = true)"><i class="mdi mdi-trash-can-outline" /> {{ sure ? 'Yes, delete ' + name(person) + (lost ? ` and ${lost === 1 ? 'a story' : lost + ' stories'}` : '') : 'Delete person' }}</button>
               </div>
             </div>
           </div>

@@ -30,7 +30,11 @@ export function storiesOn(owner: Person): Story[] {
 /** Everything told about someone, newest first, wherever it was written. */
 export const toldAbout = (id: string, persons: Person[]): Told[] => persons
   .flatMap(owner => storiesOn(owner).filter(s => owner.id === id || s.with?.includes(id)).map(story => ({ story, owner })))
+  .filter((t, i, all) => all.findIndex(o => o.story.id === t.story.id) === i)
   .sort((a, b) => (b.story.date ?? '').localeCompare(a.story.date ?? ''))
+
+/** Who keeps a story if the person it's kept with is deleted: the first other person in it. */
+export const heir = (story: Story, owner: string, persons: Person[]) => persons.find(p => p.id === story.with?.find(id => id !== owner && persons.some(o => o.id === id)))
 
 // Which stories have been opened in this browser.
 const KEY = storage + ':stories-read'
