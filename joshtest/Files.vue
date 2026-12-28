@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ACCEPT, asPhoto, contentUrl, deleteFile, failure, isImage, listFiles, size, updateFile, uploadFile, type FileItem } from './files'
+import { ACCEPT, asPhoto, contentUrl, deleteFile, failure, isImage, listFiles, noteOn, size, updateFile, uploadFile, type FileItem } from './files'
 import { storage } from './mode'
+import { hideNote, showNote } from './hover'
 
 const props = defineProps<{ personId: string, canEdit: boolean, photoId?: string }>()
 const emit = defineEmits<{ photo: [id: string] }>()
@@ -134,7 +135,7 @@ async function useAsPhoto() {
     emit('photo', id)
   } catch (err) { note.value = failure(err, 'Couldn’t set the profile photo.') } finally { busy.value = false }
 }
-defineExpose({ added: (item: FileItem) => { items.value = [...items.value, item] } })
+defineExpose({ open: (id: string) => { if (items.value.some(f => f.id === id)) openId.value = id }, added: (item: FileItem) => { items.value = [...items.value, item] } })
 </script>
 
 <template>
@@ -173,7 +174,8 @@ defineExpose({ added: (item: FileItem) => { items.value = [...items.value, item]
       </button>
       <ul v-if="!shut[shelf.key]" class="file-list" :class="view">
         <li v-for="item in shelf.files" :key="item.id">
-          <button type="button" class="file" :title="item.filename" @click="openId = item.id">
+          <button type="button" class="file" :title="noteOn(item) ? undefined : item.filename" @click="openId = item.id"
+            @pointerenter="showNote($event, () => noteOn(item))" @pointerleave="hideNote" @pointerdown="hideNote">
             <span class="thumb" :ref="isImage(item) ? watchThumb : undefined" :data-id="item.id">
               <img v-if="thumbs[item.id]" :src="thumbs[item.id]" alt="" />
               <i v-else class="mdi" :class="isImage(item) ? 'mdi-image-outline' : 'mdi-file-pdf-box'" />

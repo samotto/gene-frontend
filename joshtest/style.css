@@ -49,9 +49,12 @@ html { overflow-y: auto; }
   gap: 11px;
   position: relative;
   background: var(--paper);
+  color: var(--ink);
+  transition: background .24s;
 }
+.shell .brand:disabled { opacity: 1; cursor: default; }
 .mark { height: 26px; width: 26px; background: var(--blue); color: white; padding: 4px; border-radius: 50%; }
-.slope { position: absolute; height: 100%; width: 64px; left: calc(100% - 1px); top: 0; fill: var(--paper); }
+.slope { position: absolute; height: 100%; width: 64px; left: calc(100% - 1px); top: 0; fill: var(--paper); transition: fill .24s; }
 .toolbar nav { flex: 1; min-width: 0; gap: 6px; padding: 0 4px 8px 58px; }
 .toolbar .travel { gap: 0; }
 .toolbar .travel button { display: grid; place-items: center; width: 32px; height: 36px; border-radius: 50%; color: white; font-size: 19px; }
@@ -289,7 +292,6 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .timeline strong { font-weight: 600; }
 .timeline small { display: block; color: #53564f; font-size: 13px; }
 .timeline p { margin-top: 4px; color: #3d403a; font-size: 14px; line-height: 1.4; }
-.drawer .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .drawer label { display: block; min-width: 0; font-size: 13.5px; font-weight: 600; }
 .drawer input, .drawer select, .drawer textarea {
   display: block;
@@ -307,7 +309,6 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 }
 .drawer select { appearance: auto; }
 .drawer textarea { resize: vertical; line-height: 1.4; }
-.drawer .event-form { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 4px 14px 14px 14px; background: #dcddd5; }
 .drawer .row { display: flex; justify-content: flex-end; gap: 8px; }
 .drawer .pill { height: 38px; background: var(--white); }
 .drawer .pill.accent { background: var(--blue); }
@@ -885,14 +886,22 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .pf { position: fixed; inset: calc(54px + var(--strip)) 8px 8px; z-index: 2400; --rail: 312px; border-radius: 0 20px 20px 20px; background: var(--blue); color: var(--ink);
   font-family: 'DM Sans Variable', sans-serif; letter-spacing: -.01em; animation: folder .24s var(--ease); }
 @keyframes folder { from { translate: 0 10px; opacity: 0; } }
+/* Closing is the opening played backwards. */
+@keyframes folder-out { to { translate: 0 10px; opacity: 0; } }
+@keyframes tabs-out { to { translate: -40px 0; opacity: 0; } }
+.pf.closing { animation: folder-out .24s cubic-bezier(.74,0,.78,.22) forwards; pointer-events: none; }
+.shell:not(.folder-open) .pf-tabs { animation: tabs-out .24s cubic-bezier(.74,0,.78,.22) forwards; pointer-events: none; }
 .pf button { cursor: pointer; }
 .pf button:focus-visible { outline: 3px solid #5984ec; outline-offset: 2px; }
 .folder-open .toolbar nav { visibility: hidden; }
 .folder-open .workspace { visibility: hidden; transition: visibility 0s .24s; }
-.folder-open .brand { z-index: 6; background: var(--white); }
+/* Above the tabs, so its curve covers their edge while they slide in and out. */
+.brand { z-index: 6; }
+.folder-open .brand { background: var(--white); }
 .folder-open .brand .slope { fill: var(--white); }
 /* Tabs: the brand tab's curve without its long flat tail, which only works where it meets its own colour. */
-#folder-tabs { height: 100%; }
+/* No width of its own, so the toolbar buttons are already in place when the tabs slide away. */
+#folder-tabs { width: 0; height: 100%; }
 .pf-tabs { position: relative; z-index: 3; display: flex; height: 100%; animation: tabs .28s var(--ease); }
 @keyframes tabs { from { translate: -40px 0; opacity: 0; } }
 .pf-tabs > * { position: relative; z-index: 4; display: flex; align-items: center; height: 46px; margin-right: 18px; padding: 0 6px 0 40px;
@@ -923,15 +932,15 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .pf .hero, .pf-two { max-width: 1240px; }
 .pf-page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 22px; padding: 24px 0 0; }
 .pf .hero { display: flex; flex: none; align-items: center; gap: 22px; padding: 0 var(--pad); }
-.pf:not(.editing) .hero { padding-right: 180px; }
+.pf .hero { padding-right: 230px; }
+.pf-who { min-width: 0; }
+.pf .portrait .avatar { display: grid; width: 144px; height: 144px; border-radius: 16px; background: #d1d3cb; font-size: 44px; font-weight: 600; letter-spacing: -.05em; }
+.pf-photo { display: block; border-radius: 16px; }
+.pf .portrait .camera { right: 8px; bottom: 8px; }
+.pf .portrait .photo-menu { left: calc(100% + 10px); top: 0; }
 .pf .hero h2 { font-size: clamp(28px, 5.4cqw, 46px); line-height: 1; letter-spacing: -.055em; text-wrap: balance; overflow-wrap: break-word; }
 .pf .life { margin-top: 9px; font-size: 16px; font-weight: 540; line-height: 1.3; }
 .pf .aka { margin-top: 1px; font-size: 15px; }
-.pol { width: 104px; padding: 4px 4px 0; border-radius: 3px; background: white; box-shadow: 0 0 0 1px #2426241a, 0 4px 12px #24262414; }
-.pf .pol .avatar { display: grid; width: 100%; height: auto; aspect-ratio: 1 / 1.05; border-radius: 0; background: #d1d3cb; font-size: 34px; font-weight: 600; letter-spacing: -.05em; }
-.pol > p { display: grid; place-items: center; height: 20px; color: var(--muted); font-size: 12px; font-weight: 500; }
-.pol .camera { right: 8px; bottom: 26px; }
-.pol .photo-menu { left: calc(100% + 10px); top: 0; }
 .photo-menu ul { max-height: 130px; }
 
 .pf .drawer h3 { display: flex; flex: none; align-items: center; justify-content: space-between; min-height: 32px; margin-bottom: 4px; color: var(--ink); font-size: 17px; font-weight: 600; line-height: 1.15; letter-spacing: -.03em; text-transform: none; }
@@ -943,19 +952,17 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .pf .drawer .empty { margin: 4px 0 0; }
 
 .pf .timeline li { display: block; padding: 0; }
-.pf .timeline li:not(:last-child, .event-form)::before { left: 69px; top: 32px; bottom: -4px; }
+.pf .timeline li:not(:last-child)::before { left: 69px; top: 32px; bottom: -4px; }
 .moment { display: grid; grid-template-columns: 40px 26px minmax(0, 1fr); align-items: start; gap: 10px; width: 100%; padding: 4px 8px 8px; border-radius: 10px; text-align: left; }
-button.moment:hover { background: #eeeee8; }
+button.moment { cursor: text; }
+button.moment:hover { background: #205de50f; }
+.moment.open { position: relative; }
+.moment .circle { right: 4px; top: 2px; }
 .pf .timeline time { padding-top: 3px; font-size: 15px; font-weight: 640; letter-spacing: -.02em; text-align: left; }
 .moment > i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #eeeee8; color: var(--blue); font-size: 15px; }
 .moment > span { padding-top: 3px; line-height: 1.3; }
 .pf .timeline small { font-size: 13px; }
 .pf .timeline .why { color: #3d403a; }
-.pf .drawer .event-form { display: flex; align-items: stretch; margin: 4px 0 8px 8px; padding: 12px; gap: 8px; border-radius: 12px; background: #eeeee8; }
-.pf .drawer .event-form .pill:not(.dark, .danger) { background: var(--white); }
-.pf .timeline .event-form::before { display: none; }
-.pf .drawer .pair { gap: 8px; }
-
 .pf .drawer .note { margin: 0; padding: 0; border-radius: 0; background: none; line-height: 1.4; overflow-wrap: anywhere; }
 .pf .note:not(.whole), .pf-mem blockquote:not(.whole) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 .pf-mem blockquote:not(.whole) { -webkit-line-clamp: 3; }
@@ -964,22 +971,36 @@ button.moment:hover { background: #eeeee8; }
 .pf-mem figure { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 4px; margin: 0 0 9px; }
 .pf-mem blockquote { grid-column: 1 / -1; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pf-mem figcaption { color: var(--muted); font-size: 12.5px; }
-.pf-mem figure .circle { width: 32px; height: 32px; background: transparent; color: var(--muted); }
-.pf-mem figure .circle:hover { background: #eeeee8; transform: none; }
+.pf-mem figure { position: relative; }
+.pf-mem figure .circle, .moment .circle { position: absolute; right: 0; top: 0; width: 28px; height: 28px; background: var(--white); color: var(--muted); }
+.pf-mem figure .circle { top: auto; bottom: -5px; }
+.pf-mem figure .circle:hover, .moment .circle:hover { background: #eeeee8; color: #a52d23; transform: none; }
 .pf-mem .row { justify-content: flex-start; align-items: center; gap: 10px; margin-top: 6px; }
 .pf-mem > textarea + .row { margin-bottom: 12px; }
 .pf-delete { margin-top: auto; }
 .pf .drawer .pill.danger { padding-inline: 6px; }
 .pf .drawer .pill.danger.sure { padding-inline: 13px; }
 
-/* Fields sit where the text was. */
-.pf-fields { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; padding-top: 34px; }
-.pf-fields label { grid-column: span 3; }
-.pf-fields .big { grid-column: span 4; }
-.pf .drawer label { color: var(--muted); font-size: 12px; }
-.pf .drawer input, .pf .drawer select, .pf .drawer textarea { margin-top: 2px; padding: 6px 9px; border-color: #b9bcb3; border-radius: 8px; background: white; font-size: 14.5px; }
-.pf .drawer textarea { margin: 0; }
-.pf .drawer .pf-fields .big input { padding-block: 4px; font-size: 19px; font-weight: 600; letter-spacing: -.03em; }
+/* Editing keeps the page as it is. Words that can be changed get a faint line under them, and what isn't recorded yet is offered in grey. */
+.ed { border-radius: 3px; text-decoration: underline 1px #24262440; text-underline-offset: .2em; text-decoration-skip-ink: none; transition: background .15s; }
+.ed[contenteditable] { cursor: text; outline: 0; }
+.ed:hover { background: #205de512; text-decoration-color: var(--blue); }
+.ed:focus, .ed:focus-within { text-decoration: underline 2px var(--blue); }
+.ed[aria-invalid] { text-decoration: underline 2px #a52d23; }
+.ed:empty { display: inline-block; text-decoration: none; box-shadow: 0 1px #24262426; }
+.ed:empty::before { content: attr(data-hint); color: #767970; font-weight: 450; }
+.ed:empty:focus { box-shadow: 0 2px var(--blue); }
+.pf .drawer .pick { position: relative; }
+.pick.blank { color: #767970; font-weight: 450; }
+.pf .drawer .pick > select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; font-size: 16px; cursor: pointer; }
+.note .ed, .why .ed, blockquote .ed { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Long text stays cut to the same few lines until it is being typed in. */
+.pf .note:focus-within, .pf-mem blockquote:focus-within { display: block !important; }
+.pf .moment { font: inherit; letter-spacing: inherit; }
+.pf-timeline h3 .pill { margin-block: -4px; }
+.keep { white-space: nowrap; }
+.pf-side > .late { order: 1; }
+.pf-side > .pf-delete { order: 2; }
 
 .pf-ask { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 18px; border-top: 1px solid #2426241a; background: #eeeee8; }
 .pf-ask p { margin-right: auto; font-weight: 600; }
@@ -997,15 +1018,17 @@ p.pf-ask { justify-content: flex-start; }
 .pf-rail::-webkit-scrollbar { display: none; }
 .pf-family { display: flex; flex-direction: column; gap: 8px; }
 .pf-family h3 { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.pf-family h3 button { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--blue); color: white; font-size: 15px; }
-.pf .kin-main { width: 100%; min-height: 38px; gap: 9px; padding: 3px 7px; border-radius: 10px; background: none; }
+.pf-family h3 button { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--blue); font-size: 17px; }
+.pf-family h3 button:hover { background: var(--blue); color: white; }
+.pf .kin-main { position: relative; width: 100%; min-height: 38px; gap: 9px; padding: 3px 7px; border-radius: 10px; background: none; }
 .pf .kin-main:hover:not(:disabled) { translate: none; background: #eeeee8; }
 .pf .kin-main:disabled { cursor: default; }
 .pf .kin-main .avatar { flex: none; width: 28px; height: 28px; font-size: 11px; }
 .pf .kin-main span:not(.avatar) { flex: 1; gap: 0; }
 .pf .kin-main strong { font-size: 14px; line-height: 1.15; white-space: normal; }
 .pf .kin-main small { font-size: 12px; line-height: 1.2; }
-.pf .kin-main > i { width: auto; color: var(--muted); font-size: 15px; }
+.pf .kin-main > i { position: absolute; right: 7px; width: auto; background: var(--white); box-shadow: -3px 0 5px 3px var(--white); color: var(--muted); font-size: 15px; opacity: 0; }
+.pf .kin-main:hover > i, .pf .kin-main:focus-visible > i { opacity: 1; }
 .pf-rail h3 { width: fit-content; height: 24px; padding: 0 12px; border-radius: 11px 9px 0 0; background: #d1d3cb; color: #393d36; font-size: 12.5px; font-weight: 600; }
 .pf-rail h3 button { margin-right: -6px; }
 .pf-rail .kin-main:first-of-type { border-top-left-radius: 0; }
@@ -1015,6 +1038,8 @@ p.pf-ask { justify-content: flex-start; }
 .pf-rail section > .kin-main:last-child { padding-bottom: 5px; border-radius: 0 0 14px 14px; }
 .pf-rail section > h3 + .kin-main:last-child { border-radius: 0 14px 14px 14px; }
 .pf-rail .bare h3 { border-radius: 11px; }
+.pf-rail .pf-family { flex-flow: row wrap; }
+.pf-rail .pf-family > :not(.bare) { flex: 0 0 100%; min-width: 0; }
 .pf-rail .empty { color: white; }
 .pf.dense .pf-rail .pf-family { gap: 5px; }
 .pf.dense .pf-rail h3 { height: 20px; font-size: 11.5px; }
@@ -1026,10 +1051,11 @@ p.pf-ask { justify-content: flex-start; }
 .pf.dense .kin-main small { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @container (max-width: 600px) {
+  /* The name would be squeezed beside the buttons here, so it starts below them. */
+  .pf-page { padding-top: 62px; }
+  .pf .hero { padding-right: var(--pad); }
   .pf-two { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: 14px; }
   .pf-timeline { padding-right: var(--pad); }
-  .pf-fields label, .pf-fields .big { grid-column: span 6; }
-  .pf-fields label:nth-child(5) { grid-column: 1 / -1; }
 }
 @media (max-width: 940px) {
   .pf { --rail: 250px; }
@@ -1037,23 +1063,23 @@ p.pf-ask { justify-content: flex-start; }
 }
 /* Too small to hold everything at a readable size, so here the page scrolls and the timeline runs its full length. */
 @media (max-width: 740px), (max-height: 560px) {
-  .pf-page { display: block; overflow-y: auto; overscroll-behavior: contain; padding: 14px 0 26px; }
+  .pf .drawer .pf-page { display: block; overflow-y: auto; overscroll-behavior: contain; padding: 14px 0 26px; }
   .pf-two { display: flex; flex-direction: column; gap: 18px; margin-top: 18px; padding: 0 var(--pad); }
   .pf-timeline, .pf-side { padding: 0; }
   .pf .timeline { padding-bottom: 0; }
   .pf-side, .pf .timeline { overflow: visible; }
   .pf-bar { position: static; flex: none; padding: 9px 10px 9px var(--pad); border-bottom: 1px solid #2426241a; }
   .pf-bar > p { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
-  .pf .hero, .pf:not(.editing) .hero { align-items: flex-start; padding-right: var(--pad); }
-  .pf .hero .life { display: none; }
-  .pf-fields { padding-top: 0; }
+  .pf .hero { align-items: flex-start; padding-right: var(--pad); }
   .pf .files-bar, .pf.editing .files-bar { padding-right: 0; }
 }
 /* iPhones zoom in on any field with text smaller than 16px. */
 @media (pointer: coarse), (max-width: 740px) {
   .pf .drawer input, .pf .drawer select, .pf .drawer textarea { font-size: 16px; }
-  .pf .drawer .pill, .pf-bar .circle, .pf-mem figure .circle { height: 38px; }
-  .pf-bar .circle, .pf-mem figure .circle { width: 38px; }
+  .pf .life, .pf .aka, .pf .drawer .note, .pf-mem blockquote, .moment.open small { font-size: 16px !important; }
+  .pf .drawer .pill, .pf-bar .circle { height: 38px; }
+  .pf-bar .circle { width: 38px; }
+  .pf .kin-main > i { opacity: 1; }
   .pf .drawer .pf-family h3 button { width: 34px; height: 34px; font-size: 19px; }
 }
 @media (max-width: 740px) {
@@ -1067,10 +1093,14 @@ p.pf-ask { justify-content: flex-start; }
   .pf-tabs svg { width: 32px; }
   .pf .hero { gap: 14px; }
   .pf .hero h2 { font-size: 30px; }
-  .pol { width: 92px; }
-  .pf.editing .hero { flex-direction: column; }
-  .pf.editing .pf-fields { width: 100%; }
-  .pol .photo-menu { max-width: calc(100vw - 150px); }
+  .pf .portrait .avatar { width: 112px; height: 112px; font-size: 34px; }
+  .pf .portrait .photo-menu { max-width: calc(100vw - 170px); }
   .pf .drawer .pf-family { margin-top: 20px; padding: 0 var(--pad); gap: 12px; }
   .pf .pf-family .kin-main { min-height: 44px; margin-inline: -7px; }
 }
+
+/* The note on a photo, shown while the mouse is over it. */
+.photo-note { position: fixed; z-index: 5200; width: max-content; max-width: 280px; translate: -50% 0; padding: 9px 13px; border-radius: 4px 14px 14px 14px; background: var(--ink); color: white;
+  font: 500 14px/1.4 'DM Sans Variable', sans-serif; letter-spacing: -.01em; box-shadow: 0 6px 24px #24262459; pointer-events: none; animation: folder .16s var(--ease); }
+.photo-note.above { translate: -50% -100%; animation: none; }
+.photo-note p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; white-space: pre-line; overflow-wrap: anywhere; }
