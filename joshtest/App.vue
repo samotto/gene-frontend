@@ -153,7 +153,6 @@ async function signOut() {
 
 // ---- What the family has added: a folder tab beside Gene, and a mark on the card of whoever it's about ----
 const news = ref(false)
-const newsView = ref<'new' | 'stories'>('new')
 const { fresh: adds, earlier, show: showAdds, hide: hideAdds } = useAdded()
 const newsClosing = ref(false)
 const library = computed(() => allStories(data.persons))
@@ -170,10 +169,9 @@ const marks = computed(() => {
   }
   return new Map([...all].map(([id, labels]) => [id, labels.length === 1 ? labels[0] : labels.length + ' new']))
 })
-function openNews(view: 'new' | 'stories' = 'new') {
+function openNews() {
   panel.value = null
   menu.value = false
-  newsView.value = view
   if (!news.value) showAdds()
   news.value = true
 }
@@ -194,13 +192,13 @@ function toTree() {
   if (folderOpen.value) folder.value?.leave('close')
   if (news.value) closeNews()
 }
-/** Opens the story a link points to, or the stories page if it has since been deleted. */
+/** Opens the story a link points to, or the New page if it has since been deleted. */
 function followLink() {
   const id = linkedStory()
   if (!id || state.value !== 'ready' || !focus.value) return
   history.replaceState(history.state, '', location.href.split('#')[0])
   if (folderOpen.value) return
-  openNews('stories')
+  openNews()
   const told = library.value.find(t => t.story.id === id)
   if (told) void readStory(told)
 }
@@ -320,12 +318,8 @@ watch(() => data.persons, list => {
         </button>
         <div id="folder-tabs" />
         <template v-if="state === 'ready' && focus">
-          <button type="button" class="news-tab" :class="{ on: news ? newsView === 'new' : count }" :aria-pressed="news && newsView === 'new'" @click="openNews('new')">
+          <button type="button" class="news-tab" :class="{ on: news || count }" :aria-pressed="news" @click="openNews">
             {{ count && !news ? count + ' new' : 'New' }}
-            <svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg>
-          </button>
-          <button v-if="news && !newsClosing" type="button" class="news-tab second" :class="{ on: newsView === 'stories' }" :aria-pressed="newsView === 'stories'" @click="openNews('stories')">
-            Stories
             <svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg>
           </button>
         </template>
@@ -451,7 +445,7 @@ watch(() => data.persons, list => {
         </template>
       </section>
     </v-dialog>
-    <News v-if="news" :closing="newsClosing" :inert="folderOpen" :view="newsView" :library="library" :unread="unread" :fresh="adds" :earlier="earlier" @see="seeAdded" :me="account?.name" :start="focus" :can-edit="canEdit" @read="readStory" @write="writeFor" @close="closeNews" />
+    <News v-if="news" :closing="newsClosing" :inert="folderOpen" :library="library" :unread="unread" :fresh="adds" :earlier="earlier" @see="seeAdded" :me="account?.name" :start="focus" :can-edit="canEdit" @read="readStory" @write="writeFor" @close="closeNews" />
     <PersonPanel v-if="drawer" ref="folder" :queue="unread[0]" @turn="readStory" :closing="closing" :me="account?.name" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
       @close="closeFolder" @gone="drawer = null" @open="open" @center="center" @created="created"
       @add="quick = { ...$event, other: null }" />
