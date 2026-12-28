@@ -6,6 +6,8 @@ import http from '../src/api/http'
 import { useDataStore } from '../src/stores/data'
 import type { Person } from '../src/types/models'
 import { comparePeopleByListName } from '../src/utils/person'
+import Accounts from './Accounts.vue'
+import StartTree from './StartTree.vue'
 import Avatar from './Avatar.vue'
 import Tree from './Tree.vue'
 import QuickAdd, { type Quick } from './QuickAdd.vue'
@@ -25,7 +27,12 @@ const email = ref('')
 const password = ref('')
 const busy = ref(false)
 const message = ref('')
-const canEdit = computed(() => ['Owner', 'Admin'].includes(account.value?.role ?? ''))
+const canEdit = computed(() => ['Owner', 'Editor'].includes(account.value?.role ?? '') || (account.value?.role === 'Admin' && !account.value.site_roles))
+const managing = ref(false)
+const profileOnly = ref(false)
+const demoStart = ref(false)
+const siteAdmin = computed(() => account.value?.role === 'Admin' && account.value.site_roles)
+const accountDemo = computed(() => testFamily || !account.value?.site_roles)
 const tree = ref<InstanceType<typeof Tree>>()
 const zoom = ref(80)
 const focus = computed(() => data.persons.find(p => p.id === data.selectedPersonId))
@@ -94,7 +101,11 @@ async function load() {
   message.value = ''
   try {
     // The API checks the same HttpOnly cookie as Gene, including on hard refresh.
-    const [profile] = await Promise.all([http.get<AuthUser>('/users/me'), data.loadAllData()])
+    const profile = await http.get<AuthUser>('/users/me')
+    if (profile.data.role === 'Admin' && profile.data.site_roles) {
+      data.persons = []
+      managing.value = true
+    } else await data.loadAllData()
     account.value = profile.data
     const saved = sessionStorage.getItem(storageKey())
     const initial = data.persons.find(p => p.id === saved)
@@ -121,7 +132,7 @@ async function signIn() {
     if (!account.value && state.value === 'login') message.value = 'Allow cookies for Gene, then sign in again.'
   } catch (err) {
     message.value = isAxiosError(err) && err.response?.status === 401
-      ? 'Check your email and password.' : 'Couldn’t sign in. Please try again.'
+      ? 'Check your email and password.' : isAxiosError(err) && err.response?.status === 403 ? 'Finish setting up your account. Use Forgot password to request a secure link.' : 'Couldn’t sign in. Please try again.'
   } finally {
     busy.value = false
   }
@@ -224,7 +235,7 @@ watch(() => data.persons, list => {
         </button>
         <div id="folder-tabs" />
         <nav v-if="state === 'ready' && account">
-          <template v-if="focus">
+          <template v-if="focus && !managing && !demoStart">
             <div class="travel">
               <button aria-label="Previous person" title="Previous person" :disabled="!past.length" @click="travel(past, future)"><i class="mdi mdi-arrow-left" /></button>
               <button aria-label="Next person" title="Next person" :disabled="!future.length" @click="travel(future, past)"><i class="mdi mdi-arrow-right" /></button>
@@ -235,7 +246,7 @@ watch(() => data.persons, list => {
           </template>
           <span class="spacer" />
           <div class="more" :class="{ open: menu }" @click="menu = false">
-            <template v-if="focus">
+            <template v-if="focus && !managing && !demoStart">
               <div class="timeline" @click.stop>
                 <div v-if="asOf !== null && span" class="timebar">
                   <input v-model.number="asOf" type="range" :min="span.min" :max="span.max" step="1"
@@ -261,7 +272,10 @@ watch(() => data.persons, list => {
                 <i class="mdi" :class="editing ? 'mdi-check' : 'mdi-vector-polyline-edit'" aria-hidden="true" /><span>{{ editing ? 'Done' : 'Edit tree' }}</span>
               </button>
             </template>
-            <button v-if="canEdit" class="pill accent" aria-label="Add person" title="Add a person" @click="addPerson()"><i class="mdi mdi-account-plus-outline" aria-hidden="true" /><span class="menu-only">Add person</span></button>
+            <button v-if="account.role === 'Owner' || account.role === 'Admin'" class="pill account" :aria-label="account.role === 'Admin' ? 'Administration' : 'Manage family users'" :title="account.role === 'Admin' ? 'Administration' : 'Manage family users'" @click="profileOnly = false; managing = !managing; demoStart = false">
+              <i class="mdi" :class="account.role === 'Admin' ? 'mdi-shield-account-outline' : 'mdi-account-group-outline'" /><span class="menu-only">{{ account.role === 'Admin' ? 'Administration' : 'Manage family users' }}</span>
+            </button>
+            <button v-if="canEdit && focus && !managing && !demoStart" class="pill accent" aria-label="Add person" title="Add a person" @click="addPerson()"><i class="mdi mdi-account-plus-outline" aria-hidden="true" /><span class="menu-only">Add person</span></button>
             <button class="pill account" :aria-label="'Account: ' + account.name" :title="account.email" @click="panel = 'account'">
               <i v-if="testFamily" class="mdi mdi-test-tube" /><template v-else>{{ initials(account.name || account.email) }}</template><span class="menu-only">Account</span>
             </button>
@@ -273,7 +287,9 @@ watch(() => data.persons, list => {
         </nav>
       </header>
       <div class="workspace" :inert="folderOpen">
-        <template v-if="state === 'ready' && focus">
+        <Accounts v-if="state === 'ready' && account && (managing || siteAdmin)" :account="account" :profile="profileOnly" :demo="!profileOnly && accountDemo" @close="managing = false; profileOnly = false" @start="demoStart = true; managing = false" />
+        <StartTree v-else-if="state === 'ready' && (demoStart || (!focus && account?.role === 'Owner'))" :demo="demoStart" @done="demoStart ? demoStart = false : load()" />
+        <template v-else-if="state === 'ready' && focus">
           <h1 class="sr-only">Family tree</h1>
           <div v-if="editing" class="editbar">
             <button class="new-card" title="Drag onto a person" @pointerdown.prevent="tree?.startNew($event)">
@@ -307,7 +323,7 @@ watch(() => data.persons, list => {
           </div>
           <div v-else-if="state === 'ready'">
             <h1>No people yet</h1>
-            <button v-if="canEdit" class="pill dark" @click="edit()">Add first person</button>
+            <button v-if="canEdit && account?.role !== 'Editor'" class="pill dark" @click="edit()">Add first person</button>
           </div>
           <div v-else role="status"><i class="mdi mdi-loading mdi-spin" /> Opening family tree…</div>
         </div>
@@ -333,11 +349,14 @@ watch(() => data.persons, list => {
           <template v-if="testFamily">
             <h3>Test family</h3>
             <p>Everyone here is made up. Changes are kept only in this browser and never reach a real family.</p>
+            <button class="pill" @click="panel = null; demoStart = true">Try Start Family Tree</button>
             <button class="pill dark" @click="resetTest"><i class="mdi mdi-restore" /> Reset test family</button>
             <a class="pill" :href="otherTree"><i class="mdi mdi-account-group-outline" /> Open my real family</a>
           </template>
           <template v-else>
             <h3>{{ account.name }}</h3>
+            <button v-if="accountDemo && !testFamily" class="pill" @click="panel = null; demoStart = true">Try Start Family Tree</button>
+            <button class="pill" @click="panel = null; profileOnly = true; managing = true"><i class="mdi mdi-account-edit-outline" /> Profile and password</button>
             <p>{{ account.email }} · {{ account.role }}</p>
             <p v-if="message" role="alert">{{ message }}</p>
             <button class="pill dark" @click="signOut"><i class="mdi mdi-logout" /> Sign out</button>
