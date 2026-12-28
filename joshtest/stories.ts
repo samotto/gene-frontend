@@ -4,7 +4,7 @@ import { reactive } from 'vue'
 import type { Person } from '../src/types/models'
 import { storage } from './mode'
 
-/** `title` is the words after "The story of". Photos are ids in the owner's files, the first being the cover. `quiet` keeps it off the top of Details.
+/** `title` is the words after "The story of". Photos are ids in the owner's files, the first being the cover. `quiet` keeps it off the New page and the top of Details.
  * `event` is the timeline event it goes with. `asked` is the question it answers, and who sent it. */
 export interface Story { id: string, title: string, by?: string, date?: string, with?: string[], text: string, photos?: string[], quiet?: boolean, event?: string, asked?: { by: string, question: string } }
 export interface Told { story: Story, owner: Person }
@@ -41,7 +41,7 @@ export const toldAbout = (id: string, persons: Person[]): Told[] => persons
 /** Who keeps a story if the person it's kept with is deleted: the first other person in it. */
 export const heir = (story: Story, owner: string, persons: Person[]) => persons.find(p => p.id === story.with?.find(id => id !== owner && persons.some(o => o.id === id)))
 
-// Which stories have been opened in this browser.
+// What has been seen in this browser: stories once opened, anything else once listed as new.
 const KEY = storage + ':stories-read'
 const read = reactive(new Set<string>((() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') } catch { return [] } })()))
 export function markRead(id: string) {
@@ -53,15 +53,16 @@ export function setRead(ids: string[]) {
   ids.forEach(id => read.add(id))
   try { localStorage.setItem(KEY, JSON.stringify([...read])) } catch { /* only a convenience */ }
 }
-// Stories older than two weeks when this browser first opened Gene never count as new, so nobody starts with a backlog.
+// Anything older than two weeks when this browser first opened Gene never counts as new, so nobody starts with a backlog.
 const SINCE = storage + ':stories-since'
 const since = (() => {
   const fresh = new Date(Date.now() - 14 * 864e5).toISOString()
   try { const kept = localStorage.getItem(SINCE); if (kept) return kept; localStorage.setItem(SINCE, fresh) } catch { /* treated as a first visit */ }
   return fresh
 })()
-/** New to this reader: added since they started, not opened in this browser, and not told by them. */
-export const isNew = ({ story }: Told, me?: string) => !read.has(story.id) && (story.date ?? '') > since && !(me && story.by === me)
+/** Added since this reader started, and not seen in this browser. Whoever adds something has seen it. */
+export const unread = (id: string, at?: string) => !read.has(id) && (at ?? '') > since
+export const isNew = ({ story }: Told) => !story.quiet && unread(story.id, story.date)
 // A link to one story. It opens after the reader has signed in to Gene.
 const LINK = '#story='
 export const storyLink = (id: string) => location.href.split('#')[0] + LINK + encodeURIComponent(id)

@@ -11,7 +11,8 @@ import Tree from './Tree.vue'
 import QuickAdd, { type Quick } from './QuickAdd.vue'
 import PersonPanel from './PersonPanel.vue'
 import News from './News.vue'
-import { allStories, isNew, linkedStory, type Told } from './stories'
+import { adder, stamp, useAdded, type Group } from './added'
+import { allStories, isNew, linkedStory, markRead, type Told } from './stories'
 import LinkEditor, { type Relink } from './LinkEditor.vue'
 import { useEdits, type Link, type LinkForm } from './edits'
 import { name, initials, tell, birthName } from './names'
@@ -66,13 +67,17 @@ function addPerson() {
 }
 // Someone added without a relative lands in the Not connected list; open their folder so they aren't lost.
 async function createLone(form: LinkForm) {
-  const person: Person = { id: crypto.randomUUID(), first_name: form.first.trim(), last_name: form.last.trim() }
+  const id = crypto.randomUUID()
+  const person: Person = { id, first_name: form.first.trim(), last_name: form.last.trim(), ...stamp(id) }
   if (form.maiden.trim() && form.maiden.trim().toLowerCase() !== form.last.trim().toLowerCase()) person.maiden_name = form.maiden.trim()
   if (form.born) person.dob = form.born
   if (form.died) person.dod = form.died
   try {
     await data.savePerson(person)
-    for (const extra of form.events ?? []) await data.saveEvent({ id: crypto.randomUUID(), type: extra.type, date: extra.date, pId: person.id, oId: '', locId: '', note: '' })
+    for (const extra of form.events ?? []) {
+      const event = crypto.randomUUID()
+      await data.saveEvent({ id: event, type: extra.type, date: extra.date, pId: person.id, oId: '', locId: '', note: '', ...stamp(event) })
+    }
     quick.value = undefined
     drawer.value = { id: person.id, editing: false }
   } catch { edits.message.value = 'Couldn’t save that person. Check your connection and try again.' }
@@ -91,6 +96,7 @@ function storageKey() {
   return storage + ':focus:' + account.value?.id
 }
 
+let loadedAt = 0
 async function load() {
   state.value = 'loading'
   message.value = ''
@@ -98,6 +104,8 @@ async function load() {
     // The API checks the same HttpOnly cookie as Gene, including on hard refresh.
     const [profile] = await Promise.all([http.get<AuthUser>('/users/me'), data.loadAllData()])
     account.value = profile.data
+    adder.value = profile.data.name || ''
+    loadedAt = Date.now()
     const saved = sessionStorage.getItem(storageKey())
     const initial = data.persons.find(p => p.id === saved)
       ?? data.persons.find(p => name(p).toLowerCase() === profile.data.name.toLowerCase())
@@ -143,21 +151,36 @@ async function signOut() {
   }
 }
 
-// ---- New stories: a folder tab beside Gene, and a mark on the card of whoever they're about ----
+// ---- What the family has added: a folder tab beside Gene, and a mark on the card of whoever it's about ----
 const news = ref(false)
+const newsView = ref<'new' | 'stories'>('new')
+const { fresh: adds, earlier, show: showAdds, hide: hideAdds } = useAdded()
 const newsClosing = ref(false)
 const library = computed(() => allStories(data.persons))
-const unread = computed(() => library.value.filter(t => isNew(t, account.value?.name)))
-const fresh = computed(() => {
-  const counts = new Map<string, number>()
-  for (const { owner } of unread.value) counts.set(owner.id, (counts.get(owner.id) ?? 0) + 1)
-  return counts
+const unread = computed(() => library.value.filter(isNew))
+const count = computed(() => unread.value.length + adds.value.length)
+const words = { photos: ['New photo', 'New photos'], papers: ['New document', 'New documents'], events: ['New event', 'New events'], people: ['New', 'New'] }
+const marks = computed(() => {
+  const all = new Map<string, string[]>()
+  const add = (id: string, label: string) => all.set(id, [...(all.get(id) ?? []), label])
+  for (const { owner } of unread.value) add(owner.id, 'New story')
+  for (const g of adds.value) {
+    if (g.kind === 'people') for (const i of g.items) add(i.id, 'New')
+    else add(g.person.id, words[g.kind][g.items.length === 1 ? 0 : 1])
+  }
+  return new Map([...all].map(([id, labels]) => [id, labels.length === 1 ? labels[0] : labels.length + ' new']))
 })
-function openNews() { panel.value = null; menu.value = false; news.value = true }
+function openNews(view: 'new' | 'stories' = 'new') {
+  panel.value = null
+  menu.value = false
+  newsView.value = view
+  if (!news.value) showAdds()
+  news.value = true
+}
 function closeNews() {
   if (newsClosing.value) return
   newsClosing.value = true
-  window.setTimeout(() => { news.value = newsClosing.value = false }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240)
+  window.setTimeout(() => { news.value = newsClosing.value = false; hideAdds() }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240)
 }
 async function readStory({ story, owner }: Told) {
   panel.value = null
@@ -177,7 +200,7 @@ function followLink() {
   if (!id || state.value !== 'ready' || !focus.value) return
   history.replaceState(history.state, '', location.href.split('#')[0])
   if (folderOpen.value) return
-  news.value = true
+  openNews('stories')
   const told = library.value.find(t => t.story.id === id)
   if (told) void readStory(told)
 }
@@ -189,11 +212,29 @@ async function writeFor(p: Person) {
   open(p)
   await nextTick()
   await nextTick()
-  folder.value?.showStories()
+  folder.value?.show('Stories')
 }
+async function seeAdded(g: Group, person = g.person) {
+  g.items.forEach(i => markRead(i.id))
+  open(person)
+  await nextTick()
+  await nextTick()
+  if (g.kind === 'photos' || g.kind === 'papers') folder.value?.show('Files')
+}
+// Coming back to a page left open checks for anything added meanwhile, unless something is being worked on.
+async function refresh() {
+  if (document.visibilityState !== 'visible' || Date.now() - loadedAt < 5 * 60e3 || state.value !== 'ready') return
+  if (drawer.value || news.value || quick.value || relink.value || editing.value || edits.busy.value) return
+  loadedAt = Date.now()
+  await data.loadAllData().catch(() => {})
+}
+onMounted(() => document.addEventListener('visibilitychange', refresh))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', refresh))
 function readNewest(p: Person) {
   const told = unread.value.find(t => t.owner.id === p.id)
-  if (told) void readStory(told)
+  if (told) return void readStory(told)
+  const g = adds.value.find(g => g.items.some(i => i.person.id === p.id))
+  if (g) void seeAdded(g, p)
 }
 function browse() {
   query.value = ''
@@ -278,10 +319,16 @@ watch(() => data.persons, list => {
           <svg class="slope" viewBox="0 0 90 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C43 0 41 60 90 60H0Z" /></svg>
         </button>
         <div id="folder-tabs" />
-        <button v-if="state === 'ready' && focus" type="button" class="news-tab" :class="{ on: news || unread.length }" :aria-pressed="news" @click="news ? closeNews() : openNews()">
-          {{ unread.length && !news ? unread.length + ' new' : 'Stories' }}<span v-if="unread.length && !news" class="sr-only"> {{ unread.length === 1 ? 'story' : 'stories' }}</span>
-          <svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg>
-        </button>
+        <template v-if="state === 'ready' && focus">
+          <button type="button" class="news-tab" :class="{ on: news ? newsView === 'new' : count }" :aria-pressed="news && newsView === 'new'" @click="openNews('new')">
+            {{ count && !news ? count + ' new' : 'New' }}
+            <svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg>
+          </button>
+          <button v-if="news && !newsClosing" type="button" class="news-tab second" :class="{ on: newsView === 'stories' }" :aria-pressed="newsView === 'stories'" @click="openNews('stories')">
+            Stories
+            <svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg>
+          </button>
+        </template>
         <nav v-if="state === 'ready' && account">
           <template v-if="focus">
             <div class="travel">
@@ -344,7 +391,7 @@ watch(() => data.persons, list => {
               <i class="mdi mdi-undo" aria-hidden="true" />Undo
             </button>
           </div>
-          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :solo="solo" :fresh="fresh" :as-of="asOf" :blocked="edits.blocked"
+          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :solo="solo" :fresh="marks" :as-of="asOf" :blocked="edits.blocked"
             @select="select" @open="open" @fresh="readNewest" @connect="connect" @relink="relink = $event" @reject="note = $event" @full="solo = false" />
         </template>
         <div v-else class="gate">
@@ -404,7 +451,7 @@ watch(() => data.persons, list => {
         </template>
       </section>
     </v-dialog>
-    <News v-if="news" :closing="newsClosing" :inert="folderOpen" :library="library" :unread="unread" :me="account?.name" :start="focus" :can-edit="canEdit" @read="readStory" @write="writeFor" @close="closeNews" />
+    <News v-if="news" :closing="newsClosing" :inert="folderOpen" :view="newsView" :library="library" :unread="unread" :fresh="adds" :earlier="earlier" @see="seeAdded" :me="account?.name" :start="focus" :can-edit="canEdit" @read="readStory" @write="writeFor" @close="closeNews" />
     <PersonPanel v-if="drawer" ref="folder" :queue="unread[0]" @turn="readStory" :closing="closing" :me="account?.name" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
       @close="closeFolder" @gone="drawer = null" @open="open" @center="center" @created="created"
       @add="quick = { ...$event, other: null }" />

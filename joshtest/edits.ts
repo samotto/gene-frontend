@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { isAxiosError } from 'axios'
 import { useDataStore } from '../src/stores/data'
 import type { Event, Person } from '../src/types/models'
+import { stamp } from './added'
 import { name } from './names'
 
 export type Link = 'parent' | 'child' | 'spouse' | 'sibling'
@@ -119,7 +120,7 @@ export function useEdits() {
     if (fresh && form.died) person.dod = form.died
     const event = async (undo: (step: () => Promise<unknown>) => void, fields: { type: string, pId: string, oId: string, date?: string }) => {
       const id = crypto.randomUUID()
-      await data.saveEvent({ id, ...fields, date: fields.date ?? '' })
+      await data.saveEvent({ id, ...fields, date: fields.date ?? '', ...stamp(id) })
       undo(() => data.deleteEvent(id))
     }
     const word = { parent: 'parent', child: 'child', spouse: form.divorced ? 'former spouse' : 'spouse', sibling: 'sibling' }[kind]
@@ -132,7 +133,7 @@ export function useEdits() {
       }
       if (kind === 'sibling') for (const slot of form.share) person[slot] = anchor[slot]
       if (fresh) {
-        await data.savePerson(person)
+        await data.savePerson({ ...person, ...stamp(person.id) })
         undo(() => data.deletePerson(person.id))
         for (const extra of form.events ?? []) await event(undo, { type: extra.type, pId: person.id, oId: '', date: extra.date })
       } else if (kind === 'child' || kind === 'sibling') {
@@ -173,7 +174,7 @@ export function useEdits() {
       undo(() => data.saveEvent({ ...current }))
     } else if (!current && next) {
       const id = crypto.randomUUID()
-      await data.saveEvent({ id, ...next })
+      await data.saveEvent({ id, ...next, ...stamp(id) })
       undo(() => data.deleteEvent(id))
     }
   }

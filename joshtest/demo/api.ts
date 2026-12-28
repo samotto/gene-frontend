@@ -5,17 +5,23 @@ import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 
 import http from '../../src/api/http'
 import type { DataResponse } from '../../src/types/models'
 import { buildFamily, demoAccount } from './family'
-import { demoPhotos } from './stories'
+import { addNews, demoPhotos } from './stories'
 import { storage, filesDb } from '../mode'
 
 const KEY = storage + ':test-family:v3'
 const SEEDED = KEY + ':photos'
+const NEWS = KEY + ':news'
 type Collection = 'persons' | 'events' | 'locations'
 
 function load(): DataResponse {
   try {
     const saved = localStorage.getItem(KEY)
-    if (saved) return JSON.parse(saved)
+    if (saved) {
+      const family = JSON.parse(saved)
+      if (!localStorage.getItem(NEWS)) { addNews(family); localStorage.setItem(KEY, JSON.stringify(family)); localStorage.setItem(NEWS, '1') }
+      return family
+    }
+    localStorage.setItem(NEWS, '1')
   } catch { /* storage unavailable or corrupt: start fresh */ }
   return buildFamily()
 }

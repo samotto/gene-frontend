@@ -4,6 +4,7 @@ import { parseDate } from './dateInput'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ACCEPT, asPhoto, contentUrl, deleteFile, failure, isImage, listFiles, noteOn, size, updateFile, uploadFile, type FileItem } from './files'
 import { storage } from './mode'
+import { noteFiles } from './added'
 import { hideNote, showNote } from './hover'
 
 const props = defineProps<{ personId: string, canEdit: boolean, photoId?: string,
@@ -62,10 +63,13 @@ async function add(files: FileList | File[] | null | undefined) {
   if (!files?.length || !props.canEdit) return
   const batch = [...files].map(file => ({ file, row: reactive({ name: file.name, state: 'waiting' as 'waiting' | 'sending' | 'failed', why: '' }) }))
   queue.value = [...queue.value.filter(r => r.state !== 'failed'), ...batch.map(b => b.row)]
+  const sent: string[] = [], to = props.personId
   for (const { file, row } of batch) {
     row.state = 'sending'
     try {
-      items.value = [...items.value, await uploadFile(props.personId, file)]
+      const item = await uploadFile(to, file)
+      items.value = [...items.value, item]
+      sent.push(item.id)
       queue.value = queue.value.filter(r => r !== row)
     } catch (err) {
       row.state = 'failed'
@@ -73,6 +77,7 @@ async function add(files: FileList | File[] | null | undefined) {
     }
   }
   if (picker.value) picker.value.value = ''
+  await noteFiles(to, sent)
 }
 function drop(event: DragEvent) { over.value = false; add(event.dataTransfer?.files) }
 

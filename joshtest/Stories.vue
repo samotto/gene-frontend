@@ -208,7 +208,7 @@ defineExpose({ open, escape })
         <button type="button" class="pill accent" :disabled="saving" @click="save">{{ saving ? 'Saving…' : 'Save story' }}</button>
       </template>
       <template v-else>
-        <button type="button" class="pill st-back" @click="shut"><i class="mdi mdi-arrow-left" /> {{ from === 'details' ? 'Details' : from === 'news' ? 'Family stories' : 'All stories' }}</button>
+        <button type="button" class="pill st-back" @click="shut"><i class="mdi mdi-arrow-left" /> {{ from === 'details' ? 'Details' : from === 'news' ? 'Back' : 'All stories' }}</button>
         <button type="button" class="pill st-send" aria-label="Send to family" @click="send"><i class="mdi mdi-share-variant-outline" /> <span>Send to family</span><small>Send</small></button>
         <button v-if="canEdit" type="button" class="pill" @click="edit"><i class="mdi mdi-pencil-outline" /> Edit</button>
       </template>
@@ -249,7 +249,7 @@ defineExpose({ open, escape })
         <details v-if="draft" class="st-more">
           <summary>More options</summary>
           <label class="st-when">Goes with<select v-model="draft.event" name="story-event"><option :value="undefined">Nothing on the timeline</option><option v-for="[key, label] in moments" :key="key" :value="key">{{ label }}</option><option v-if="draft.event && !moment" :value="draft.event">An event on someone else’s timeline</option></select></label>
-          <label class="st-quiet"><input v-model="draft.quiet" type="checkbox" name="story-quiet" /> <span>Don’t offer this one at the top of Details<small>For anything private or sad. It stays in Stories.</small></span></label>
+          <label class="st-quiet"><input v-model="draft.quiet" type="checkbox" name="story-quiet" /> <span>Don’t announce this one<small>For anything private or sad. It stays in Stories, but not on the New page or the top of Details.</small></span></label>
           <button v-if="openId" type="button" class="pill danger" :class="{ sure }" :disabled="saving" @click="remove"><i class="mdi mdi-trash-can-outline" /> {{ sure ? 'Yes, delete this story' : 'Delete this story' }}</button>
         </details>
         <button v-else-if="from === 'news' && queue" type="button" class="st-next" @click="emit('turn', queue)"><small>Next new story</small><strong>{{ heading(queue.story) }} <i class="mdi mdi-arrow-right" /></strong></button>

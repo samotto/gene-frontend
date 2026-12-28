@@ -42,12 +42,22 @@ export function addStories(persons: Person[], events: Event[]) {
       'The evening after her funeral we tipped it out on Amara’s table and guessed whose was whose. Nobody got the brass one wrong.'].join('\n\n') },
   ]
   dot.stories = stories
-  const peter = who('Peter', 'Lindqvist', '1945')
-  persons.find(p => p.id === grace)!.stories = [
-    { id: 'test-story-library', title: 'how Grace met Peter', by: 'Grace Okonkwo', date: '2026-12-27', with: [peter], asked: { by: 'Amara Lindqvist', question: 'How did you meet Dad?' }, text: [
+  dot.file_events = { 'test-photo-telephone': wedding }
+}
+
+/** Things added lately, so the New page has something to show. Also put into a test family saved before that page existed. */
+export function addNews({ persons, events }: { persons: Person[], events: Event[] }) {
+  const named = (first: string, last: string, born: string) => persons.find(p => (p.first_name ?? '') === first && p.last_name === last && p.dob?.startsWith(born))
+  const mark = (item: Person | Event | undefined, by: string, day: string) => { if (item && !item.added) item.added = { by, at: day + 'T18:00:00.000Z' } }
+  const grace = named('Grace', 'Okonkwo', '1948'), peter = named('Peter', 'Lindqvist', '1945'), dot = named('Dorothy', 'Ashgrove', '1923'), signe = named('Signe', 'Lindqvist', '1981')
+  mark(named('', 'Reyes-Wu', '2025'), 'Sofia Reyes', '2026-12-26')
+  mark(events.find(e => e.type === 'Marriage' && e.pId === signe?.id), 'Ben Carter', '2026-12-23')
+  for (const [first, born] of [['Hiroshi', '1845'], ['Kenji', '1875'], ['Sakura', '1878'], ['Hana', '1922']]) mark(named(first, 'Nakamura', born), 'Kofi Lindqvist', '2026-12-21')
+  if (dot && !dot.files_added) dot.files_added = Object.fromEntries(['test-photo-buttons', 'test-photo-machine', 'test-photo-sewing'].map(id => [id, { by: 'Ruth Okonkwo', at: '2026-12-27T20:00:00.000Z' }]))
+  if (grace && peter && !grace.stories) grace.stories = [
+    { id: 'test-story-library', title: 'how Grace met Peter', by: 'Grace Okonkwo', date: '2026-12-27', with: [peter.id], asked: { by: 'Amara Lindqvist', question: 'How did you meet Dad?' }, text: [
       'I was taking back a library book that was eleven days late. Peter was behind the desk and let me off the fine.',
       'The next week I kept one late on purpose. That time I was charged for it.',
       'Peter says it was obvious. The receipt is still in a drawer somewhere.'].join('\n\n') },
   ] satisfies Story[]
-  dot.file_events = { 'test-photo-telephone': wedding }
 }

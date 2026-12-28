@@ -3,6 +3,8 @@ import DateInline from './DateInline.vue'
 import { lifeDates } from './timeline'
 import { parseDate } from './dateInput'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { eventIcons } from './eventIcons'
+import { noteFiles, stamp } from './added'
 import { useDataStore } from '../src/stores/data'
 import type { Event, Person } from '../src/types/models'
 import Files from './Files.vue'
@@ -95,9 +97,6 @@ const family = computed(() => {
 // While editing, empty groups come last so someone can be added to them without moving the others.
 const groups = computed(() => [...family.value.filter(group => group.rows.length), ...(editing.value ? family.value.filter(group => !group.rows.length) : [])])
 
-const icons: Record<string, string> = { Birth: 'mdi-baby-face-outline', Death: 'mdi-flower-outline', Marriage: 'mdi-heart', Divorce: 'mdi-heart-broken',
-  'Adopted By': 'mdi-home-heart', Baptism: 'mdi-water-outline', Confirmation: 'mdi-water-outline', Move: 'mdi-map-marker-path', Enlist: 'mdi-shield-outline',
-  Graduation: 'mdi-school-outline', Employment: 'mdi-briefcase-outline', Retirement: 'mdi-briefcase-outline', Citizenship: 'mdi-passport', Funeral: 'mdi-candle' }
 const verbs: Record<string, string> = { Marriage: 'Married', Divorce: 'Divorced from' }
 const linking = (e: Event) => ['Marriage', 'Divorce', 'Adopted By'].includes(e.type ?? '')
 const verb = (e: Event) => e.type === 'Adopted By' ? (e.pId === props.id ? 'Adopted by' : 'Adopted') : verbs[e.type ?? ''] ?? (e.type || e.category || 'Event')
@@ -111,7 +110,7 @@ const mine = computed(() => data.events.filter(e => e.pId === props.id || e.oId 
 /** An event being edited. `at` is its recorded date; `when` and `place` are the words typed; `spot` holds its row still while it is open. */
 interface Draft { id: string, base: string, at: string, spot: string, e: Event, when: string, place: string }
 interface Moment { key: string, links: string[], date: string, sort: string, icon: string, title: string, where: string, note: string, draft?: Draft }
-const icon = (e: Event) => icons[e.type ?? ''] ?? 'mdi-calendar-blank-outline'
+const icon = (e: Event) => eventIcons[e.type ?? ''] ?? 'mdi-calendar-blank-outline'
 // A birth or death event also answers to the name its plain date had before the event was added.
 const linkKeys = (e: Event) => [e.id, ...(e.type === 'Birth' && e.pId ? [bornKey(e.pId)] : []), ...(e.type === 'Death' && e.pId ? [diedKey(e.pId)] : [])]
 const timeline = computed<Moment[]>(() => {
@@ -123,8 +122,8 @@ const timeline = computed<Moment[]>(() => {
     : mine.value.map(e => ({ key: e.id, links: linkKeys(e), date: e.date ?? '', sort: e.date ?? '', icon: icon(e), title: headline(e), where: place(e), note: e.note ?? '' }))
   const has = (type: string) => (editing.value ? drafts.value.map(d => d.e) : mine.value).some(e => e.type === type && e.pId === p.id)
   const [dob, dod] = editing.value ? [stored(form.dob, p.dob), stored(form.dod, p.dod)] : [p.dob, p.dod]
-  if (dob && !has('Birth')) items.push({ key: 'born', links: [bornKey(p.id)], date: dob, sort: dob, icon: icons.Birth, title: 'Born', where: '', note: '' })
-  if (dod && !has('Death')) items.push({ key: 'died', links: [diedKey(p.id)], date: dod, sort: dod, icon: icons.Death, title: 'Died', where: '', note: '' })
+  if (dob && !has('Birth')) items.push({ key: 'born', links: [bornKey(p.id)], date: dob, sort: dob, icon: eventIcons.Birth, title: 'Born', where: '', note: '' })
+  if (dod && !has('Death')) items.push({ key: 'died', links: [diedKey(p.id)], date: dod, sort: dod, icon: eventIcons.Death, title: 'Died', where: '', note: '' })
   return items.sort((a, b) => (a.sort || '9999').localeCompare(b.sort || '9999'))
 })
 
@@ -371,7 +370,7 @@ function escape() {
   else if (choosing.value) choosing.value = false
   else leave(editing.value ? 'reading' : 'close')
 }
-defineExpose({ escape, leave, readStory, showStories: () => { tab.value = 'Stories' } })
+defineExpose({ escape, leave, readStory, show: (to: typeof tabs[number]) => { tab.value = to } })
 const okDate = (text: string, original?: string) => stored(text, original) !== null
 const DATES = 'Check the date or choose between the two interpretations.'
 async function attempt(action: () => Promise<unknown>) {
@@ -392,7 +391,7 @@ async function save() {
   if (form.pic.trim() && form.pic !== (person.value?.pic ?? '') && !/^https:\/\/|^data:image\//i.test(form.pic.trim())) return void (problem.value = 'A photo link needs to start with https://.')
   if (!await attempt(async () => {
     for (const d of changes) {
-      const event = { ...d.e, date: stored(d.when, d.at) ?? '' }
+      const event: Event = { ...d.e, date: stored(d.when, d.at) ?? '', ...(data.events.some(e => e.id === d.e.id) ? {} : stamp(d.e.id)) }
       // Words that match a place already recorded use that one. Anything else becomes a new place.
       let made = ''
       if (d.place !== place(d.e)) {
@@ -426,7 +425,8 @@ async function save() {
   if (props.id && !personChanged.value && !moves.value.length) return finish()
   const typed = Object.fromEntries(fields.map(key => [key, form[key].trim()])) as typeof form
   // Fields the page doesn't show, such as older notes and memories, are saved back as they were.
-  const next: Person = { ...(person.value ?? { id: crypto.randomUUID() }), ...typed, dob, dod, ...(person.value && moves.value.length ? slotsOf(person.value) : {}) }
+  const id = props.id ?? crypto.randomUUID()
+  const next: Person = { ...(person.value ?? { id, ...stamp(id) }), ...typed, dob, dod, ...(person.value && moves.value.length ? slotsOf(person.value) : {}) }
   if (Object.keys(draftFiles.value).length || next.file_events) next.file_events = Object.keys(draftFiles.value).length ? { ...draftFiles.value } : undefined
   if (person.value && storiesOn(person.value).length) next.stories = storiesOn(person.value).map(s => draftStories.value[s.id] === undefined ? s : { ...s, event: draftStories.value[s.id] || undefined })
   // An untouched autofill, or one that matches the last name, isn't written to the record.
@@ -481,6 +481,7 @@ async function pickPhoto() {
     const item = await uploadFile(p.id, await shrink(file, file.name), '', 'Profile photo')
     files.value?.added(item)
     await setPhoto(item.id)
+    await noteFiles(p.id, [item.id])
   } catch (err) { problem.value = failure(err, 'Couldn’t add that photo.') } finally { saving.value = false; if (photoPicker.value) photoPicker.value.value = '' }
 }
 /** Stories about nobody else go with them. The rest are kept by someone who's in them. */
