@@ -6,6 +6,7 @@ html { overflow-y: auto; }
   --sky: #a5cbff;
   --white: #fbfbf8;
   --muted: #60635e;
+  --strip: 0px; /* height of the warning on /sam/ and /josh/ */
   --ease: cubic-bezier(.22,.78,.26,1);
 }
 #app .v-application, .v-overlay-container {
@@ -15,7 +16,8 @@ html { overflow-y: auto; }
 }
 #app .v-application { background: var(--ink); }
 .shell {
-  height: 100dvh;
+  height: calc(100dvh - var(--strip));
+  margin-top: var(--strip);
   min-height: 420px;
   background: var(--ink);
   padding: 8px;
@@ -23,6 +25,9 @@ html { overflow-y: auto; }
   flex-direction: column;
   overflow: hidden;
 }
+/* Always on top, over open folders and dialogs too. */
+.live-strip { position: fixed; inset: 0 0 auto; z-index: 5000; height: var(--strip); display: grid; place-items: center; background: #a52d23; color: white;
+  font: 600 13px/1 'DM Sans Variable', sans-serif; white-space: nowrap; pointer-events: none; }
 .shell button, .sheet button { cursor: pointer; }
 .shell button:disabled { opacity: .35; cursor: default; }
 .shell button:focus-visible, .sheet button:focus-visible, .sheet input:focus-visible, .gate input:focus-visible {
@@ -228,7 +233,7 @@ h1, .sheet h3 { font-size: 28px; line-height: 1.12; font-weight: 540; letter-spa
 input[aria-invalid=true] { border-color: #a52d23 !important; }
 
 /* Person folder: a panel that slides in from the right, for reading and editing. */
-.drawer-scrim { position: fixed; inset: 0; z-index: 2400; background: #24262426; display: flex; justify-content: flex-end; padding: 8px; }
+.drawer-scrim { position: fixed; inset: var(--strip) 0 0; z-index: 2400; background: #24262426; display: flex; justify-content: flex-end; padding: 8px; }
 .drawer {
   position: relative;
   width: min(460px, 100%);
@@ -613,7 +618,7 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .quick {
   position: fixed;
   width: min(370px, calc(100vw - 24px));
-  max-height: calc(100dvh - 24px);
+  max-height: calc(100dvh - 24px - var(--strip));
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -835,7 +840,7 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .photo-menu li button:hover, .photo-menu li button.on { outline: 2.5px solid var(--blue); outline-offset: 1px; }
 .photo-menu li img { width: 100%; height: 100%; object-fit: cover; }
 
-.viewer { position: fixed; inset: 0; z-index: 2600; display: flex; background: #1b1c1bf0; font-family: inherit; }
+.viewer { position: fixed; inset: var(--strip) 0 0; z-index: 2600; display: flex; background: #1b1c1bf0; font-family: inherit; }
 .viewer-stage { position: relative; flex: 1; min-width: 0; display: grid; place-items: center; padding: 24px 64px; }
 .viewer-stage img { max-width: 100%; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); object-fit: contain; border-radius: 6px; }
 .viewer-stage iframe { width: 100%; height: 100%; border: 0; border-radius: 6px; background: white; }
@@ -994,7 +999,7 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
   .pf-tabs > :last-child { margin-right: 28px; }
   .pf-tabs > span { flex: none; padding: 0 8px 0 20px; }
   .pf-tabs svg { width: 29px; transform: scaleY(-1); }
-  .pf-act { position: fixed; right: 9px; top: 8px; }
+  .pf-act { position: fixed; right: 9px; top: calc(8px + var(--strip)); }
   .pf-act .pill { width: 40px; padding: 0; justify-content: center; background: var(--white); color: var(--ink); }
   .pf-act .pill span { display: none; }
   .pf-act .circle { background: #494b47; }

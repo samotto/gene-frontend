@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ACCEPT, asPhoto, contentUrl, deleteFile, failure, isImage, listFiles, size, updateFile, uploadFile, type FileItem } from './files'
+import { storage } from './mode'
 
 const props = defineProps<{ personId: string, canEdit: boolean, photoId?: string }>()
 const emit = defineEmits<{ photo: [id: string] }>()
@@ -8,9 +9,9 @@ const emit = defineEmits<{ photo: [id: string] }>()
 const items = ref<FileItem[]>([])
 const loading = ref(true)
 const problem = ref('')
-const view = ref<'grid' | 'list'>(localStorage.getItem('gene:joshtest:files-view') === 'list' ? 'list' : 'grid')
+const view = ref<'grid' | 'list'>(localStorage.getItem(storage + ':files-view') === 'list' ? 'list' : 'grid')
 const sort = ref<'new' | 'name' | 'date'>('new')
-watch(view, v => { try { localStorage.setItem('gene:joshtest:files-view', v) } catch { /* fine */ } })
+watch(view, v => { try { localStorage.setItem(storage + ':files-view', v) } catch { /* fine */ } })
 
 async function load() {
   const id = props.personId

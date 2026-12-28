@@ -13,7 +13,7 @@ import PersonPanel from './PersonPanel.vue'
 import LinkEditor, { type Relink } from './LinkEditor.vue'
 import { useEdits, type Link, type LinkForm } from './edits'
 import { name, initials, tell, birthName } from './names'
-import { testFamily, otherTree } from './mode'
+import { testFamily, otherTree, storage } from './mode'
 import { resetTestFamily } from './demo/api'
 
 const data = useDataStore()
@@ -39,8 +39,8 @@ const results = computed(() => data.persons
 // Editing on the tree: Tree.vue reports what was dropped where; this decides what it means.
 const edits = useEdits()
 const editing = ref(false)
-const solo = ref(localStorage.getItem('gene:joshtest:solo') === '1')
-watch(solo, on => localStorage.setItem('gene:joshtest:solo', on ? '1' : '0'))
+const solo = ref(localStorage.getItem(storage + ':solo') === '1')
+watch(solo, on => localStorage.setItem(storage + ':solo', on ? '1' : '0'))
 const quick = ref<Quick>()
 const menu = ref(false)
 const note = ref('')
@@ -86,7 +86,7 @@ function timeTravel() {
   if (year.value !== null) editing.value = false
 }
 function storageKey() {
-  return 'gene:joshtest:focus:' + account.value?.id
+  return storage + ':focus:' + account.value?.id
 }
 
 async function load() {
