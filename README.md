@@ -1,22 +1,5 @@
 # Gene frontend
 
-Vue 3, TypeScript, Vite, Vuetify, Pinia, and Vue Router frontend for Gene.
+Run `npm ci` and `npm run dev`. Use http://127.0.0.1:5173/joshtest/ for fictional data. The root page uses the local API on port 8000 unless VITE_API_URL is set.
 
-## Local development
-
-```bash
-npm install
-npm run dev
-```
-
-Open http://localhost:5173. The current application uses local mock authentication and genealogy data; no backend is required.
-
-## Mock login
-
-Use `test@genefront.local` / `password123`, or any non-empty username and password. Authentication is stored locally for development only.
-
-## Backend integration points
-
-- `src/api/auth.ts` contains mock authentication.
-- `src/api/data.ts` returns `src/mock/data.json`.
-- `src/api/http.ts` is configured for the future Python API through `VITE_API_URL`.
+Run `npm run build` for the production site. See [AGENTS.md](AGENTS.md) for the development process.

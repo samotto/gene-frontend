@@ -13,6 +13,6 @@ export const otherTree = site
   : testFamily
     ? (import.meta.env.DEV ? '?family' : path.replace(/\/?$/, '/') + 'family/')
     : path.replace(/family\/?$/, '')
-// Emailed links (verify an account, reset a password, accept an invitation) were written
-// for the original app, which now lives under /dad/. Pass them along untouched.
-export const emailed = site && !path.startsWith('/dad/') && [...new URLSearchParams(location.search).keys()].some(key => /token$/i.test(key))
+const params = new URLSearchParams(location.search)
+export const emailAction = testFamily ? undefined :
+  (['verify_token', 'invite_token', 'reset_token'] as const).find(key => params.has(key))
