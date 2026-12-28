@@ -4,7 +4,7 @@ import type { Person } from '../src/types/models'
 import { useDataStore } from '../src/stores/data'
 import { layout, type Folder } from './tree'
 import type { Link } from './edits'
-import { name, years, dates } from './names'
+import { name, years, ageIn, dates } from './names'
 import Avatar from './Avatar.vue'
 import { lifeDates, visibleAt } from './timeline'
 
@@ -336,7 +336,7 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
             <button class="tab" :aria-expanded="isOpen(list)" @click="shut[list.key] = isOpen(list)">{{ list.title }}<b>{{ list.people.length }}</b><i class="mdi" :class="isOpen(list) ? 'mdi-chevron-up' : 'mdi-chevron-down'" /></button>
             <div v-if="isOpen(list)" class="names">
               <button v-for="{ person, label, side } in list.people" :key="person.id" :title="label + (side === 'blood' ? ' (by blood)' : ' (by marriage)')" @click="emit('select', real(person))">
-                <i v-if="side === 'blood'" class="mdi mdi-water blood" aria-label="By blood" /><span>{{ name(person) }}</span><small>{{ list.uniform ? years(person) : label }}</small>
+                <i v-if="side === 'blood'" class="mdi mdi-water blood" aria-label="By blood" /><span>{{ name(person) }}</span><small :class="{ date: list.uniform }">{{ list.uniform ? years(person) : label }}</small>
               </button>
             </div>
           </article>
@@ -347,7 +347,7 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
             <span class="tab">Not connected<b>{{ tree.loose.length }}</b></span>
             <div class="names">
               <button v-for="person in tree.loose" :key="person.id" title="Not linked to anyone on this tree. Open to connect them." @click="emit('open', real(person))">
-                <span>{{ name(person) }}</span><small>{{ years(person) }}</small>
+                <span>{{ name(person) }}</span><small class="date">{{ years(person) }}</small>
               </button>
             </div>
           </article>
@@ -362,14 +362,14 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
               <button class="tab" :aria-expanded="isOpen(list)" @click="shut[list.key] = isOpen(list)">{{ list.title }}<b>{{ list.people.length }}</b><i class="mdi" :class="isOpen(list) ? 'mdi-chevron-up' : 'mdi-chevron-down'" /></button>
               <div v-if="isOpen(list)" class="names">
                 <button v-for="{ person, label, side } in list.people" :key="person.id" @click="emit('select', real(person))">
-                  <i v-if="side === 'blood'" class="mdi mdi-water blood" aria-label="By blood" /><span>{{ name(person) }}</span><small>{{ list.uniform ? years(person) : label }}</small>
+                  <i v-if="side === 'blood'" class="mdi mdi-water blood" aria-label="By blood" /><span>{{ name(person) }}</span><small :class="{ date: list.uniform }">{{ list.uniform ? years(person) : label }}</small>
                 </button>
               </div>
             </article>
             <article v-if="tree.loose.length" class="roster loose">
               <span class="tab">Not connected<b>{{ tree.loose.length }}</b></span>
               <div class="names">
-                <button v-for="person in tree.loose" :key="person.id" @click="emit('open', real(person))"><span>{{ name(person) }}</span><small>{{ years(person) }}</small></button>
+                <button v-for="person in tree.loose" :key="person.id" @click="emit('open', real(person))"><span>{{ name(person) }}</span><small class="date">{{ years(person) }}</small></button>
               </div>
             </article>
           </aside>
@@ -430,7 +430,7 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
               <Avatar :person="folder.person" />
               <span class="identity">
                 <strong>{{ name(folder.person) }}</strong>
-                <small>{{ dates(folder.person, asOf) }}<em v-if="tree.adoptees.has(folder.person.id)" class="tag">adopted</em></small>
+                <small><span class="date">{{ dates(folder.person, asOf) }}</span>{{ ageIn(folder.person, asOf) }}<em v-if="tree.adoptees.has(folder.person.id)" class="tag">adopted</em></small>
               </span>
             </button>
             <button class="open-folder" :aria-label="'Open ' + name(folder.person) + ' folder'" title="Open folder" @click="emit('open', real(folder.person))">

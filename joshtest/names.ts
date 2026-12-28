@@ -24,19 +24,15 @@ export function years(person: Person) {
   return ''
 }
 
-/** Birth and death for a card. asOf is the selected calendar month. */
+/** Birth and death for a card: 1920–1998 when both are known, so it fits in the monospace font. */
 export function dates(person: Person, asOf?: number | null) {
-  const born = person.dob?.slice(0, 4)
-  const died = person.dod?.slice(0, 4)
-  const parts = ['b. ' + (born || '?')]
-  if (died) parts.push('d. ' + died)
-  else if (asOf != null && born) {
-    const birth = monthOf(person.dob)
-    if (birth !== undefined) {
-      parts.push('age ' + Math.floor((asOf - birth) / 12))
-    }
-  }
-  return parts.join(' · ')
+  return ageIn(person, asOf) ? person.dob!.slice(0, 4) : years(person) || 'b. ?'
+}
+
+/** The age to show after the birth year while looking at an earlier month. asOf is the selected calendar month. */
+export function ageIn(person: Person, asOf?: number | null) {
+  const birth = asOf == null || person.dod ? undefined : monthOf(person.dob)
+  return birth === undefined ? '' : ' · age ' + Math.floor((asOf! - birth) / 12)
 }
 
 /** A short detail that tells two people with the same name apart: birth year, then a parent or child. */

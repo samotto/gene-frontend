@@ -48,10 +48,10 @@ function ageAt(dob?: string, at?: string) {
 }
 const life = computed(() => {
   const p = person.value && lifeDates([person.value], mine.value).get(person.value.id)
-  if (!p) return ''
+  if (!p) return { dates: '' }
   const age = ageAt(p.dob, p.dod)
-  if (p.dod) return [pretty(p.dob) || '?', pretty(p.dod)].join(' – ') + (age != null ? ' · aged ' + age : '')
-  return p.dob ? 'Born ' + pretty(p.dob) + (age != null && age < 110 ? ' · age ' + age : '') : 'No dates recorded'
+  if (p.dod) return { dates: [pretty(p.dob) || '?', pretty(p.dod)].join(' – '), after: age != null ? ' · aged ' + age : '' }
+  return p.dob ? { before: 'Born ', dates: pretty(p.dob), after: age != null && age < 110 ? ' · age ' + age : '' } : { before: 'No dates recorded', dates: '' }
 })
 
 interface Kin { who: Person, detail: string, kind?: 'marriage' | 'parent' | 'child', wed?: Draft, split?: Draft, adopted?: Draft, slot?: Slot, canSwap?: boolean }
@@ -638,12 +638,12 @@ watch(relatedFiles, list => {
 
             <div v-if="editing" class="pf-who">
               <h2><Inline v-model="form.first_name" name="first_name" placeholder="First name" label="First name" /> <template v-if="!person || person.middle_name"><Inline v-model="form.middle_name" name="middle_name" placeholder="Middle name" label="Middle name" />{{ ' ' }}</template><Inline v-model="form.last_name" name="last_name" placeholder="Last name" label="Last name" /></h2>
-              <p class="life"><template v-if="!person?.dod">Born </template><DateInline v-model="form.dob" name="dob" label="Born" /><template v-if="!person?.dod">{{ age }} · died </template><template v-else> – </template><DateInline v-model="form.dod" name="dod" label="Died" />{{ person?.dod ? age : '' }}</p>
+              <p class="life"><template v-if="!person?.dod">Born </template><span class="date"><DateInline v-model="form.dob" name="dob" label="Born" /></span><template v-if="!person?.dod">{{ age }} · died </template><template v-else> – </template><span class="date"><DateInline v-model="form.dod" name="dod" label="Died" /></span>{{ person?.dod ? age : '' }}</p>
               <p class="aka">&ZeroWidthSpace;née <Inline v-model="form.maiden_name" name="maiden_name" placeholder="maiden name" label="Maiden name" /> · <span class="keep">“<Inline v-model="form.nickname" name="nickname" placeholder="nickname" label="Nickname" />”</span><template v-if="person && !person.middle_name"> · <Inline v-model="form.middle_name" name="middle_name" placeholder="middle name" label="Middle name" /></template></p>
             </div>
             <div v-else-if="person" :key="person.id" class="pf-who" :class="{ arrived }">
               <h2>{{ fullName(person) }}</h2>
-              <p class="life">{{ life }}</p>
+              <p class="life">{{ life.before }}<span class="date">{{ life.dates }}</span>{{ life.after }}</p>
               <!-- Kept as an empty line too, so the name doesn't shift when editing adds these. -->
               <p class="aka">&ZeroWidthSpace;<span v-if="born">née {{ born.surname }}</span>{{ born && person.nickname && person.first_name ? ' · ' : '' }}<template v-if="person.nickname && person.first_name">“{{ person.nickname }}”</template>
               </p>
@@ -676,7 +676,7 @@ watch(relatedFiles, list => {
                       <strong><Pick v-model="item.draft.e.type!" name="event-type" aria-label="What happened" :label="item.draft.e.type ? verb(item.draft.e) : 'What happened?'" :blank="!item.draft.e.type" :options="typeOptions(item.draft.e)" />{{ linking(item.draft.e) ? ' ' : ' · ' }}<Pick
                         :model-value="partner(item.draft.e)?.id ?? ''" name="event-who" aria-label="With" :blank="!partner(item.draft.e)" :options="whoOptions"
                         :label="(linking(item.draft.e) ? '' : 'with ') + (partner(item.draft.e) ? name(partner(item.draft.e)!) : 'someone?')" @update:model-value="setPartner(item.draft.e, $event)" /></strong>
-                      <small><DateInline v-model="item.draft.when" name="event-date" label="Date" /> · <PlaceField v-model="item.draft.place" :places="data.locations" /></small>
+                      <small><span class="date"><DateInline v-model="item.draft.when" name="event-date" label="Date" /></span> · <PlaceField v-model="item.draft.place" :places="data.locations" /></small>
                       <small class="why"><Inline v-model="item.draft.e.note!" name="event-note" multiline placeholder="add a note" label="Note" /></small>
                     </span>
                     <button type="button" class="circle" aria-label="Remove this event" title="Remove this event" @click="dropEvent(item.draft)"><i class="mdi mdi-trash-can-outline" /></button>
@@ -685,7 +685,7 @@ watch(relatedFiles, list => {
                     <time data-part="date">{{ year(item.date) || '—' }}</time>
                     <i class="mdi" :class="item.icon" aria-hidden="true" />
                     <span><strong>{{ item.title }}</strong>
-                      <small v-if="item.where || (pretty(item.date) && pretty(item.date) !== year(item.date))">{{ [pretty(item.date) !== year(item.date) && pretty(item.date), item.where].filter(Boolean).join(' · ') }}</small>
+                      <small v-if="item.where || (pretty(item.date) && pretty(item.date) !== year(item.date))"><span v-if="pretty(item.date) !== year(item.date)" class="date">{{ pretty(item.date) }}</span>{{ item.where && pretty(item.date) !== year(item.date) ? ' · ' : '' }}{{ item.where }}</small>
                       <small v-if="item.note" class="why" data-part="note">{{ item.note }}</small>
                     </span>
                   </component>
