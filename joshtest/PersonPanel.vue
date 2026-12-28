@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import DateField from './DateField.vue'
+import DateInline from './DateInline.vue'
 import { lifeDates } from './timeline'
 import { parseDate } from './dateInput'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -91,8 +91,10 @@ const groups = computed(() => [...family.value.filter(group => group.rows.length
 
 // Tell only what the records support. The person's own notes and memories follow.
 const story = computed(() => {
-  const p = person.value
-  if (!p) return ''
+  if (!person.value) return ''
+  // While editing it follows what is being typed, like the family list does.
+  const p = editing.value ? { ...person.value, first_name: form.first_name.trim(), last_name: form.last_name.trim(), nickname: form.nickname.trim(),
+    dob: stored(form.dob, person.value.dob) ?? '', dod: stored(form.dod, person.value.dod) ?? '' } : person.value
   const [parents, partners, , children] = family.value
   const list = (rows: Kin[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(rows.map(r => first(r.who)))
   const birth = mine.value.find(e => e.type === 'Birth' && e.pId === p.id)
@@ -210,7 +212,10 @@ const fields = Object.keys(form) as (keyof typeof form)[]
 const draftMemories = ref<Memory[]>([])
 const page = ref<HTMLElement>()
 const scrolled = ref(false)
+// The name slides in when the page moves on to someone else, but not when editing ends.
+const arrived = ref(false)
 watch(() => props.id, () => {
+  arrived.value = true
   scrolled.value = false
   const root = page.value
   if (!root) return
@@ -335,8 +340,8 @@ function begin() {
   memory.value = ''
   tab.value = 'Details'
   editing.value = true
+  arrived.value = false
   if (!p) focusField('first_name')
-  else if (page.value) page.value.scrollTop = 0
 }
 const focusField = (field: string) => nextTick(() => document.querySelector<HTMLElement>(`.pf [data-name="${field}"]`)?.focus())
 /** Enter saves from a one-line field; in notes and memories it starts a new line. */
@@ -493,6 +498,11 @@ const types = ['Adopted By', 'Baptism', 'Birth', 'Citizenship', 'Confirmation', 
 const others = computed(() => [...data.persons].filter(p => p.id !== props.id).sort((a, b) => name(a).localeCompare(name(b))))
 const typeOptions = (e: Event): [string, string][] => [...(e.type ? [] : [['', 'What happened?'] as [string, string]]), ...[...new Set([...types, ...(e.type ? [e.type] : [])])].map(t => [t, t] as [string, string])]
 const whoOptions = computed<[string, string][]>(() => [['', 'Nobody else'], ...others.value.map(p => [p.id, option(p, data.persons)] as [string, string])])
+const age = computed(() => {
+  const dob = stored(form.dob, person.value?.dob) ?? '', dod = stored(form.dod, person.value?.dod) ?? ''
+  const n = ageAt(dob, dod)
+  return n == null || (!dod && n >= 110) ? '' : dod ? ' · aged ' + n : ' · age ' + n
+})
 function openKin(row: Kin) {
   if (!editing.value) return void emit('open', row.who)
   activeKin.value = row.who.id
@@ -582,15 +592,12 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
               </template>
             </div>
 
-            <div v-if="editing" class="pf-who facts">
-              <label v-for="field in (['first_name', 'middle_name', 'last_name', 'maiden_name', 'nickname'] as const)" :key="field">
-                {{ field.replace('_', ' ') }}
-                <input v-model="form[field]" :data-name="field" :name="field" autocomplete="off" />
-              </label>
-              <label>Born<DateField v-model="form.dob" name="dob" label="Born" /></label>
-              <label>Died<DateField v-model="form.dod" name="dod" label="Died" /></label>
+            <div v-if="editing" class="pf-who">
+              <h2><Inline v-model="form.first_name" name="first_name" placeholder="First name" label="First name" /> <template v-if="!person || person.middle_name"><Inline v-model="form.middle_name" name="middle_name" placeholder="Middle name" label="Middle name" />{{ ' ' }}</template><Inline v-model="form.last_name" name="last_name" placeholder="Last name" label="Last name" /></h2>
+              <p class="life"><template v-if="!person?.dod">Born </template><DateInline v-model="form.dob" name="dob" label="Born" /><template v-if="!person?.dod">{{ age }} · died </template><template v-else> – </template><DateInline v-model="form.dod" name="dod" label="Died" />{{ person?.dod ? age : '' }}</p>
+              <p class="aka">&ZeroWidthSpace;née <Inline v-model="form.maiden_name" name="maiden_name" placeholder="maiden name" label="Maiden name" /> · <span class="keep">“<Inline v-model="form.nickname" name="nickname" placeholder="nickname" label="Nickname" />”</span><template v-if="person && !person.middle_name"> · <Inline v-model="form.middle_name" name="middle_name" placeholder="middle name" label="Middle name" /></template></p>
             </div>
-            <div v-else-if="person" :key="person.id" class="pf-who">
+            <div v-else-if="person" :key="person.id" class="pf-who" :class="{ arrived }">
               <h2>{{ fullName(person) }}</h2>
               <p class="life">{{ life }}</p>
               <!-- Kept as an empty line too, so the name doesn't shift when editing adds these. -->
@@ -612,7 +619,7 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
                       <strong><Pick v-model="item.draft.e.type!" name="event-type" aria-label="What happened" :label="item.draft.e.type ? verb(item.draft.e) : 'What happened?'" :blank="!item.draft.e.type" :options="typeOptions(item.draft.e)" />{{ linking(item.draft.e) ? ' ' : ' · ' }}<Pick
                         :model-value="partner(item.draft.e)?.id ?? ''" name="event-who" aria-label="With" :blank="!partner(item.draft.e)" :options="whoOptions"
                         :label="(linking(item.draft.e) ? '' : 'with ') + (partner(item.draft.e) ? name(partner(item.draft.e)!) : 'someone?')" @update:model-value="setPartner(item.draft.e, $event)" /></strong>
-                      <small><DateField v-model="item.draft.when" name="event-date" placeholder="add a date" label="Date" inline /> · <PlaceField v-model="item.draft.place" :places="data.locations" /></small>
+                      <small><DateInline v-model="item.draft.when" name="event-date" label="Date" /> · <PlaceField v-model="item.draft.place" :places="data.locations" /></small>
                       <small class="why"><Inline v-model="item.draft.e.note!" name="event-note" multiline placeholder="add a note" label="Note" /></small>
                     </span>
                     <button type="button" class="circle" aria-label="Remove this event" title="Remove this event" @click="dropEvent(item.draft)"><i class="mdi mdi-trash-can-outline" /></button>
@@ -630,13 +637,13 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
             </section>
 
             <div class="pf-side">
-              <section v-if="!editing && story" class="pf-story">
+              <section v-if="story" class="pf-story">
                 <h3>About {{ first(person!) }}</h3>
                 <p>{{ story }}</p>
               </section>
               <section v-if="editing || person?.note" :class="{ late: !person?.note && person }">
-                <h3 id="pf-notes">{{ editing ? "Notes" : "In their story" }}</h3>
-                <textarea v-if="editing" v-model="form.note" name="note" data-name="note" rows="4" aria-labelledby="pf-notes" placeholder="Add a note" />
+                <h3 id="pf-notes">{{ person?.note ? 'In their story' : 'Notes' }}</h3>
+                <p v-if="editing" class="note" :class="{ whole: wholeNote }"><Inline v-model="form.note" name="note" multiline placeholder="Add a note" label="Notes" /></p>
                 <template v-else>
                   <p class="note" :class="{ whole: wholeNote }">{{ person!.note }}</p>
                   <button v-if="clippedNote || wholeNote" type="button" class="pf-more" @click="wholeNote = !wholeNote">{{ wholeNote ? 'Show less' : 'Read all' }}</button>
@@ -680,14 +687,14 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
                     <Avatar :person="row.who" />
                     <span>
                       <strong>{{ name(row.who) }}</strong>
-                      <small v-if="row.kind === 'marriage' && row.wed">Married <DateField v-model="row.wed.when" name="wed-date" placeholder="add a date" label="Married" inline /> · <Pick
+                      <small v-if="row.kind === 'marriage' && row.wed">Married <DateInline v-model="row.wed.when" name="wed-date" label="Married" /> · <Pick
                         :model-value="row.split ? 'yes' : ''" name="split" aria-label="Divorced" :label="row.split ? 'divorced' : 'divorced?'" :blank="!row.split" :options="[['', 'Not divorced'], ['yes', 'Divorced']]" @update:model-value="setSplit(row, !!$event)" />
-                        <template v-if="row.split">{{ ' ' }}<DateField v-model="row.split.when" name="split-date" placeholder="add a date" label="Divorced" inline /></template></small>
+                        <template v-if="row.split">{{ ' ' }}<DateInline v-model="row.split.when" name="split-date" label="Divorced" /></template></small>
                       <small v-else><template v-if="row.kind === 'child'">{{ year(row.who.dob) ? 'b. ' + year(row.who.dob) + ' · ' : '' }}</template><Pick
                         v-if="row.canSwap" :model-value="row.slot!" name="role" aria-label="Role" :label="row.kind === 'child' ? first(person) + ' is the ' + roles[row.slot!].toLowerCase() : roles[row.slot!]" :options="[['dadId', 'Father'], ['momId', 'Mother']]" @update:model-value="setSlot(row, $event as Slot)" /><template
                         v-else-if="row.kind === 'parent'">{{ roles[row.slot!] }}</template>{{ row.canSwap || row.kind === 'parent' ? ' · ' : '' }}<Pick
                         :model-value="row.adopted ? 'yes' : ''" name="adopted" aria-label="Adopted" :label="row.adopted ? 'adopted' : 'adopted?'" :blank="!row.adopted" :options="[['', 'Not adopted'], ['yes', 'Adopted']]" @update:model-value="setAdopted(row, !!$event)" />
-                        <template v-if="row.adopted">{{ ' ' }}<DateField v-model="row.adopted.when" name="adopted-date" placeholder="add a date" label="Adopted" inline /></template></small>
+                        <template v-if="row.adopted">{{ ' ' }}<DateInline v-model="row.adopted.when" name="adopted-date" label="Adopted" /></template></small>
                     </span>
                     <button type="button" class="circle" :aria-label="'Remove this relationship with ' + name(row.who)" title="Remove this relationship" @click="unlink(row)"><i class="mdi mdi-link-variant-off" /></button>
                   </div>
