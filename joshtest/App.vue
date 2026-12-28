@@ -223,9 +223,10 @@ watch(() => data.persons, list => {
                 <button aria-label="Zoom in" :disabled="zoom >= 200" @click="tree?.zoomBy(10)"><i class="mdi mdi-plus" /></button>
               </div>
               <button class="pill" aria-label="Fit tree" title="Fit the whole tree on screen" @click="tree?.fit()"><i class="mdi mdi-fit-to-screen-outline" aria-hidden="true" /><span class="menu-only">Fit tree</span></button>
-              <button class="pill" :class="{ lit: solo }" :aria-pressed="solo" aria-label="Solo view" title="Show only this person’s household; list everyone else" @click="solo = !solo">
-                <i class="mdi mdi-account-details-outline" aria-hidden="true" /><span>Solo view</span>
-              </button>
+              <div class="view-switch" :class="{ solo }" role="group" aria-label="Tree view">
+                <button :aria-pressed="solo" title="Show the household and list other relatives" @click="solo = true">Solo</button>
+                <button :aria-pressed="!solo" title="Show the complete tree" @click="solo = false">Complete</button>
+              </div>
               <button v-if="canEdit" class="pill" :class="{ lit: editing }" :aria-pressed="editing" :disabled="year !== null" aria-label="Edit tree"
                 :title="year !== null ? 'Return to today to edit' : ''" @click="editing = !editing">
                 <i class="mdi" :class="editing ? 'mdi-check' : 'mdi-vector-polyline-edit'" aria-hidden="true" /><span>{{ editing ? 'Done' : 'Edit tree' }}</span>
