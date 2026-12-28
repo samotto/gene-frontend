@@ -35,11 +35,72 @@ jobs:
           test ! -e dist/site/dad
           test ! -e dist/site/404.html
       - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: actions/configure-pages@v5
-      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
+          name: homepage
           path: dist/site
+          if-no-files-found: error
+  previews:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.GENE_PREVIEWS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [sam, josh]
+    env:
+      BRANCH: ${{ matrix.branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/${{ matrix.branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Build branch preview
+        run: |
+          git rev-parse HEAD
+          npm run type-check
+          VITE_SITE=root npx --no-install vite build joshtest --config vite.config.ts --base="/$BRANCH/" --outDir ../dist/preview
+          mkdir -p dist/preview/test
+          cp dist/preview/index.html dist/preview/test/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-${{ matrix.branch }}
+          path: dist/preview
+          if-no-files-found: error
+  assemble:
+    needs: [build, previews]
+    if: always() && needs.build.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: homepage
+          path: site
+      - if: vars.GENE_PREVIEWS == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: preview-*
+          path: previews
+      - if: vars.GENE_PREVIEWS == 'true'
+        name: Assemble previews or show a failure page
+        run: |
+          for branch in sam josh; do
+            source="previews/preview-$branch"
+            if test -s "$source/index.html" && test -s "$source/test/index.html"; then
+              mv "$source" "site/$branch"
+            else
+              mkdir -p "site/$branch"
+              echo '<meta name="robots" content="noindex"><p>This preview failed to build.</p>' > "site/$branch/index.html"
+            fi
+          done
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
@@ -49,7 +110,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    needs: build
+    needs: assemble
     steps:
       - name: Deploy
         id: deployment
