@@ -3,15 +3,15 @@
 import type { Event, Person } from '../../src/types/models'
 import { dateChoices } from '../dateInput'
 
-export type How = 'child' | 'spouse' | 'parent' | 'sib' | 'unsure'
+export type How = 'child' | 'spouse' | 'parent' | 'sib' | 'relative' | 'unsure'
 export type Living = 'yes' | 'no' | 'unsure'
 export type Slot = 'dadId' | 'momId'
 export const other = (slot: Slot): Slot => slot === 'dadId' ? 'momId' : 'dadId'
 /** The answers. `co` is the child's other parent, '' when nobody knows. `slot` is only asked when it can't be worked out. */
-export interface Answers { first?: string, last?: string, near?: string, how?: How, co?: string, slot?: Slot, born?: string, living?: Living, died?: string }
+export interface Answers { first?: string, last?: string, near?: string, how?: How, relationship?: string, co?: string, slot?: Slot, born?: string, living?: Living, died?: string }
 
 export const roleOf = (id: string, people: Person[]): Slot | undefined => people.some(p => p.dadId === id) ? 'dadId' : people.some(p => p.momId === id) ? 'momId' : undefined
-export const freeSlots = (child: Person, people: Person[]) => (['dadId', 'momId'] as const).filter(slot => !people.some(p => p.id === child[slot]))
+const freeSlots = (child: Person) => (['dadId', 'momId'] as const).filter(slot => !child[slot])
 export function partnersOf(id: string, people: Person[], events: Event[]) {
   const pairs = (type: string) => events.filter(e => e.type === type && (e.pId === id || e.oId === id)).map(e => e.pId === id ? e.oId : e.pId)
   const ended = new Set(pairs('Divorce'))
@@ -26,8 +26,8 @@ export function sideOf(a: Answers, people: Person[]): Slot | undefined {
     const role = roleOf(near.id, people), co = a.co ? roleOf(a.co, people) : undefined
     return role ?? (co ? other(co) : a.slot)
   }
-  const free = freeSlots(near, people)
-  return free.length === 1 ? free[0] : a.slot && free.includes(a.slot) ? a.slot : undefined
+  const free = freeSlots(near)
+  return a.slot ? free.includes(a.slot) ? a.slot : undefined : free.length === 1 ? free[0] : undefined
 }
 
 export interface Plan { person: Partial<Person>, event?: Omit<Event, 'id'>, death?: Omit<Event, 'id'>, parentOf?: { id: string, slot: Slot }, placed: boolean }
@@ -48,6 +48,8 @@ function place(a: Answers, id: string, by: string, people: Person[]): Plan {
   if (a.how === 'spouse') return { person, placed: true, event: { type: 'Marriage', pId: near.id, oId: id, date: '' } }
   if (a.how === 'child' && side) return { person: { ...person, [side]: near.id, ...(a.co ? { [other(side)]: a.co } : {}) }, placed: true }
   if (a.how === 'parent' && side) return { person, placed: true, parentOf: { id: near.id, slot: side } }
+  if (a.how === 'parent' && a.slot) return loose(`another ${a.slot === 'momId' ? 'mother' : 'father'} of ${near.first_name}`)
+  if (a.how === 'relative' && a.relationship?.trim()) return loose(`${a.relationship.trim()} of ${near.first_name}`)
   if (a.how === 'sib') {
     const shared = Object.fromEntries((['dadId', 'momId'] as const).filter(s => people.some(p => p.id === near[s])).map(s => [s, near[s]]))
     return Object.keys(shared).length ? { person: { ...person, ...shared }, placed: true } : loose('a brother or sister')
