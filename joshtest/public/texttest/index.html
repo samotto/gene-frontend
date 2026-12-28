@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<!-- A clickable mockup of asking a relative for a story by text. It saves nothing and never contacts the Gene API.
+     Published with the josh preview at /josh/texttest/. Everyone in it is made up. Photos: Glenn Dettwiler and Blacren, CC BY 2.0. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gene ask by text</title>
+<meta name="robots" content="noindex,nofollow">
+<meta property="og:title" content="A question from your family">
+<meta property="og:site_name" content="Gene">
+<meta property="og:image" content="https://gene.overturegroup.com/josh/texttest/card.png">
+<link rel="apple-touch-icon" href="card.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:'DM Sans Variable';src:url(dm-sans.woff2) format('woff2');font-weight:100 1000}
+:root{color-scheme:light;--ink:#242624;--paper:#e6e6df;--blue:#205de5;--white:#fbfbf8;--muted:#5c5f59;--soft:#eeeee8;--grey:#d1d3cb}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font:17px/1.45 'DM Sans Variable','DM Sans',sans-serif;letter-spacing:-.01em;overflow:hidden}
+button,textarea,input{font:inherit;letter-spacing:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:3px solid #242624;outline-offset:2px}
+h1,h2,p,ul,figure{margin:0;padding:0}ul{list-style:none}
+svg{display:block;flex:none}
+[hidden]{display:none!important}
+/* around the phones */
+.top{flex:none;display:flex;align-items:center;gap:8px;padding:14px 22px 0}
+.top h1{margin-right:auto;font-size:19px;font-weight:620;letter-spacing:-.035em}
+.top h1 small{color:var(--muted);font-size:15px;font-weight:500;letter-spacing:-.01em}
+.top button{min-height:44px;padding:0 16px;border-radius:50px;font-size:15.5px;font-weight:600;white-space:nowrap}
+.top>button{background:#d9dad2}
+.sm{display:none}
+.sw{display:none;flex:1;padding:3px;border-radius:50px;background:#3a3d39}
+.sw button{position:relative;flex:1;min-height:40px;padding:0 6px;color:#fff;text-align:center}
+.sw .on{background:var(--white);color:var(--ink)}
+.sw .news::after{content:'';display:inline-block;width:9px;height:9px;margin-left:7px;border-radius:50%;background:#ff6a3d;vertical-align:1px}
+.stage{flex:1;min-height:0;display:flex;justify-content:center;gap:clamp(24px,6vw,96px);padding:10px 22px 22px}
+.dev{display:flex;flex-direction:column;gap:8px;flex:0 1 402px;min-height:0;max-height:900px}
+.dev>p{text-align:center;font-size:15.5px;font-weight:600}
+.dev>p small{color:var(--muted);font-size:15px;font-weight:500}
+.scr{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;padding:6px;border:7px solid #0f100f;border-radius:46px;background:var(--ink);overflow:hidden}
+/* Gene */
+.bar{flex:none;display:flex;height:46px}
+.brand{position:relative;z-index:6;display:flex;align-items:center;gap:7px;padding:0 6px 0 12px;border-radius:32px 0 0;background:var(--white);font-size:23px;font-weight:620;letter-spacing:-.075em}
+.mark{width:26px;height:26px;padding:4px;border-radius:50%;background:var(--blue);color:#fff}
+.slope{position:absolute;left:calc(100% - 1px);top:0;width:40px;height:100%;fill:var(--white)}
+.tabs{display:flex}
+.tabs span{--t:#c6c8c0;position:relative;z-index:3;display:flex;align-items:center;margin-right:12px;padding:0 1px 0 26px;background:var(--t);color:#30332e;font-size:15px;font-weight:600}
+.tabs span:first-child{z-index:4;padding-left:42px}.tabs span:nth-child(2){z-index:3;--t:var(--blue);color:#fff;border-radius:16px 0 0}.tabs span:last-child{z-index:2;--t:#b7bab1;border-radius:16px 0 0}
+.tabs svg{position:absolute;left:calc(100% - 1px);top:0;width:32px;height:100%;fill:var(--t)}
+.sheet{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:0 16px 34px 34px;background:var(--white);overflow:hidden}
+.scroll{flex:1;min-height:0;overflow:hidden auto;overscroll-behavior:contain;padding:22px 20px 26px;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.a h1{font-size:33px;font-weight:600;line-height:1.02;letter-spacing:-.055em;text-wrap:balance}
+.a .sub{margin-top:7px;font-size:17px;font-weight:520}
+.head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px 10px 20px;border-bottom:1px solid #2426241a;font-size:15.5px;font-weight:600}
+.head .pill:first-child{margin-left:-6px}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 17px;border-radius:50px;background:var(--soft);font-size:16px;font-weight:580;white-space:nowrap}
+.pill:hover{background:#dfe0d8}.pill.blue{background:var(--blue);color:#fff}.pill.blue:hover{background:#104bcf}
+.pill svg{width:18px;height:18px}
+.ask{display:flex;align-items:center;gap:14px;width:100%;margin-top:22px;padding:18px 18px 18px 20px;border-radius:4px 18px 18px 18px;background:var(--blue);color:#fff}
+.ask:hover{background:#104bcf}
+.ask b{flex:1;font-size:22px;font-weight:600;line-height:1.1;letter-spacing:-.04em}
+.ask b small{display:block;margin-top:5px;font-size:16px;font-weight:500;line-height:1.3;letter-spacing:-.01em}
+.ask svg{width:26px;height:26px}
+.wait{margin-top:22px;padding:18px 20px;border-radius:4px 18px 18px 18px;background:var(--soft)}
+.wait b,.mini b{text-wrap:balance}.wait b{display:block;font-size:21px;font-weight:600;line-height:1.14;letter-spacing:-.04em}
+.wait p{margin-top:6px;font-size:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.wait .pill{background:var(--white)}
+.shelf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.cv{display:flex;flex-direction:column;aspect-ratio:4/5;border-radius:4px 18px 18px 18px;overflow:hidden;background:var(--ink);color:#fff}
+.cv i{flex:1;min-height:0;background:center/cover}
+.cv span{padding:11px 13px 13px;display:flex;flex-direction:column;gap:7px}
+.cv.t{background:var(--blue)}.cv.t span{flex:1;justify-content:space-between}.cv.t b{font-size:20px}
+.cv b{font-size:17px;font-weight:600;line-height:1.08;letter-spacing:-.04em;text-wrap:balance}.cv small{font-size:14px;font-weight:540;line-height:1.25}
+.lab{display:block;margin-top:26px;color:var(--muted);font-size:16px;font-weight:540}
+.big{display:block;margin-top:4px;font-size:29px;font-weight:600;line-height:1.14;letter-spacing:-.05em}
+.big textarea,.said textarea{display:block;width:100%;padding:0 0 4px;border:0;border-radius:0;background:none;resize:none;outline:0;field-sizing:content;font-weight:inherit;line-height:inherit;color:inherit}
+.big textarea{min-height:1.3em;border-bottom:2px solid var(--blue);color:var(--blue)}
+.big textarea::placeholder{color:#777a73}
+.ideas{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.ideas .pill{font-size:15.5px;padding:0 14px}
+.bub{margin-top:8px;padding:12px 16px;border-radius:20px 20px 5px 20px;background:var(--soft);font-size:17px;line-height:1.36;white-space:pre-line}
+textarea.bub{display:block;width:100%;border:0;resize:none;field-sizing:content;min-height:96px}
+.foot{flex:none;display:flex;gap:8px;padding:12px 16px 16px;border-top:1px solid #2426241a}
+.foot .pill{min-height:54px;font-size:18px}.foot .blue{flex:1}
+.told{margin-top:10px;color:var(--muted);font-size:16px;font-weight:500}
+.txt{margin-top:18px;font-size:18.5px;line-height:1.5;white-space:pre-line}
+.photo{display:block;width:100%;margin-top:22px;border-radius:4px 18px 18px 18px}
+[contenteditable=true]{outline:0;text-decoration:underline;text-decoration-color:#24262455;text-decoration-thickness:1px;text-underline-offset:5px}
+.in{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:24px;color:var(--muted);font-size:15.5px;font-weight:500}
+.in .pill{min-height:40px;padding:0 15px 0 6px;color:var(--ink)}.av{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#dcddd4;font-size:11.5px;font-weight:620;letter-spacing:-.03em}
+.saved{margin-bottom:12px;color:var(--blue);font-size:16px;font-weight:600;line-height:1.3}
+.toast{position:absolute;z-index:9;left:50%;bottom:92px;translate:-50% 0;padding:11px 18px;border-radius:50px;background:var(--ink);color:#fff;font-size:15.5px;font-weight:560;text-align:center;width:max-content;max-width:88%}
+/* the phone's own messages app */
+.sms{background:#fff}
+.sms .to{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 16px 12px;border-bottom:1px solid #0001;font-size:15.5px;font-weight:600}
+.sms .to .av{width:46px;height:46px;font-size:17px}
+.sms .scroll{display:flex;flex-direction:column;justify-content:flex-end;padding:18px 14px}
+.sms time{align-self:center;color:#6b6d69;font-size:13.5px;margin-bottom:10px}
+.m{max-width:86%;border-radius:22px;background:#e9e9eb;font-size:18px;line-height:1.34;overflow:hidden}
+.m p{padding:11px 16px}
+.m+.m{margin-top:6px}
+.me{align-self:flex-end;background:var(--ink);color:#fff}
+.card{display:block;width:272px;background:#e9e9eb;color:var(--ink)}
+.card i{display:grid;place-items:center;height:132px;background:var(--blue)}.card i svg{width:62px;height:62px;color:#fff}
+.card span{display:block;padding:12px 16px 13px;font-size:17px;font-weight:620;line-height:1.25}.card small{display:block;margin-top:2px;color:#5e605c;font-size:14px;font-weight:450}
+.type{flex:none;display:flex;align-items:flex-end;gap:9px;padding:10px 12px 18px;border-top:1px solid #0001}
+.type div{flex:1;border:1px solid #c9cac5;border-radius:22px;overflow:hidden;font-size:17px;line-height:1.34}
+.type p{padding:9px 14px}.type u{color:var(--blue);overflow-wrap:anywhere}
+.go{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--blue);color:#fff}.go svg{width:24px;height:24px}
+.quiet{margin:auto;max-width:15em;color:#6b6d69;text-align:center;font-size:18px}.quiet .pill{margin-top:16px;color:var(--ink)}
+/* the relative's side: one thing per screen */
+.g .scroll{display:flex;flex-direction:column;padding:28px 22px 24px;font-size:20px}
+.g .from{display:flex;align-items:center;gap:11px;font-size:20px;font-weight:580}.g .from .av{width:44px;height:44px;font-size:16px;background:var(--grey)}
+.g h1{margin-top:20px;font-size:41px;font-weight:600;line-height:1.05;letter-spacing:-.055em;text-wrap:balance}
+.g h1.s{margin-top:0;font-size:35px}
+.g .talk{margin-top:26px;display:flex;align-items:center;justify-content:center;gap:16px;width:100%;min-height:clamp(96px,17vh,150px);border-radius:6px 28px 28px 28px;background:var(--blue);color:#fff;font-size:29px;font-weight:620;letter-spacing:-.04em}
+.g .talk:hover{background:#104bcf}.g .talk svg{width:36px;height:36px}
+.g .opt{display:flex;align-items:center;justify-content:center;width:100%;min-height:64px;margin-top:10px;padding:8px 18px;border-radius:50px;background:var(--soft);font-size:21px;font-weight:600;letter-spacing:-.02em}
+.g .opt:hover{background:#dfe0d8}.g .opt.blue{background:var(--blue);color:#fff}
+.g .say{margin-top:20px;font-size:20px;line-height:1.4;color:var(--ink)}
+.g .foot{justify-content:space-between}.g .foot button{min-height:64px;padding:0 24px;font-size:20px;border-radius:50px}
+.g .foot .blue{flex:none;min-width:52%}
+.said{margin-top:18px;font-size:22px;line-height:1.42;white-space:pre-line}
+.said textarea{min-height:190px;padding:16px 18px;border:2px solid var(--ink);border-radius:4px 18px 18px 18px;font-size:22px}
+.acts{padding-top:14px}.sheet .talk+.opt,.hear .acts{margin-top:10px}.hear .acts{margin-top:auto}.demo{margin-top:16px;font-size:17px;font-weight:500}.g .opt svg{margin-right:11px}
+.g .sheet.hear{background:var(--blue);color:#fff}.g .hear .said{font-size:26px;font-weight:540;line-height:1.32;letter-spacing:-.025em}
+.hear .opt{color:var(--ink);background:var(--white);min-height:84px;font-size:24px}
+.dots{display:flex;gap:9px;margin-bottom:20px}.dots i{width:14px;height:14px;border-radius:50%;background:#fff;animation:p 1.2s infinite}.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+@keyframes p{0%,60%,100%{opacity:.35}30%{opacity:1}}
+.mini{margin-top:22px;padding:18px 20px 20px;border-radius:4px 18px 18px 18px;background:var(--soft)}.mini b{display:block;font-size:24px;font-weight:600;line-height:1.1;letter-spacing:-.045em}.mini .said{margin-top:12px;font-size:20px}
+.strip{flex:none;padding:9px 16px;background:var(--ink);color:#fff;font-size:16px;font-weight:600;text-align:center}
+.solo .top,.solo #devA,.solo .dev>p{display:none}.solo .stage{padding:0;background:var(--ink)}.solo #devM{display:flex;flex:1 1 auto;max-width:640px;max-height:none}.solo .scr{border:0;border-radius:0;padding:4px 5px 5px}.solo .sheet{border-radius:0 16px 16px 16px}.solo .brand{border-radius:16px 0 0}
+#gate{margin:auto;width:min(400px,calc(100% - 40px));padding:28px 26px;border-radius:4px 20px 20px 20px;background:var(--white)}#gate h1{font-size:30px;font-weight:600;letter-spacing:-.05em}#gate p{margin-top:8px}#gate label{display:block;margin:18px 0 14px;font-weight:600}#gate input{display:block;width:100%;height:50px;margin-top:6px;padding:0 14px;border:1.5px solid #8b8e87;border-radius:12px;background:#fff}
+.credit{margin-top:22px;color:var(--muted);font-size:13px}.credit a{color:inherit}
+@media(max-width:759px){
+.top{padding:6px;gap:6px;background:var(--ink)}.top h1,.lg{display:none}.sm{display:block}.sw{display:flex}.top>button{background:#3a3d39;color:#fff;padding:0 13px}
+.stage{padding:0;background:var(--ink)}.dev{flex:1 1 auto;max-height:none;max-width:520px}.dev>p,.dev.off{display:none}
+.scr{border:0;border-radius:0;padding:4px 5px 5px}.brand{border-radius:16px 0 0}.sheet{border-radius:0 16px 16px 16px}.sms{border-radius:16px}}
+@media(max-width:380px){.brand{font-size:20px}.tabs span{padding-left:20px;font-size:14px}.g h1{font-size:36px}.top>button{padding:0 10px;font-size:14.5px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Ask by text <small>&nbsp;Mockup. Everyone here is made up.</small></h1>
+  <div class="sw" role="group" aria-label="Whose phone"><button id="swA" data-go="sw:A">Your phone</button><button id="swM" data-go="sw:M">Mom’s phone</button></div>
+  <button id="fwd" data-go="forward" hidden><span class="lg">Try a forwarded link</span><span class="sm">Forward</span></button>
+  <button data-go="reset" aria-label="Start over"><span class="lg">Start over</span><span class="sm"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v5h5M4.6 10A8 8 0 1 1 4 14"/></svg></span></button>
+</header>
+<main class="stage">
+  <section class="dev" id="devA"><p>Your phone <small>· you are Amara</small></p><div class="scr" id="A"></div></section>
+  <section class="dev" id="devM"><p id="mlab">Mom’s phone <small>· Grace, 78, no Gene account</small></p><div class="scr" id="M"></div></section>
+</main>
+<script>
+{
+const PIC='telephone.jpg',SEW='sewing-machine.jpg';
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sv=d=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const I={left:sv('M19 12H5M11 6l-6 6 6 6'),right:sv('M5 12h14M13 6l6 6-6 6'),up:sv('M12 19V5M6 11l6-6 6 6'),ok:sv('M5 13l4.5 4.5L19 7'),bub:sv('M4 5h16v11H11l-5 4v-4H4z'),ear:sv('M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11'),mic:sv('M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4')};
+const MARK='<svg class="mark" viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M7 10v3q0 5 5 5h12q5 0 5-5v-3M18 18v9" stroke="currentColor" stroke-width="2.6"/><g fill="currentColor"><circle cx="7" cy="8" r="5"/><circle cx="29" cy="8" r="5"/><circle cx="18" cy="28" r="5"/></g></svg>';
+const BRAND=`<div class="brand">${MARK}Gene<svg class="slope" viewBox="0 0 90 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C43 0 41 60 90 60H0Z"/></svg></div>`;
+const cut='<svg viewBox="0 0 72 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C38.9 0 41 49 72 60H0Z"/></svg>';
+const TABS=`<div class="tabs">${['Details','Stories','Files'].map(t=>`<span>${t}${cut}</span>`).join('')}</div>`;
+
+// question as asked: [title in the tree, who else is in it, what she says in the demo, has a photo]
+const Q={
+'how you met Dad':['how Grace met Peter',['Peter Lindqvist'],'My mother ran a hospital switchboard, so you’d think I could dial a phone.\n\nIn the spring of 1971 I rang the bakery about a cake and got a very polite Swede who had no cake.\n\nThe next day I rang the wrong number again. That time it was on purpose.',1],
+'the day I was born':['the day Amara was born',['Amara Lindqvist'],'It was the hottest day of July. Your father drove me to Lakeview with the windows down and the map upside down.\n\nYou came at suppertime. He missed it. He was moving the car.'],
+'your first job':['Grace’s first job',[],'I was sixteen and I sold gloves. Nobody buys gloves in June, so mostly I folded them.\n\nI can still fold a glove faster than anyone you know.'],
+'your wedding day':['Grace and Peter’s wedding day',['Peter Lindqvist'],'It rained so hard that the band couldn’t get up the hill. Your uncle Michael sang instead.\n\nHe knew four songs. We danced to all of them, twice.']};
+const names={you:'Grace',your:'Grace’s',Dad:'Peter',me:'Amara',my:'Amara’s',I:'Amara'};
+const title=q=>Q[q]?.[0]??q.replace(/\b(you|your|Dad|me|my|I)\b/g,w=>names[w]);
+const tidy=q=>q.trim().replace(/\s+/g,' ').replace(/^(please )?(tell me )?(about )?(the story of )?/i,'').replace(/[.?!]+$/,'');
+const said=q=>Q[q]?.[2]??'In the real thing, the words appear here as she says them.\n\nIn this mockup, press “Fix the words” to type an answer of your own.';
+const message=q=>`Mom, tell me the story of ${q||'…'}. Tap this and just talk. There’s no password.`;
+const LINK='gene.overturegroup.com/ask';
+
+// On the preview site the text and the link are real; as a mockup page elsewhere they are pretend.
+const REAL=/(^|\.)overturegroup\.com$|^localhost$/.test(location.hostname);
+const pack=q=>btoa(String.fromCharCode(...new TextEncoder().encode(q))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unpack=t=>{try{return new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))).slice(0,120)}catch{return ''}};
+const solo=REAL&&location.hash.startsWith('#q=')?tidy(unpack(location.hash.slice(3))):'';
+const realLink=q=>location.origin+location.pathname+'#q='+pack(q);
+const canRead='speechSynthesis' in window;
+const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+const fresh=()=>({phone:'A',a:'shelf',m:'idle',q:'how you met Dad',msg:null,remind:0,status:'',asked:'',sentMsg:'',texts:[],text:'',pic:'',story:null,note:0,edit:0,shown:0,other:0,back:'',news:''});
+let S=fresh(),timer=0,tt=0;
+
+const shelf=()=>{
+  const n=S.story?2:1;
+  return BARS()+`<div class="sheet a"><div class="head"><span>Grace Okonkwo</span></div><div class="scroll"><h1>Grace’s stories</h1><p class="sub">${n===1?'1 story':n+' stories'} so far</p>
+  ${S.status==='sent'?`<div class="wait"><b>Waiting to hear ${esc(title(S.asked))}</b><p>You texted Mom just now.</p><div class="row"><button class="pill" data-go="remind">Remind Mom</button><button class="pill" data-go="cancel">Cancel</button></div></div>`
+  :S.status==='skipped'?`<div class="wait"><b>Mom would rather not tell this one</b><p>You asked about ${esc(title(S.asked))}.</p><div class="row"><button class="pill" data-go="ask">Ask something else</button></div></div>`
+  :S.note?`<button class="ask" data-go="read"><b>Mom answered<small>The story of ${esc(S.story.title)}</small></b>${I.right}</button>`
+  :`<button class="ask" data-go="ask"><b>Ask Grace for a story<small>Text a question. No account needed.</small></b>${I.bub}</button>`}
+  <div class="shelf">${S.story?`<button class="cv ${S.story.pic?'':'t'}" data-go="read">${S.story.pic?`<i style="background-image:url(${S.story.pic})"></i>`:''}<span><b>The story of ${esc(S.story.title)}</b><small>Told by Grace Okonkwo</small></span></button>`:''}
+  <button class="cv" data-toast="That one is already on the josh preview."><i style="background-image:url(${SEW})"></i><span><b>The story of the odd button, third from the top</b><small>Told by Grace Okonkwo</small></span></button></div>
+  <p class="credit">Stand-in photos, cropped, one turned black and white: <a href="https://www.flickr.com/photos/swisschef/8458545659">Glenn Dettwiler</a>, <a href="https://www.flickr.com/photos/blacren/6318131853">Blacren</a>, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>.</p></div></div>`};
+const BARS=()=>`<div class="bar">${BRAND}${TABS}</div>`;
+const ask=()=>BARS()+`<div class="sheet a"><div class="head"><button class="pill" data-go="shelf">${I.left}Back</button></div><div class="scroll"><h1>Ask Grace</h1>
+  <label class="lab" for="q">Mom, tell me the story of</label><div class="big"><textarea id="q" rows="1" placeholder="the time…" maxlength="120">${esc(S.q)}</textarea></div>
+  <div class="ideas">${Object.keys(Q).filter(k=>k!==S.q).map(k=>`<button class="pill" data-idea="${k}">${k}</button>`).join('')}</div>
+  <label class="lab" for="msg">The text she’ll get from you</label><textarea class="bub" id="msg" rows="3">${esc(S.msg??message(tidy(S.q)))}</textarea></div>
+  <div class="foot"><button class="pill" data-go="copy">Copy link</button><button class="pill blue" data-go="compose">${I.bub}Text it to Mom</button></div></div>`;
+const cardOf=(live)=>`<${live?'button data-go="open"':'div'} class="m card"><i>${MARK.replace('class="mark"','')}</i><span>A question from your family<small>gene.overturegroup.com</small></span></${live?'button':'div'}>`;
+const compose=()=>`<div class="sheet sms"><div class="to"><span class="av">M</span>Mom</div><div class="scroll">${S.texts.length?S.texts.map(t=>`<div class="m me"><p>${esc(t)}</p></div>`).join('')+cardOf(0).replace('m card','m card me" style="align-self:flex-end;background:#e9e9eb;color:#242624'):'<p class="quiet">Your own Messages app opens with the text filled in. Gene doesn’t send anything itself.'+(REAL?'<br><button class="pill" data-go="real">Try it for real</button><br><small>A test link you can text to yourself.</small>':'')+'</p>'}</div>
+  <div class="type"><div><p>${esc(S.remind?REM:S.msg??message(S.asked))} <u>${LINK}…</u></p></div><button class="go" data-go="send" aria-label="Send the text">${I.up}</button></div></div>`;
+const REM='No rush, Mom. I’d still love to hear this one whenever you have a minute.';
+const read=()=>{const s=S.story;return BARS()+`<div class="sheet a"><div class="head"><button class="pill" data-go="shelf">${I.left}All stories</button>${S.edit?'<button class="pill blue" data-go="save">Save story</button>':'<button class="pill" data-go="edit">Edit</button>'}</div><div class="scroll">
+  ${S.edit?'':`<p class="saved">You asked: Tell me the story of ${esc(s.q)}</p>`}
+  <h1>The story of <span id="et" contenteditable="${!!S.edit}">${esc(s.title)}</span></h1><p class="told">Told by Grace Okonkwo · 28 Dec 2026</p>
+  <p class="txt" id="ex" contenteditable="${!!S.edit}">${esc(s.text)}</p>${s.pic?`<img class="photo" src="${s.pic}" alt="The photo Grace added">`:''}
+  <div class="in">Who’s in it ${['Grace Okonkwo',...s.who].map(n=>`<span class="pill"><span class="av">${n.split(' ').map(w=>w[0]).join('')}</span>${n.split(' ')[0]}</span>`).join('')}</div>
+  ${S.edit?'':`<button class="ask" data-go="again"><b>Ask Mom another<small>One good answer makes the next question easy.</small></b>${I.bub}</button>`}</div></div>`};
+
+const plain=b=>`${solo?'<p class="strip" style="margin-bottom:6px">Test page. Nothing here is saved or sent.</p>':''}<div class="bar">${BRAND}</div>`+b;
+const page=(body,foot='',cls='')=>plain(`<div class="sheet ${cls}"><div class="scroll">${body}</div>${foot?`<div class="foot">${foot}</div>`:''}</div>`);
+const back=to=>`<button class="pill" data-m="${to}">Back</button>`;
+const mom={
+idle:()=>`<div class="sheet sms"><p class="quiet">${S.status==='cancelled'?'The text is gone from here, and its link no longer works.':'Nothing yet. Your text will arrive here.'}</p></div>`,
+msgs:()=>`<div class="sheet sms"><div class="to"><span class="av">${S.other?'M':'A'}</span>${S.other?'Mom':'Amara'}</div><div class="scroll"><time>Today</time>${S.other?'<div class="m"><p>Look what Amara sent me!</p></div>':S.texts.map(t=>`<div class="m"><p>${esc(t)}</p></div>`).join('')}${cardOf(1)}</div></div>`,
+tell:()=>page(`<p class="from">${solo?'A question for you':'<span class="av">AL</span>Amara asks'}</p><h1>Tell me the story of ${esc(S.asked)}.</h1><p class="say">Take as long as you like. You can fix it after.</p><button class="talk" data-go="talk">${I.mic}Tap to talk</button><button class="opt" data-go="type">I’d rather type</button>`,`<button class="pill" data-go="skip">I’d rather not tell this one</button>`),
+hear:()=>page(`<div class="dots"><i></i><i></i><i></i></div><h1 class="s">I’m listening. Take your time.</h1><p class="said" id="live">${esc(solo?S.text:said(S.asked).slice(0,S.shown))}</p>${solo?'':'<p class="demo">Sample words. The microphone isn’t on in this mockup.</p>'}<div class="acts"><button class="opt" data-go="done">I’m done talking</button></div>`,'','hear'),
+check:()=>page(`<h1 class="s">Here is your story. Is it right?</h1><p class="said">${esc(S.text)}</p><div class="acts"><button class="opt" data-go="more">${I.mic}Say some more</button><button class="opt" data-go="type">Fix the words</button>${canRead?`<button class="opt" data-go="aloud">${I.ear}Read it to me</button>`:''}</div>`,back('tell')+'<button class="pill blue" data-m="pic">Keep it</button>'),
+type:()=>page(`<h1 class="s">Tell me the story of ${esc(S.asked)}.</h1><div class="said"><textarea id="tx" aria-label="Your story" placeholder="Start anywhere…">${esc(S.text)}</textarea></div>`,back(S.back||'tell')+'<button class="pill blue" data-go="typed">Next</button>'),
+pic:()=>page(`<h1 class="s">Do you have a picture to go with it?</h1>${S.pic?`<img class="photo" src="${S.pic}" alt="The picture you chose">`:'<p class="say">It’s fine if you don’t.</p>'}<div class="acts">${S.pic?'<button class="opt" data-go="choose">Choose a different one</button>':'<button class="talk" data-go="choose">Yes, choose one</button>'}</div>`,back('check')+`<button class="pill ${S.pic?'blue':''}" data-go="finish">${S.pic?(solo?'Finish':'Send to Amara'):'No, that’s all'}</button>`),
+bye:()=>solo?page(`<h1 class="s">Thank you.</h1><p class="say">This is only a test page, so <b>your story has not been saved or sent to anyone.</b> Copy it if you want to keep it.</p><div class="mini"><p class="said" style="margin:0">${esc(S.text)}</p></div>`,'<button class="pill" data-go="again2">Start again</button><button class="pill blue" data-go="keep">Copy my story</button>'):page(`<h1 class="s">Thank you. Your story is safe.</h1><div class="mini"><b>The story of ${esc(S.story?.title??'')}</b><p class="said">${esc(S.story?.text??'')}</p>${S.story?.pic?`<img class="photo" src="${S.story.pic}" alt="The picture you added">`:''}</div><p class="say">Amara can read it now. You can close this page.</p>`),
+no:()=>page(`<h1 class="s">That’s all right.</h1><p class="say">${solo?'This is a test page, so nobody has been told.':'Amara will see that you’d rather not tell this one.'} You can close this page.</p>`),
+shut:()=>page(`<h1 class="s">${S.status==='answered'?'This question has already been answered.':'This question isn’t open any more.'}</h1><p class="say">There’s nothing you need to do. If you have a story to tell, ask the person who sent you this.</p>`)};
+const A={shelf,ask,compose,read};
+let last='';
+function draw(){
+  if(solo){$('M').innerHTML=mom[S.m]();$('M').classList.add('g');return}
+  $('A').innerHTML=A[S.a]()+'';
+  $('M').innerHTML=mom[S.m]();
+  $('A').classList.add('a');$('M').classList.add('g');
+  for(const k of ['A','M']){$('dev'+k).classList.toggle('off',S.phone!==k);$('sw'+k).className=(S.phone===k?'on ':'')+(S.news===k&&S.phone!==k?'news':'');$('sw'+k).setAttribute('aria-pressed',S.phone===k)}
+  $('fwd').hidden=!S.asked||!S.status||!!S.other;$('swM').textContent=S.other?'Someone else':'Mom’s phone';
+  $('mlab').innerHTML=S.other?'Someone else’s phone <small>· Mom forwarded the link</small>':'Mom’s phone <small>· Grace, 78, no Gene account</small>';
+}
+function toast(t,el='A'){document.querySelector('.toast')?.remove();const d=document.createElement('div');d.className='toast';d.setAttribute('role','status');d.textContent=t;$(el).append(d);clearTimeout(tt);tt=setTimeout(()=>d.remove(),2800)}
+const stop=()=>{clearInterval(timer);timer=0};
+let rec=null,had='';
+function hearFor(){ // the phone's own speech recognition, restarted if it stops on a pause
+  had=S.text?S.text+' ':'';S.m='hear';draw();
+  rec=new Speech();rec.continuous=true;rec.interimResults=true;rec.lang=navigator.language||'en-US';
+  const mine=rec;
+  rec.onresult=e=>{let t='';for(const x of e.results)t+=x[0].transcript;S.text=(had+t).replace(/ +/g,' ');const l=$('live');if(l){l.textContent=S.text;l.closest('.scroll').scrollTop=1e5}};
+  rec.onerror=e=>{if(/not-allowed|service|capture/.test(e.error)&&rec===mine){rec=null;S.m='type';S.back='tell';draw();toast('The microphone isn’t available here, so please type.','M')}};
+  rec.onend=()=>{if(rec===mine&&S.m==='hear'){had=S.text?S.text.trim()+' ':'';try{mine.start()}catch{}}};
+  try{rec.start()}catch{}
+}
+const say=(t,el)=>navigator.clipboard?.writeText(t).then(()=>toast('Copied.',el),()=>toast('Couldn’t copy here.',el))??toast('Couldn’t copy here.',el);
+function listen(){stop();S.m='hear';draw();const all=said(S.asked);timer=setInterval(()=>{S.shown=Math.min(all.length,all.indexOf(' ',S.shown+1)<0?all.length:all.indexOf(' ',S.shown+1));const l=$('live');if(l){l.textContent=all.slice(0,S.shown);l.closest('.scroll').scrollTop=1e5}if(S.shown>=all.length)stop()},170)}
+const act={
+  shelf(){S.a='shelf';S.edit=0;S.note=0},
+  ask(){S.a='ask';S.msg=null;S.status='';S.remind=0;if(S.story?.q===S.q)S.q=Object.keys(Q).find(k=>k!==S.q)},
+  again(){act.ask()},
+  compose(){const q=tidy(S.q);if(!q){toast('Finish the question first.');return 1}S.asked=q;S.remind=0;S.a='compose'},
+  remind(){S.remind=1;S.a='compose'},
+  send(){if(!S.remind){S.texts=[];S.text='';S.pic='';S.shown=0;S.other=0;S.back=''}S.texts=[...S.texts,S.remind?REM:S.msg??message(S.asked)];S.status='sent';if(!S.remind||S.m==='idle')S.m='msgs';S.a='shelf';S.news='M';draw();toast(innerWidth<760?'Sent. Now switch to Mom’s phone.':'Sent. Now open it on Mom’s phone.');return 1},
+  cancel(){S.status='cancelled';stop();S.m=S.m==='msgs'?'msgs':'shut';draw();toast('Cancelled. Mom’s link no longer works.');return 1},
+  open(){S.m=S.status==='answered'||S.status==='cancelled'||S.status==='skipped'?'shut':S.text?'check':'tell'},
+  talk(){if(solo){S.text='';if(Speech)hearFor();else{S.m='type';S.back='tell';draw();toast('This browser can’t listen, so please type.','M')}return 1}S.shown=0;S.text='';listen();return 1},
+  more(){if(solo){if(Speech)hearFor();else act.type();return 1}if(S.shown>=said(S.asked).length||!said(S.asked).startsWith(S.text)){toast('The sample story ends here. Try “Fix the words”.','M');return 1}listen();return 1},
+  done(){if(solo){const x=rec;rec=null;x?.stop();S.text=S.text.trim();S.m=S.text?'check':'tell';return}stop();S.text=said(S.asked).slice(0,S.shown).trim();S.m=S.text?'check':'tell'},
+  type(){S.back=S.m==='check'?'check':'tell';S.m='type';draw();$('tx').focus({preventScroll:true});return 1},
+  typed(){if(!S.text.trim()){toast('Write a few words first.','M');return 1}S.m='check'},
+  choose(){if(!solo&&Q[S.asked]?.[3]&&!S.pic){S.pic=PIC;return}const f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=()=>{if(f.files[0]){S.pic=URL.createObjectURL(f.files[0]);draw()}};f.click();return 1},
+  finish(){if(solo){S.m='bye';return}S.story={q:S.asked,title:title(S.asked),text:S.text.trim(),pic:S.pic,who:Q[S.asked]?.[1]??[]};S.status='answered';S.note=1;S.m='bye';S.news='A';if(S.a!=='ask')S.a='shelf'},
+  skip(){if(solo){S.m='no';return}S.status='skipped';S.m='no';S.news='A';S.a='shelf'},
+  aloud(){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(S.text);u.lang='en-US';u.rate=.9;speechSynthesis.speak(u);return 1},
+  keep(){say(S.text,'M');return 1},
+  again2(){S=fresh();S.asked=solo;S.m='tell'},
+  copy(){const q=tidy(S.q);if(!q){toast('Finish the question first.');return 1}if(REAL)say(realLink(q));else toast('Copied. (Not really, this is a mockup.)');return 1},
+  real(){location.href='sms:?&body='+encodeURIComponent((S.remind?REM:S.msg??message(S.asked)).replace(' There’s no password.','')+' '+realLink(S.asked));return 1},
+  read(){S.a='read';S.note=0},
+  edit(){S.edit=1;draw();$('et').focus();return 1},
+  save(){const t=$('et').textContent.trim(),x=$('ex').innerText.trim();if(t)S.story.title=t;if(x)S.story.text=x;S.edit=0},
+  forward(){stop();S.other=1;S.m='msgs';S.phone='M'},
+  reset(){stop();S=fresh()}
+};
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;if(canRead)speechSynthesis.cancel();const d=b.dataset;
+  if(d.toast)return toast(d.toast);
+  if(d.idea){S.q=d.idea;S.msg=null;return draw()}
+  if(d.m){S.m=d.m;return draw()}
+  if(!d.go)return;
+  if(d.go.startsWith('sw:')){S.phone=d.go[3];if(S.news===S.phone)S.news='';return draw()}
+  if(!act[d.go]())draw();
+});
+document.addEventListener('input',e=>{const t=e.target;
+  if(t.id==='q'){S.q=t.value;if(S.msg===null)$('msg').value=message(tidy(t.value))}
+  if(t.id==='msg')S.msg=t.value;
+  if(t.id==='tx')S.text=t.value});
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({S:{...S,pic:S.pic.startsWith('blob:')?'':S.pic,story:S.story&&{...S.story,pic:S.story.pic.startsWith('blob:')?'':S.story.pic},m:S.m==='hear'?'tell':S.m}}));
+const start=d=>{if(d?.S)S={...fresh(),...d.S};draw()};
+const go=()=>{if(solo){document.body.classList.add('solo');S.asked=solo;S.m='tell'}hot?.ready?hot.ready(start):start(hot?.data)};
+// The same shared password as the rest of the preview (Preview.vue). It keeps casual visitors out, nothing more.
+const EXPECTED='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',KEY='gene:preview';
+const kept=()=>{try{return localStorage.getItem(KEY)}catch{return null}};
+addEventListener('hashchange',()=>location.reload());
+if(/overturegroup/.test(location.hostname)&&!location.pathname.startsWith('/josh/'))location.replace('/'); // only ever shown with the josh preview
+
+if(!REAL||kept()===EXPECTED)go();else{
+  const main=document.querySelector('.stage'),top=document.querySelector('.top');main.hidden=top.hidden=true;
+  main.insertAdjacentHTML('beforebegin','<form id="gate"><h1>Josh’s preview</h1><p>This is unfinished work. Enter the preview password, not your Gene password.</p><label>Preview password<input id="pw" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required></label><button class="pill blue">Continue</button><p id="bad" role="alert"></p></form>');
+  $('gate').onsubmit=async e=>{e.preventDefault();
+    const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode($('pw').value.trim())))].map(b=>b.toString(16).padStart(2,'0')).join('');
+    if(h!==EXPECTED)return void($('bad').textContent='That isn’t the preview password.');
+    try{localStorage.setItem(KEY,h)}catch{}
+    $('gate').remove();main.hidden=top.hidden=false;go()};
+}
+}
+</script>
+</body>
+</html>

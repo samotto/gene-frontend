@@ -5,19 +5,30 @@ import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 
 import http from '../../src/api/http'
 import type { DataResponse } from '../../src/types/models'
 import { buildFamily, demoAccount } from './family'
+import { addNews, demoPhotos } from './stories'
+import { keyWorks, links } from './links'
 import { storage, filesDb } from '../mode'
 
-const KEY = storage + ':test-family:v2'
+const KEY = storage + ':test-family:v3'
+const SEEDED = KEY + ':photos'
+const NEWS = KEY + ':news'
 type Collection = 'persons' | 'events' | 'locations'
 
 function load(): DataResponse {
   try {
     const saved = localStorage.getItem(KEY)
-    if (saved) return JSON.parse(saved)
+    if (saved) {
+      const family = JSON.parse(saved)
+      if (!localStorage.getItem(NEWS)) { addNews(family); localStorage.setItem(KEY, JSON.stringify(family)); localStorage.setItem(NEWS, '1') }
+      return family
+    }
+    localStorage.setItem(NEWS, '1')
   } catch { /* storage unavailable or corrupt: start fresh */ }
   return buildFamily()
 }
 let family = load()
+// An answer to a texted question arrives from another tab.
+addEventListener('storage', e => { if (e.key === KEY && e.newValue) family = load() })
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(family)) } catch { /* keep working in memory */ }
 }
@@ -40,15 +51,31 @@ const run = async <T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
     try { const request = work(base.transaction('files', mode).objectStore('files')); request.onsuccess = () => done(request.result); request.onerror = () => done(undefined) } catch { done(undefined) }
   })
 }
-const all = async () => (await run<Stored[]>('readonly', s => s.getAll())) ?? [...memory.values()]
+let seeding: Promise<void> | undefined
+// The stories come with photos, put in once so that deleting one sticks.
+async function seed() {
+  try { if (localStorage.getItem(SEEDED)) return } catch { /* no storage: seed every visit */ }
+  const dot = family.persons.find(p => p.nickname === 'Dot')
+  if (!dot) return
+  await Promise.all(demoPhotos.map(async ({ id, filename, url, comment }, i) => {
+    const blob = await (await fetch(url)).blob()
+    await put({ id, personId: dot.id, filename, content_type: 'image/jpeg', size: blob.size, date: null, comment, blob, created: i })
+  }))
+  try { localStorage.setItem(SEEDED, '1') } catch { /* seeded again next time */ }
+}
+const all = async () => {
+  await (seeding ??= seed().catch(() => {}))
+  return (await run<Stored[]>('readonly', s => s.getAll())) ?? [...memory.values()]
+}
 const put = async (item: Stored) => { memory.set(item.id, item); await run('readwrite', s => s.put(item)) }
 const drop = async (id: string) => { memory.delete(id); await run('readwrite', s => s.delete(id)) }
 
 export function resetTestFamily() {
-  try { localStorage.removeItem(KEY) } catch { /* nothing stored */ }
+  try { localStorage.removeItem(KEY); localStorage.removeItem(SEEDED); localStorage.removeItem(KEY + ':links') } catch { /* nothing stored */ }
   memory.clear()
   void run('readwrite', s => s.clear())
   family = buildFamily()
+  seeding = undefined
 }
 
 export function installTestFamily() {
@@ -59,6 +86,8 @@ export function installTestFamily() {
     }
     const method = (config.method ?? 'get').toLowerCase()
     const path = (config.url ?? '').split('?')[0]
+    const signed = config.headers?.Authorization
+    if (signed && !keyWorks(KEY + ':links', String(signed))) fail(401, 'This device was turned off')
     if (path === '/users/me') return reply(demoAccount)
     if (path === '/auth/logout') return reply({ message: 'Logged out' })
     if (path === '/family' && method === 'get') return reply(family)
@@ -122,6 +151,20 @@ export function installTestFamily() {
       }
       if (method === 'delete') { await drop(item.id); return reply(null, 204) }
     }
+    const answer = await links(KEY + ':links', method, path, config.data, {
+      people: () => family.persons,
+      savePerson: p => {
+        family = { ...family, persons: family.persons.map(x => x.id === p.id ? p : x), versions: { ...family.versions, persons: family.versions.persons + 1 } }
+        save()
+      },
+      addPhoto: async (personId, blob) => {
+        const id = crypto.randomUUID()
+        await put({ id, personId, filename: blob.name, content_type: blob.type, size: blob.size, date: null, comment: '', blob, created: Date.now() })
+        return id
+      },
+      askedBy: demoAccount.name,
+    })
+    if (answer) return answer[1] < 400 ? reply(...answer) : fail(answer[1], (answer[0] as { detail: string }).detail)
     return fail(403, 'Not available in the test family')
   }
 }

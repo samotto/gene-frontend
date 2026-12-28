@@ -35,13 +35,13 @@ function rosterFor(steps: string, blood: boolean): string | null {
   return up === 2 && down === 1 ? 'aunts' : up === 2 && down === 2 ? 'cousins' : up === 1 && down === 2 ? 'nieces' : null
 }
 
-interface Path {
+export interface Path {
   level: number
   distance: number
   steps: string
 }
 
-function relation({ steps, level }: Path, blood: boolean) {
+export function relation({ steps, level }: Path, blood: boolean) {
   if (!steps) return 'In focus'
   if (!blood) {
     const labels: Record<string, string> = {

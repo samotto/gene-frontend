@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, nextTick, ref, onBeforeUnmount, onMounted, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { login, logout, type AuthUser } from '../src/api/auth'
 import http from '../src/api/http'
@@ -8,10 +8,15 @@ import type { Person } from '../src/types/models'
 import { comparePeopleByListName } from '../src/utils/person'
 import Accounts from './Accounts.vue'
 import StartTree from './StartTree.vue'
+import { canAsk } from './asks'
+import { canText, enableLinks } from './links'
 import Avatar from './Avatar.vue'
 import Tree from './Tree.vue'
 import QuickAdd, { type Quick } from './QuickAdd.vue'
 import PersonPanel from './PersonPanel.vue'
+import News from './News.vue'
+import { adder, stamp, useAdded, type Group } from './added'
+import { allStories, isNew, linkedStory, markRead, type Told } from './stories'
 import LinkEditor, { type Relink } from './LinkEditor.vue'
 import { useEdits, type Link, type LinkForm } from './edits'
 import { name, initials, tell, birthName } from './names'
@@ -49,8 +54,8 @@ const results = computed(() => data.persons
 // Editing on the tree: Tree.vue reports what was dropped where; this decides what it means.
 const edits = useEdits()
 const editing = ref(false)
-const solo = ref(localStorage.getItem(storage + ':solo') === '1')
-watch(solo, on => localStorage.setItem(storage + ':solo', on ? '1' : '0'))
+const solo = ref((() => { try { return localStorage.getItem(storage + ':solo') === '1' } catch { return false } })())
+watch(solo, on => { try { localStorage.setItem(storage + ':solo', on ? '1' : '0') } catch { /* only a convenience */ } })
 const quick = ref<Quick>()
 const menu = ref(false)
 const note = ref('')
@@ -71,13 +76,17 @@ function addPerson() {
 }
 // Someone added without a relative lands in the Not connected list; open their folder so they aren't lost.
 async function createLone(form: LinkForm) {
-  const person: Person = { id: crypto.randomUUID(), first_name: form.first.trim(), last_name: form.last.trim() }
+  const id = crypto.randomUUID()
+  const person: Person = { id, first_name: form.first.trim(), last_name: form.last.trim(), ...stamp(id) }
   if (form.maiden.trim() && form.maiden.trim().toLowerCase() !== form.last.trim().toLowerCase()) person.maiden_name = form.maiden.trim()
   if (form.born) person.dob = form.born
   if (form.died) person.dod = form.died
   try {
     await data.savePerson(person)
-    for (const extra of form.events ?? []) await data.saveEvent({ id: crypto.randomUUID(), type: extra.type, date: extra.date, pId: person.id, oId: '', locId: '', note: '' })
+    for (const extra of form.events ?? []) {
+      const event = crypto.randomUUID()
+      await data.saveEvent({ id: event, ...extra, pId: person.id, oId: '', locId: '', note: '', ...stamp(event) })
+    }
     quick.value = undefined
     drawer.value = { id: person.id, editing: false }
   } catch { edits.message.value = 'Couldn’t save that person. Check your connection and try again.' }
@@ -96,6 +105,7 @@ function storageKey() {
   return storage + ':focus:' + account.value?.id
 }
 
+let loadedAt = 0
 async function load() {
   state.value = 'loading'
   message.value = ''
@@ -107,8 +117,12 @@ async function load() {
       managing.value = true
     } else await data.loadAllData()
     account.value = profile.data
+    enableLinks(!!profile.data.links_live, profile.data.role === "Owner")
+    adder.value = profile.data.name || ''
+    loadedAt = Date.now()
     const saved = sessionStorage.getItem(storageKey())
     const initial = data.persons.find(p => p.id === saved)
+      ?? data.persons.find(p => p.id === profile.data.person_id)
       ?? data.persons.find(p => name(p).toLowerCase() === profile.data.name.toLowerCase())
       ?? data.persons[0]
     data.setSelectedPersonId(initial?.id ?? null)
@@ -152,7 +166,102 @@ async function signOut() {
   }
 }
 
-function browse() {
+// ---- What the family has added: a folder tab beside Gene, and a mark on the card of whoever it's about ----
+const news = ref(false)
+const { fresh: adds, earlier, show: showAdds, hide: hideAdds } = useAdded()
+const newsClosing = ref(false)
+const library = computed(() => allStories(data.persons))
+const unread = computed(() => library.value.filter(isNew))
+const count = computed(() => unread.value.length + adds.value.length)
+const words = { photos: ['New photo', 'New photos'], papers: ['New document', 'New documents'], events: ['New event', 'New events'], people: ['New', 'New'] }
+const marks = computed(() => {
+  const all = new Map<string, string[]>()
+  const add = (id: string, label: string) => all.set(id, [...(all.get(id) ?? []), label])
+  for (const { owner } of unread.value) add(owner.id, 'New story')
+  for (const g of adds.value) {
+    if (g.kind === 'people') for (const i of g.items) add(i.id, 'New')
+    else add(g.person.id, words[g.kind][g.items.length === 1 ? 0 : 1])
+  }
+  return new Map([...all].map(([id, labels]) => [id, labels.length === 1 ? labels[0] : labels.length + ' new']))
+})
+function openNews() {
+  panel.value = null
+  menu.value = false
+  managing.value = profileOnly.value = demoStart.value = false
+  if (!news.value) showAdds()
+  news.value = true
+}
+function closeNews() {
+  if (newsClosing.value) return
+  newsClosing.value = true
+  window.setTimeout(() => { news.value = newsClosing.value = false; hideAdds() }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240)
+}
+async function readStory({ story, owner }: Told) {
+  panel.value = null
+  drawer.value = { id: owner.id, editing: false }
+  await nextTick()
+  await nextTick()
+  folder.value?.readStory(story.id, 'news')
+}
+// The Gene tab always leads back to the tree, however deep you are.
+function toTree() {
+  if (folderOpen.value) folder.value?.leave('close')
+  if (news.value) closeNews()
+}
+/** Opens the story a link points to, or the New page if it has since been deleted. */
+function followLink() {
+  const id = linkedStory()
+  if (!id || state.value !== 'ready' || !focus.value) return
+  history.replaceState(history.state, '', location.href.split('#')[0])
+  if (folderOpen.value) return
+  openNews()
+  const told = library.value.find(t => t.story.id === id)
+  if (told) void readStory(told)
+}
+watch(state, followLink, { flush: 'post' })
+onMounted(() => window.addEventListener('hashchange', followLink))
+onBeforeUnmount(() => window.removeEventListener('hashchange', followLink))
+// Someone's own Stories tab, to write a new one.
+async function writeFor(p: Person) {
+  open(p)
+  await nextTick()
+  await nextTick()
+  folder.value?.show('Stories')
+}
+async function seeAdded(g: Group, person = g.person) {
+  g.items.forEach(i => markRead(i.id))
+  open(person)
+  await nextTick()
+  await nextTick()
+  if (g.kind === 'photos' || g.kind === 'papers') folder.value?.show('Files')
+}
+// Coming back to a page left open checks for anything added meanwhile, unless something is being worked on.
+async function refresh() {
+  if (document.visibilityState !== 'visible' || Date.now() - loadedAt < 5 * 60e3 || state.value !== 'ready') return
+  if (drawer.value || news.value || quick.value || relink.value || editing.value || edits.busy.value) return
+  loadedAt = Date.now()
+  await data.loadAllData().catch(() => {})
+}
+onMounted(() => document.addEventListener('visibilitychange', refresh))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', refresh))
+function readNewest(p: Person) {
+  const told = unread.value.find(t => t.owner.id === p.id)
+  if (told) return void readStory(told)
+  const g = adds.value.find(g => g.items.some(i => i.person.id === p.id))
+  if (g) void seeAdded(g, p)
+}
+const listed = computed(() => texting.value ? results.value.filter(p => canAsk(p) && name(p) !== account.value?.name) : results.value)
+/** Picking who to text uses the same list of people. */
+const texting = ref<'' | 'all' | 'question'>('')
+async function textTo(p: Person, first?: string) {
+  const how = first || texting.value !== 'all' ? { first } : { choose: 'all' as const }
+  open(p)
+  await nextTick()
+  await nextTick()
+  folder.value?.text(how)
+}
+function browse(text: typeof texting.value = '') {
+  texting.value = text
   query.value = ''
   panel.value = 'people'
 }
@@ -176,10 +285,11 @@ function closeFolder() {
 watch(drawer, () => { clearTimeout(closeTimer); closing.value = false }, { flush: 'sync' })
 // Escape works wherever the focus is, and closes only the topmost thing.
 function escape(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || event.isComposing || panel.value || document.querySelector('.viewer')) return
+  if (event.key !== 'Escape' || event.isComposing || panel.value || document.querySelector('.viewer, .who-panel')) return
   if (quick.value) quick.value = undefined
   else if (relink.value) relink.value = undefined
   else if (folderOpen.value) folder.value?.escape()
+  else if (news.value) closeNews()
   else return
   event.stopPropagation()
 }
@@ -223,9 +333,9 @@ watch(() => data.persons, list => {
 
 <template>
   <v-app>
-    <main class="shell" :class="{ 'folder-open': folderOpen }">
+    <main class="shell" :class="{ 'folder-open': folderOpen, 'news-open': news && !newsClosing }">
       <header class="toolbar">
-        <button class="brand" type="button" :disabled="!folderOpen" :title="folderOpen ? 'Back to the tree' : undefined" @click="folder?.leave('close')">
+        <button class="brand" type="button" :disabled="!folderOpen && !news" :title="folderOpen || news ? 'Back to the tree' : undefined" @click="toTree">
           <svg class="mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
             <path d="M7 10v3q0 5 5 5h12q5 0 5-5v-3M18 18v9" stroke="currentColor" stroke-width="2.6" />
             <g fill="currentColor"><circle cx="7" cy="8" r="5"/><circle cx="29" cy="8" r="5"/><circle cx="18" cy="28" r="5"/></g>
@@ -234,6 +344,12 @@ watch(() => data.persons, list => {
           <svg class="slope" viewBox="0 0 90 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C43 0 41 60 90 60H0Z" /></svg>
         </button>
         <div id="folder-tabs" />
+        <template v-if="state === 'ready' && focus">
+          <button type="button" class="news-tab" :class="{ on: news || count }" :aria-pressed="news" @click="openNews">
+            {{ count && !news ? count + ' new' : 'New' }}
+            <svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg>
+          </button>
+        </template>
         <nav v-if="state === 'ready' && account">
           <template v-if="focus && !managing && !demoStart">
             <div class="travel">
@@ -275,6 +391,7 @@ watch(() => data.persons, list => {
             <button v-if="account.role === 'Owner' || account.role === 'Admin'" class="pill account" :aria-label="account.role === 'Admin' ? 'Administration' : 'Manage family users'" :title="account.role === 'Admin' ? 'Administration' : 'Manage family users'" @click="profileOnly = false; managing = !managing; demoStart = false">
               <i class="mdi" :class="account.role === 'Admin' ? 'mdi-shield-account-outline' : 'mdi-account-group-outline'" /><span class="menu-only">{{ account.role === 'Admin' ? 'Administration' : 'Manage family users' }}</span>
             </button>
+            <button v-if="canEdit && canText && focus && !managing && !demoStart" class="pill" aria-label="Text someone" title="Text someone" @click="browse('all')"><i class="mdi mdi-message-outline" aria-hidden="true" /><span class="menu-only">Text someone</span></button>
             <button v-if="canEdit && focus && !managing && !demoStart" class="pill accent" aria-label="Add person" title="Add a person" @click="addPerson()"><i class="mdi mdi-account-plus-outline" aria-hidden="true" /><span class="menu-only">Add person</span></button>
             <button class="pill account" :aria-label="'Account: ' + account.name" :title="account.email" @click="panel = 'account'">
               <i v-if="testFamily" class="mdi mdi-test-tube" /><template v-else>{{ initials(account.name || account.email) }}</template><span class="menu-only">Account</span>
@@ -286,7 +403,7 @@ watch(() => data.persons, list => {
           <button class="pill menu-toggle" :class="{ lit: menu }" aria-label="More" :aria-expanded="menu" @click="menu = !menu"><i class="mdi mdi-dots-horizontal" /></button>
         </nav>
       </header>
-      <div class="workspace" :inert="folderOpen">
+      <div class="workspace" :inert="folderOpen || news">
         <Accounts v-if="state === 'ready' && account && (managing || siteAdmin)" :account="account" :profile="profileOnly" :demo="!profileOnly && accountDemo" @close="managing = false; profileOnly = false" @start="demoStart = true; managing = false" />
         <StartTree v-else-if="state === 'ready' && (demoStart || (!focus && account?.role === 'Owner'))" :demo="demoStart" @done="demoStart ? demoStart = false : load()" />
         <template v-else-if="state === 'ready' && focus">
@@ -301,8 +418,8 @@ watch(() => data.persons, list => {
               <i class="mdi mdi-undo" aria-hidden="true" />Undo
             </button>
           </div>
-          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :solo="solo" :as-of="asOf" :blocked="edits.blocked"
-            @select="select" @open="open" @connect="connect" @relink="relink = $event" @reject="note = $event" @full="solo = false" />
+          <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :solo="solo" :fresh="marks" :as-of="asOf" :blocked="edits.blocked"
+            @select="select" @open="open" @fresh="readNewest" @connect="connect" @relink="relink = $event" @reject="note = $event" @full="solo = false" />
         </template>
         <div v-else class="gate">
           <form v-if="state === 'login'" @submit.prevent="signIn">
@@ -333,16 +450,16 @@ watch(() => data.persons, list => {
     <v-dialog :model-value="Boolean(panel)" max-width="480" scrollable @update:model-value="panel = null">
       <section class="sheet" v-if="panel">
         <div class="sheet-heading">
-          <h2>{{ panel === 'people' ? 'All people' : 'Account' }}</h2>
+          <h2>{{ panel === 'people' ? (texting === 'question' ? 'Who do you want to ask?' : texting ? 'Who do you want to text?' : 'All people') : 'Account' }}</h2>
           <button class="circle" aria-label="Close" @click="panel = null"><i class="mdi mdi-close" /></button>
         </div>
         <template v-if="panel === 'people'">
-          <input v-model="query" autofocus class="filter" type="search" aria-label="Search by name" placeholder="Search by name" @keydown.enter="results[0] && select(results[0])" />
+          <input v-model="query" autofocus class="filter" type="search" aria-label="Search by name" placeholder="Search by name" @keydown.enter="listed[0] && (texting ? textTo(listed[0]) : select(listed[0]))" />
           <div class="list">
-            <button v-for="p in results" :key="p.id" @click="select(p)">
+            <button v-for="p in listed" :key="p.id" @click="texting ? textTo(p) : select(p)">
               <Avatar :person="p" /><span>{{ name(p) }}<small v-if="birthName(p, data.persons)"> née {{ birthName(p, data.persons)!.surname }}</small><small v-if="tell(p, data.persons)"> · {{ tell(p, data.persons) }}</small></span> <i :class="['mdi', p.id === focus?.id ? 'mdi-crosshairs-gps' : 'mdi-arrow-right']" />
             </button>
-            <p v-if="!results.length">No matching people.</p>
+            <p v-if="!listed.length">No matching people.</p>
           </div>
         </template>
         <template v-else-if="panel === 'account' && account">
@@ -351,7 +468,6 @@ watch(() => data.persons, list => {
             <p>Everyone here is made up. Changes are kept only in this browser and never reach a real family.</p>
             <button class="pill" @click="panel = null; demoStart = true">Try Start Family Tree</button>
             <button class="pill dark" @click="resetTest"><i class="mdi mdi-restore" /> Reset test family</button>
-            <a class="pill" :href="otherTree"><i class="mdi mdi-account-group-outline" /> Open my real family</a>
           </template>
           <template v-else>
             <h3>{{ account.name }}</h3>
@@ -365,7 +481,8 @@ watch(() => data.persons, list => {
         </template>
       </section>
     </v-dialog>
-    <PersonPanel v-if="drawer" ref="folder" :closing="closing" :me="account?.name" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
+    <News v-if="news" :closing="newsClosing" :inert="folderOpen" :library="library" :unread="unread" :fresh="adds" :earlier="earlier" @see="seeAdded" :me="account?.name" :start="focus" :can-edit="canEdit" @read="readStory" @write="writeFor" @ask="(p, first) => p ? textTo(p, first) : browse('question')" @close="closeNews" />
+    <PersonPanel :contributor="account?.role === 'Contributor'" v-if="drawer" ref="folder" :queue="unread[0]" @turn="readStory" :closing="closing" :me="account?.name" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
       @close="closeFolder" @gone="drawer = null" @open="open" @center="center" @created="created"
       @add="quick = { ...$event, other: null }" />
     <LinkEditor v-if="relink" :key="relink.a.id + relink.b.id + relink.x" :request="relink" :tools="edits" @close="relink = undefined" />

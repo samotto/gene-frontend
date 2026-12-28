@@ -6,9 +6,11 @@ export interface AuthUser {
   id: number
   name: string
   email: string
-  role: 'Admin' | 'Owner' | 'Viewer' | 'Editor'
+  role: 'Admin' | 'Owner' | 'Viewer' | 'Editor' | 'Contributor'
   owner: string | null
   site_roles?: boolean
+  person_id?: string
+  links_live?: boolean
 }
 
 export async function login(email: string, password: string): Promise<AuthUser> {

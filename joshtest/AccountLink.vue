@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { isAxiosError } from 'axios'
 import { register, verifyEmail } from '../src/api/auth'
 import http from '../src/api/http'
 import { emailAction, home } from './mode'
 
 const action = emailAction!
 const url = new URL(location.href)
-const token = url.searchParams.get(action)
+const join = action === 'account'
+const token = join ? url.hash.slice(9) : url.searchParams.get(action)
 const name = ref('')
 const password = ref('')
 const confirm = ref('')
@@ -19,8 +21,9 @@ const signup = action === 'signup'
 const forgot = action === 'forgot'
 const invite = action === 'invite_token'
 const verify = action === 'verify_token'
-const title = signup ? 'Create an account' : forgot ? 'Request a reset link' : verify ? 'Verify email' : invite ? 'Accept invitation' : 'Reset password'
+const title = join ? 'Join a family tree' : signup ? 'Create an account' : forgot ? 'Request a reset link' : verify ? 'Verify email' : invite ? 'Accept invitation' : 'Reset password'
 if (!signup && !forgot) {
+  if (join) url.hash = ''
   url.searchParams.delete(action)
   history.replaceState(null, '', url.pathname + url.search + url.hash)
 }
@@ -40,12 +43,17 @@ async function submit() {
       password.value = confirm.value = ''
       return
     }
+    if (join) {
+      await http.post('/links/join', { token, name: name.value, email: email.value, password: password.value }, { withCredentials: false })
+      sent.value = true
+      return
+    }
     if (verify) await verifyEmail(token!)
     else if (invite) await http.post('/viewers/accept', { token, name: name.value.trim(), password: password.value })
     else await http.post('/auth/reset-password', { token, new_password: password.value })
     location.replace(home)
-  } catch {
-    error.value = signup ? 'Could not create your account. Check your email address or try signing in.' :
+  } catch (err) {
+    error.value = join && isAxiosError(err) && err.response?.status === 409 ? 'That account already exists. Sign in instead.' : signup ? 'Could not create your account. Check your email address or try signing in.' :
       forgot ? 'Could not send the request. Try again.' : 'Could not complete this request. Check the link or request a new one.'
   } finally {
     busy.value = false
@@ -60,13 +68,13 @@ onMounted(() => { if (verify) void submit() })
       <div class="workspace gate">
         <form @submit.prevent="submit">
           <h1>{{ title }}</h1>
-          <p v-if="sent" role="status">{{ signup ? 'Check your email to verify your account.' : 'If your account is eligible, a reset link was sent.' }}</p>
-          <template v-if="!sent && (signup || forgot)">
+          <p v-if="sent" role="status">{{ signup || join ? 'Check your email to verify your account.' : 'If your account is eligible, a reset link was sent.' }}</p>
+          <template v-if="!sent && (signup || forgot || join)">
             <label>Email<input v-model.trim="email" type="email" autocomplete="email" required /></label>
             <label v-if="signup">Confirm email<input v-model.trim="emailConfirm" type="email" required /></label>
           </template>
           <template v-if="!sent && !verify && !forgot">
-            <label v-if="invite">Name<input v-model.trim="name" required maxlength="120" autocomplete="name" /></label>
+            <label v-if="invite || join">Name<input v-model.trim="name" required maxlength="120" autocomplete="name" /></label>
             <label>New password (8+ characters)<input v-model="password" required type="password" minlength="8" maxlength="72" autocomplete="new-password" /></label>
             <label>Confirm password<input v-model="confirm" required type="password" autocomplete="new-password" /></label>
           </template>

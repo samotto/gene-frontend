@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import DateField from './DateField.vue'
+import PersonPick from './PersonPick.vue'
+import EventPick from './EventPick.vue'
+import { calledOf, emojiOf, iconOf, type Choice } from './eventTypes'
 import { parseDate } from './dateInput'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import type { Person } from '../src/types/models'
@@ -29,7 +32,6 @@ const anchor = computed(() => tools.find(anchorId.value) ?? props.request.anchor
 const data = useDataStore()
 const picked = ref(props.request.other?.id ?? '')
 const other = computed(() => tools.find(picked.value) ?? null)
-const everyone = computed(() => data.persons.filter(p => p.id !== anchor.value.id).sort((a, b) => name(a).localeCompare(name(b))))
 const kind = ref<Link>(props.request.kind)
 const kinds: [Link, string][] = [['parent', 'Parent'], ['sibling', 'Sibling'], ['spouse', 'Spouse'], ['child', 'Child']]
 const form = reactive({ first: '', last: '', maiden: '', born: '', died: '', slot: 'dadId' as Slot, coId: '', adopted: false, adoptedOn: '',
@@ -38,6 +40,8 @@ const partners = computed(() => tools.spouses(anchor.value))
 watch(partners, list => { form.coId = list.length === 1 ? list[0].id : '' }, { immediate: true })
 const co = computed(() => kind.value === 'child' && !other.value ? partners.value.find(p => p.id === form.coId) ?? null : null)
 const why = (k: Link) => tools.blocked(k, anchor.value, other.value)
+/** Why this one person can't be the chosen relative, leaving out reasons that would rule out everybody. */
+const unfit = (p: Person) => tools.blocked(kind.value, anchor.value, null) ? '' : tools.blocked(kind.value, anchor.value, p)
 watch(anchor, () => { if (why(kind.value)) kind.value = kinds.find(([k]) => !why(k))?.[0] ?? kind.value })
 
 // Which parent slot this link fills, and whether we have to ask.
@@ -70,8 +74,13 @@ watch([family, kind], () => {
 }, { immediate: true })
 
 // Other life events can be noted while adding someone, instead of opening their folder afterwards.
-const EVENTS = ['Baptism', 'Confirmation', 'Graduation', 'Employment', 'Enlist', 'Move', 'Citizenship', 'Retirement', 'Funeral']
-const events = reactive<{ type: string, date: string }[]>([])
+const COMMON = ['Baptism', 'Graduation', 'Employment', 'Move', 'Immigration']
+// These have their own place in this form, or need a second person who is already recorded.
+const elsewhere = { Birth: 'Use Born below', Death: 'Use Died below', 'Adopted By': 'Tick Adopted, or do this from their page', Marriage: 'Add them as a spouse', Divorce: 'Add them as a spouse' }
+const events = reactive<{ what: Choice, date: string }[]>([])
+/** What the family has used before, with the ones just added here. */
+const known = computed(() => [...data.events, ...events.map(e => asEvent(e.what))])
+const asEvent = (what: Choice) => ({ id: '', ...what })
 const sharing = computed(() => shared.value.filter(s => form.share[s.slot]).map(s => s.slot))
 const dates = computed(() => {
   const spouse = !lone.value && kind.value === 'spouse'
@@ -81,9 +90,9 @@ const dates = computed(() => {
   const wedOn = parseDate(spouse ? form.wedOn : '')
   const divorcedOn = parseDate(spouse && form.divorced ? form.divorcedOn : '')
   if (born === null || died === null || adoptedOn === null || wedOn === null || divorcedOn === null) return null
-  const extra = other.value ? [] : events.map(e => ({ type: e.type, date: parseDate(e.date) }))
+  const extra = other.value ? [] : events.map(e => ({ ...e.what, date: parseDate(e.date) }))
   if (extra.some(e => e.date === null)) return null
-  return { born, died, adoptedOn, wedOn, divorcedOn, events: extra.map(e => ({ type: e.type, date: e.date! })) }
+  return { born, died, adoptedOn, wedOn, divorcedOn, events: extra.map(e => ({ ...e, date: e.date! })) }
 })
 const ready = computed(() => {
   if (!dates.value || (!other.value && !form.first.trim() && !form.last.trim())) return false
@@ -126,16 +135,10 @@ const role = (slot: Slot) => slot === 'dadId' ? 'Father' : 'Mother'
     <form ref="card" class="quick" :style="place" @submit.prevent="submit">
       <h2>{{ other ? 'Connect ' + name(other) : 'Add a person' }}</h2>
       <label v-if="request.pick">Related to
-        <select v-model="anchorId" name="anchor">
-          <option value="">No one yet</option>
-          <option v-for="p in data.persons.slice().sort((a, b) => name(a).localeCompare(name(b)))" :key="p.id" :value="p.id">{{ option(p, data.persons) }}</option>
-        </select>
+        <PersonPick v-model="anchorId" class="who-field" name="anchor" :near="request.anchor" none="No one yet"><i class="mdi mdi-magnify" aria-hidden="true" />{{ lone ? 'No one yet' : name(anchor) }}</PersonPick>
       </label>
       <label v-if="!request.other && !request.pick">Who
-        <select v-model="picked" name="who">
-          <option value="">A new person</option>
-          <option v-for="p in everyone" :key="p.id" :value="p.id">{{ option(p, data.persons) }}</option>
-        </select>
+        <PersonPick v-model="picked" class="who-field" name="who" :near="anchor" :except="[anchor.id]" :why="unfit" none="A new person"><i class="mdi mdi-magnify" aria-hidden="true" />{{ other ? name(other) : 'A new person' }}</PersonPick>
       </label>
       <fieldset v-if="!lone">
         <legend>{{ who }} is {{ name(anchor) }}’s</legend>
@@ -153,14 +156,14 @@ const role = (slot: Slot) => slot === 'dadId' ? 'Father' : 'Mother'
         </div>
         <div class="quick-events">
           <div v-for="(item, i) in events" :key="i" class="quick-event">
-            <select v-model="item.type" :name="'event-type-' + i" aria-label="Event"><option v-for="type in EVENTS" :key="type">{{ type }}</option></select>
+            <EventPick v-model="item.what" class="who-field" :name="'event-type-' + i" :events="known" :elsewhere="elsewhere"><i v-if="emojiOf(asEvent(item.what))" class="emoji" aria-hidden="true">{{ emojiOf(asEvent(item.what)) }}</i><i v-else class="mdi" :class="iconOf(asEvent(item.what))" aria-hidden="true" /><span>{{ calledOf(asEvent(item.what)) }}</span></EventPick>
             <DateField v-model="item.date" :name="'event-date-' + i" />
             <button type="button" class="circle" aria-label="Remove event" @click="events.splice(i, 1)"><i class="mdi mdi-close" /></button>
           </div>
           <div class="quick-event-add">
             <span>Add event</span>
-            <button v-for="type in EVENTS.slice(0, 5)" :key="type" type="button" class="chip" @click="events.push({ type, date: '' })">{{ type }}</button>
-            <button type="button" class="chip" @click="events.push({ type: EVENTS[5], date: '' })">More…</button>
+            <button v-for="type in COMMON" :key="type" type="button" class="chip" @click="events.push({ what: { type }, date: '' })">{{ type }}</button>
+            <EventPick class="chip" name="event-more" :model-value="{ type: '' }" :events="known" :elsewhere="elsewhere" @update:model-value="events.push({ what: $event, date: '' })">More…</EventPick>
           </div>
         </div>
         <div class="pair">
