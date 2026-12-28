@@ -9,24 +9,15 @@ export interface Idea { ask: string, title: string, with: string[] }
 /** A question that has been texted and not answered yet. */
 export interface Ask extends Idea { id: string, person: string, at: string, status: 'waiting' | 'declined' }
 
-// Kept in this browser only. A phone number must not go on the person, where everyone who can open the tree would get it.
-interface Kept { phones: Record<string, string>, calls: Record<string, string>, asks: Ask[] }
+// Keep questions and familiar names in this browser only.
+interface Kept { calls: Record<string, string>, asks: Ask[] }
 // The main site and the previews show the same real family, so they share what has been entered.
 const KEY = testFamily ? storage + ':asks' : 'gene:asks'
-const empty = (): Kept => ({ phones: {}, calls: {}, asks: [] })
+const empty = (): Kept => ({ calls: {}, asks: [] })
 const kept = ref<Kept>((() => { try { return { ...empty(), ...JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(storage + ':asks') ?? '{}') } } catch { return empty() } })())
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(kept.value)) } catch { /* only for this visit */ } }
 
 export const first = (p: Person) => p.first_name || p.nickname || name(p)
-export const phoneOf = (id: string) => kept.value.phones[id] ?? ''
-export function setPhone(id: string, phone: string) { kept.value.phones[id] = phone; save() }
-export function forgetPhone(id: string) { delete kept.value.phones[id]; save() }
-/** Just the digits, with a + for another country, or '' when it can't be a phone number. */
-export function dialable(text: string) {
-  const digits = text.replace(/\D/g, '')
-  return digits.length < 7 || digits.length > 15 || /[a-z]/i.test(text) ? '' : (text.trim().startsWith('+') ? '+' : '') + digits
-}
-
 /** What was typed after "tell me the story of", however it was typed. */
 export const tidy = (text: string) => text.trim().replace(/\s+/g, ' ').replace(/^(please\s+)?(tell me\s+)?(about\s+)?(the story of\s+)?/i, '').replace(/[.?!\s]+$/, '')
 export const question = (ask: string) => 'Tell me the story of ' + ask + '.'
@@ -46,8 +37,6 @@ export function learnCall(p: Person, text: string) {
   const call = /^(?:(?:hi|hey|hello|dear)\s+)?([^,.!?\n]{1,24}),/i.exec(text.trim())?.[1].trim()
   if (call && !/^(hi|hey|hello|dear|please|ok|okay)$/i.test(call)) { kept.value.calls[p.id] = call; save() }
 }
-/** Opens the phone's own messages app with everything filled in. */
-export const smsUrl = (phone: string, text: string) => `sms:${phone}?&body=${encodeURIComponent(text)}`
 
 /** Questions worth asking, closest to home first. Nothing about a marriage that ended or a child who died. */
 export function ideas(p: Person, people: Person[], events: Event[], me: string): Idea[] {

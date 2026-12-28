@@ -1,10 +1,9 @@
 <script setup lang="ts">
-// Texting someone: a question, or an invite to a simple or full account. Write it, say which number, and the phone's
-// own messages app opens. From the Stories tab it goes straight to a question.
-import { computed, nextTick, onMounted, ref } from 'vue'
+// Prepare a question or invitation and let the sender choose how to share it.
+import { computed, onMounted, ref } from 'vue'
 import { useDataStore } from '../src/stores/data'
 import type { Person } from '../src/types/models'
-import { addAsk, addInvite, asksFor, dialable, dropAsk, first, forgetPhone, ideas, inviteText, invitesFor, learnCall, message, opening, phoneOf, setPhone, smsUrl, tidy, titleFrom, type Ask } from './asks'
+import { addAsk, addInvite, asksFor, dropAsk, first, ideas, inviteText, invitesFor, learnCall, message, opening, tidy, titleFrom, type Ask } from './asks'
 import { testFamily } from './mode'
 import { canInvite, canInviteFull, linkUrl, linksWork, type Scope } from './links'
 import { toldAbout } from './stories'
@@ -45,38 +44,30 @@ const own = ref<string>()
 const text = computed({ get: () => own.value ?? (kind.value !== 'answer' ? inviteText(props.person, kind.value) : props.again && !linksWork ? `No rush, but I’d still love to hear the story of ${ask.value}.` : message(props.person, ask.value, linksWork)), set: t => { own.value = t } })
 function pick(idea: string) { typed.value = idea; own.value = undefined }
 
-const step = ref<'choose' | 'write' | 'phone' | 'sent'>(props.choose ? 'choose' : 'write')
-const phone = ref(phoneOf(props.person.id))
-const entry = ref('')
+const step = ref<'choose' | 'write' | 'sent'>(props.choose ? 'choose' : 'write')
 const problem = ref('')
 const busy = ref(false)
 const link = ref('')
-const sms = ref('')
-const numberField = ref<HTMLInputElement>()
-function askNumber() {
-  entry.value = phone.value
+const outgoing = ref('')
+const copied = ref(false)
+const canShare = typeof navigator.share === 'function'
+async function share() {
+  if (!canShare) return
   problem.value = ''
-  step.value = 'phone'
-  nextTick(() => numberField.value?.focus())
+  try { await navigator.share({ text: outgoing.value }) }
+  catch (err) {
+    if (!(err instanceof DOMException && err.name === 'AbortError')) problem.value = 'Choose Share again or copy the message below.'
+  }
+}
+async function copy() {
+  try { await navigator.clipboard.writeText(outgoing.value); copied.value = true }
+  catch { problem.value = 'Select the message below and copy it manually.' }
 }
 function next() {
   problem.value = ''
   if (kind.value === 'answer' && !ask.value) return void (problem.value = 'Finish the question first.')
   if (!text.value.trim()) own.value = undefined
-  if (!testFamily && !phone.value) return askNumber()
   void send()
-}
-function useNumber() {
-  const number = dialable(entry.value)
-  if (!number) return void (problem.value = 'Check the number. It needs at least 7 digits.')
-  phone.value = entry.value.trim()
-  setPhone(props.person.id, phone.value)
-  void send()
-}
-function forget() {
-  forgetPhone(props.person.id)
-  phone.value = entry.value = ''
-  numberField.value?.focus()
 }
 async function send() {
   if (busy.value) return
@@ -99,18 +90,16 @@ async function send() {
     if (own.value && !props.again) learnCall(props.person, own.value)
   }
   step.value = 'sent'
-  // The made-up family has nobody to text, and its links only work in this browser.
   if (!testFamily) {
-    sms.value = smsUrl(dialable(phone.value), words)
-    location.href = sms.value
+    outgoing.value = words
+    if (canShare && navigator.userActivation?.isActive !== false) await share()
   }
 }
 const heading = ref<HTMLElement>()
 onMounted(() => heading.value?.focus({ preventScroll: true }))
 /** Steps back one thing. False means leaving is the next step. */
 function escape() {
-  if (step.value === 'phone') step.value = 'write'
-  else if (step.value === 'write' && props.choose) step.value = 'choose'
+  if (step.value === 'write' && props.choose) step.value = 'choose'
   else return false
   problem.value = ''
   return true
@@ -148,29 +137,24 @@ defineExpose({ escape })
       <p v-if="problem" class="as-problem" role="alert">{{ problem }}</p>
       <p v-if="!sendable" class="as-later"><b>This can’t be sent yet.</b> Inviting people by text is coming soon. You can already text them a question.</p>
       <div v-else class="as-go">
-        <button type="submit" class="pill accent" :disabled="busy"><i class="mdi mdi-message-outline" /> {{ busy ? 'One moment…' : 'Text it to ' + who }}</button>
-        <p v-if="phone">To {{ phone }} <button type="button" @click="askNumber">Change</button></p>
+        <button type="submit" class="pill accent" :disabled="busy"><i class="mdi mdi-message-outline" /> {{ busy ? 'One moment…' : 'Share with ' + who }}</button>
       </div>
     </form>
 
-    <form v-else-if="step === 'phone'" class="st-sheet" @submit.prevent="useNumber">
-      <h2>What’s {{ who }}’s number?</h2>
-      <label class="as-phone"><span class="sr-only">Phone number</span><input ref="numberField" v-model="entry" name="ask-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="555 555 0123" /></label>
-      <p class="as-note">It’s kept on this device so you’re only asked once. It isn’t added to the tree, so the family can’t see it.</p>
-      <p v-if="problem" class="as-problem" role="alert">{{ problem }}</p>
-      <div class="as-go">
-        <button type="submit" class="pill accent" :disabled="busy">Open Messages <i class="mdi mdi-arrow-right" /></button>
-        <button v-if="phone" type="button" class="pill" @click="forget">Forget this number</button>
-      </div>
-    </form>
 
     <div v-else class="st-sheet" role="status">
-      <h2>{{ testFamily && link ? kind === 'answer' ? who + ' has a link to answer' : who + '’s invite is ready' : 'Now press send in Messages' }}</h2>
-      <p class="as-note">{{ testFamily && link ? 'This is the made-up family, so nothing was texted.' + (kind === 'answer' ? ' Open the link yourself to answer as ' + who + '.' : kind === 'simple' ? ' Open the link yourself to see what ' + who + ' would.' : '') : link ? 'Send the message in Messages. The link is ready to use.' : 'When ' + who + ' texts back, come here and add the answer. It becomes ' + who + '’s story.' }}</p>
+      <h2>{{ testFamily ? 'Test link ready' : 'Share with ' + who }}</h2>
+      <p class="as-note" v-if="testFamily">This link works only in this browser. Nothing was sent.</p>
+      <template v-else>
+        <p class="as-note">Choose a recipient in your sharing app, or copy the message.</p>
+        <textarea class="as-text" aria-label="Message to share" :value="outgoing" readonly rows="5" @focus="($event.target as HTMLTextAreaElement).select()" />
+        <p v-if="problem" role="alert">{{ problem }}</p>
+      </template>
       <div class="as-go">
+        <button v-if="!testFamily && canShare" type="button" class="pill accent" @click="share">Share</button>
+        <button v-if="!testFamily" type="button" class="pill" @click="copy">{{ copied ? 'Copied' : 'Copy message' }}</button>
         <a v-if="testFamily && link && kind !== 'full'" class="pill accent" :href="link" target="_blank">Open {{ who }}’s link <i class="mdi mdi-arrow-right" /></a>
         <button type="button" class="pill" :class="{ accent: !link || kind === 'full' }" @click="emit('done')">Done</button>
-        <a v-if="sms" class="pill" :href="sms">Open Messages again</a>
       </div>
     </div>
   </div>

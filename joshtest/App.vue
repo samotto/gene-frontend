@@ -233,7 +233,7 @@ async function seeAdded(g: Group, person = g.person) {
   open(person)
   await nextTick()
   await nextTick()
-  if (g.kind === 'photos' || g.kind === 'papers') folder.value?.show('Files')
+  if (g.kind === 'photos' || g.kind === 'papers') folder.value?.showFiles()
 }
 // Coming back to a page left open checks for anything added meanwhile, unless something is being worked on.
 async function refresh() {

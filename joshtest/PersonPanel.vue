@@ -132,7 +132,7 @@ const timeline = computed<Moment[]>(() => {
 })
 
 // ---- The folder: tabs ----
-const tabs = ['Details', 'Stories', 'Files'] as const
+const tabs = ['Details', 'Stories'] as const
 const tab = ref<typeof tabs[number]>('Details')
 // Family sits beside the page on a wide screen and inside Details on a narrow one.
 const wideQuery = matchMedia('(min-width: 741px)')
@@ -217,7 +217,7 @@ watch(() => props.id, () => {
   const root = page.value
   if (!root) return
   root.scrollTop = 0
-  root.closest('.pf-in')?.querySelectorAll<HTMLElement>('.pf-rail, .pf-side, .timeline, .pf-files').forEach(el => { el.scrollTop = 0 })
+  root.closest('.pf-in')?.querySelectorAll<HTMLElement>('.pf-rail, .pf-side, .timeline').forEach(el => { el.scrollTop = 0 })
 }, { flush: 'post' })
 let filled = ''
 const before = ref('')
@@ -377,7 +377,12 @@ function escape() {
   else if (choosing.value) choosing.value = false
   else leave(editing.value ? 'reading' : 'close')
 }
-defineExpose({ escape, leave, readStory, show: (to: typeof tabs[number]) => { tab.value = to }, text })
+async function showFiles() {
+  tab.value = 'Details'
+  await nextTick()
+  page.value?.querySelector('.files')?.scrollIntoView({ block: 'nearest' })
+}
+defineExpose({ escape, leave, readStory, showFiles, show: (to: typeof tabs[number]) => { tab.value = to }, text })
 /** Opens the texting screen: straight to a question, or with the choice of what to send. */
 function text(how: { choose?: 'all' | 'invite', first?: string } = {}) { tab.value = 'Stories'; void nextTick(() => stories.value?.ask(how)) }
 /** The account someone already has from a texted invite, shown in place of "Invite". */
@@ -456,8 +461,6 @@ async function setPhoto(id: string) {
   if (!p) return
   await attempt(() => data.savePerson({ ...p, photo_id: id || undefined }))
 }
-// Details shows only the newest few; the Files tab has them all.
-const few = computed(() => { const list = [...ownFiles.value].reverse(); return { photos: list.filter(isImage).slice(0, 4), papers: list.filter(f => !isImage(f)).slice(0, 2) } })
 // The camera button offers a new upload or any picture already in their files.
 const choosing = ref(false)
 const theirs = ref<FileItem[]>([])
@@ -673,13 +676,7 @@ watch(relatedFiles, list => {
             </section>
 
             <div class="pf-side">
-              <section v-if="person && (canEdit || ownFiles.length)" class="pf-few">
-                <h3>Files <button v-if="canEdit" type="button" class="pill" @click="tab = 'Files'; files?.pick()"><i class="mdi mdi-plus" /> Add</button></h3>
-                <ul v-if="few.photos.length" class="few-photos"><li v-for="item in few.photos" :key="item.id"><EventFile :owner="person.id" :item="item" @open="files?.open(item.id)" /></li></ul>
-                <EventFile v-for="item in few.papers" :key="item.id" :owner="person.id" :item="item" @open="files?.open(item.id)" />
-                <p v-if="!ownFiles.length" class="empty">Nothing here yet.</p>
-                <button v-if="ownFiles.length > few.photos.length + few.papers.length" type="button" class="pf-more" @click="tab = 'Files'">See all {{ ownFiles.length }}</button>
-              </section>
+              <Files v-if="person" ref="files" :key="person.id" :person-id="person.id" :can-edit="canEdit" :photo-id="person.photo_id ? String(person.photo_id) : ''" :moments="moments" :links="fileLinks" @photo="setPhoto" @link="linkFile" />
               <div v-if="editing && person" class="pf-delete">
                 <button type="button" class="pill danger" :class="{ sure }" :disabled="saving" @click="sure ? remove() : (sure = true)"><i class="mdi mdi-trash-can-outline" /> {{ sure ? 'Yes, delete ' + name(person) + (lost ? ` and ${lost === 1 ? 'a story' : lost + ' stories'}` : '') : 'Delete person' }}</button>
               </div>
@@ -717,9 +714,6 @@ watch(relatedFiles, list => {
           </Teleport>
         </div>
 
-        <div v-if="person" v-show="tab === 'Files'" class="pf-files">
-          <Files ref="files" :key="person.id" :person-id="person.id" :can-edit="canEdit" :photo-id="person.photo_id ? String(person.photo_id) : ''" :moments="moments" :links="fileLinks" @photo="setPhoto" @link="linkFile" />
-        </div>
         <div v-if="person" v-show="tab === 'Stories'" class="pf-stories">
           <Stories :contributor="contributor" ref="stories" :key="person.id" v-model:reading="reading" v-model:dirty="storyDirty" :person="person" :can-edit="canEdit" :me="me" :shown="tab === 'Stories'" :moments="moments" :queue="queue"
             @open="emit('open', $event)" @back="tab = 'Details'" @home="leave('close')" @turn="emit('turn', $event)" @added="files?.added($event)" />
