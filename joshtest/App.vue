@@ -272,6 +272,8 @@ watch(() => data.persons, list => {
             <label>Password<input v-model="password" name="password" type="password" autocomplete="current-password" required /></label>
             <p v-if="message" role="alert">{{ message }}</p>
             <button class="pill accent" :disabled="busy">{{ busy ? 'Signing in…' : 'Sign in' }} <i class="mdi mdi-arrow-right" aria-hidden="true" /></button>
+            <a href="?signup">Create an account</a>
+            <a href="?forgot">Forgot password?</a>
           </form>
           <div v-else-if="state === 'error'" role="alert">
             <p>{{ message }}</p>

@@ -26,29 +26,20 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Build the original app for /dad/
-        run: |
-          npm run build -- --base=/dad/
-          mkdir -p site
-          mv dist site/dad
       - name: Build the redesign for the homepage
         run: npm run build:site
-      - name: Assemble the site
+      - name: Check published pages
         run: |
-          cp -R dist/site/. site/
-          # Addresses that don't exist as files: anything under /dad/ opens the original app;
-          # old links to the original app's pages are sent on to /dad/.
-          sed 's#<head>#<head><script>if(!location.pathname.startsWith("/dad/"))location.replace("/dad"+location.pathname+location.search+location.hash)</script>#' site/dad/index.html > site/404.html
-          grep -q 'location.replace("/dad"' site/404.html
-          test -s site/joshtest/index.html
-          test -s site/dad/index.html
-          test -s site/index.html
+          test -s dist/site/index.html
+          test -s dist/site/joshtest/index.html
+          test ! -e dist/site/dad
+          test ! -e dist/site/404.html
       - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/configure-pages@v5
       - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: dist/site
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
