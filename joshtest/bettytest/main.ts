@@ -1,6 +1,6 @@
 // The simple page for an older relative: what would you like to do, then one question per screen.
-// Published only with the josh preview, at /josh/bettytest/. It reads the signed-in family and changes nothing:
-// what is entered stays in this browser. /josh/bettytest/?test shows the made-up family instead.
+// Published only with the josh preview, at /josh/bettytest/. It saves stories and pictures to the signed-in family;
+// save.ts limits what it can change. /josh/bettytest/?test shows the made-up family, kept in this browser.
 import { isAxiosError } from 'axios'
 import '@fontsource-variable/dm-sans'
 import './style.css'
@@ -9,25 +9,24 @@ import { login, type AuthUser } from '../../src/api/auth'
 import { fetchAllData } from '../../src/api/data'
 import type { Event, Person } from '../../src/types/models'
 import { contentUrl } from '../files'
+import { matches } from '../kin'
+import { name } from '../names'
 import { installTestFamily } from '../demo/api'
 import { allStories, heading, type Told } from '../stories'
 import { around, questions, search, short, type Someone } from './family'
 import { canListen, listen } from './listen'
+import { savePicture, saveStory, type Work } from './save'
 
 const test = new URLSearchParams(location.search).has('test')
 if (test) installTestFamily()
-// Nothing but signing in may write to the API from here, whatever the code below does.
-http.interceptors.request.use(config => {
-  if ((config.method ?? 'get').toLowerCase() !== 'get' && config.url !== '/auth/login') throw new Error('This page only reads')
-  return config
-})
 // Whose page this is comes from the address: /bettytest/ looks for a Betty in the signed-in family.
 const wanted = test ? 'peggy' : /([a-z]+)test\/?(?:index\.html)?$/i.exec(location.pathname)?.[1]?.toLowerCase() ?? ''
 
 type Task = 'story' | 'photo' | 'read'
-interface Draft { id: number, kind: Task, step?: string, over?: boolean, who?: string[], text?: string, img?: string, q?: string, title?: string, by?: string, read?: string, date?: string }
-interface State { n: number, drafts: Draft[], cur: number | null, asked: boolean, me: string }
-const fresh = (): State => ({ n: 0, drafts: [], cur: null, asked: true, me: '' })
+/** `over` means it is saved to the family. `me` is who was using the page. */
+interface Draft extends Work { id: number, kind: Task, me?: string, step?: string, over?: boolean, who?: string[], q?: string, title?: string, asked?: boolean, read?: string }
+interface State { n: number, drafts: Draft[], cur: number | null, me: string }
+const fresh = (): State => ({ n: 0, drafts: [], cur: null, me: '' })
 
 const app = document.getElementById('app')!, file = document.getElementById('file') as HTMLInputElement
 const field = (id: string) => document.getElementById(id) as HTMLInputElement | null
@@ -51,23 +50,22 @@ const tasks: Record<Task, { tab: string, label: string, note: string, icon: stri
 const KEY = 'gene:josh:bettytest' + (test ? ':test' : '')
 let state = fresh()
 try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { /* start fresh */ }
-let full = false
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); full = false } catch { full = true } }
+// The first version of this page kept finished things in the browser only. Offer those again, to be saved for real.
+for (const d of state.drafts) if (d.over && !d.kept) { d.over = false; d.step = d.kind === 'photo' ? 'photo-who' : 'story-check' }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* no room: it stays in memory until saved */ } }
 const draft = () => state.drafts.find(d => d.id === state.cur)
 const worth = (d: Draft) => d.kind === 'story' ? d.text || d.who?.length : d.kind === 'photo' ? d.img : false
 
-let people: Person[] = [], events: Event[] = [], kin: Someone[] = [], told: Told[] = [], account = '', me: Person | undefined
+let people: Person[] = [], events: Event[] = [], kin: Someone[] = [], told: Told[] = [], canSave = false, busy = false, me: Person | undefined
 const myName = () => me ? short(me) : ''
 const someone = (id = ''): Someone => kin.find(p => p.id === id) ?? { id, name: id.replace(/^new:/, ''), rel: 'Not in Gene yet', kind: 'other', rank: 999 }
 const mine = (id?: string) => !!me && id === me.id
-const and = (a: string[]) => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]
 const cap = (t: string) => t.trim().replace(/(^|\s)\p{Ll}/gu, c => c.toUpperCase())
 const titled = (d: Draft) => d.title || (mine(d.who?.[0]) ? myName() : someone(d.who?.[0]).name)
 
-interface Readable { id: string, title: string, by: string, text: string, about?: string, photo?: { owner: string, id: string }, img?: string }
+interface Readable { id: string, title: string, by: string, text: string, about?: string, photo?: { owner: string, id: string } }
 const shelf = (): Readable[] => [
-  ...state.drafts.filter(d => d.over && d.kind === 'story').reverse().map(d => ({ id: 'mine-' + d.id, title: 'The story of ' + titled(d), by: 'You', text: d.text ?? '', about: d.who?.[0], img: d.img })),
-  ...told.map(({ story, owner }) => ({ id: story.id, title: heading(story), by: story.by ?? '', text: story.text, about: owner.id, photo: story.photos?.[0] ? { owner: owner.id, id: story.photos[0] } : undefined })),
+  ...told.map(({ story, owner }) => ({ id: story.id, title: heading(story), by: me && story.by === name(me) ? 'You' : story.by ?? '', text: story.text, about: owner.id, photo: story.photos?.[0] ? { owner: owner.id, id: story.photos[0] } : undefined })),
 ]
 
 // Moving around. Every screen has its own #name, so the device's own back button works too.
@@ -80,18 +78,40 @@ function go(step: string) {
   if (location.hash === '#' + step) draw(); else location.hash = step
 }
 function start(kind: Task, extra: Partial<Draft> = {}, step?: string) {
-  state.drafts = state.drafts.filter(worth)
-  state.drafts.push({ id: ++state.n, kind, ...extra })
+  state.drafts = state.drafts.filter(d => worth(d) && !d.over)
+  state.drafts.push({ id: ++state.n, kind, me: state.me, ...extra })
   state.cur = state.n
   typing = false
   go(step ?? { story: 'story-who', photo: 'photo-get', read: 'read-list' }[kind])
 }
-function finish() {
+/** Saves to the family, and says thank you only once that has worked. */
+async function finish() {
   const d = draft()!
-  d.over = true
-  d.date = new Date().toISOString()
-  if (d.by) state.asked = false
-  go(d.kind + '-done')
+  if (busy) return
+  if (!canSave) return nag('This Gene account can’t save. Your words are safe on this device.')
+  busy = true
+  const real = (d.who ?? []).filter(id => people.some(p => p.id === id)), owner = real[0] ?? me!.id, by = name(me!)
+  app.innerHTML = step(d, { cls: 'saving', h: 'Saving…' })
+  try {
+    if (d.kind === 'story') {
+      const title = titled(d)
+      // A story that names its teller belongs on their page too.
+      take(await saveStory(d, owner, { title, by, with: owner !== me!.id && title.includes(myName()) ? [me!.id] : [] }, save))
+    } else {
+      const also = (d.who ?? []).filter(id => id !== '?' && id !== owner).map(id => mine(id) ? by : someone(id).name)
+      const note = [d.text?.trim(), also.length ? 'Also in it: ' + also.join(', ') + '.' : '', d.who?.includes('?') ? myName() + ' doesn’t know who this is.' : '', 'Added by ' + by + '.'].filter(Boolean).join('\n')
+      await savePicture(d, owner, 'Picture from ' + myName() + '.jpg', note, save)
+    }
+    d.over = true
+    busy = false
+    go(d.kind + '-done')
+  } catch (err) {
+    busy = false
+    save()
+    draw()
+    const status = isAxiosError(err) ? err.response?.status : 0
+    nag(status === 401 ? 'Gene needs someone to sign in again. Your words are safe on this device.' : status === 403 ? 'This Gene account can’t save. Your words are safe on this device.' : 'It didn’t save. Your words are safe here. Please try again.')
+  }
 }
 const box = () => app.querySelector<HTMLElement>('.q')
 function redraw() { const y = box()?.scrollTop ?? 0; draw(true); if (box()) box()!.scrollTop = y }
@@ -125,28 +145,27 @@ const words = (d: Draft) => typing ? `<textarea id="text" aria-label="Your words
   : `<p class="words">${esc(d.text)}</p><div class="or" style="margin-top:26px">${canListen() ? btn('talk', 'Say some more', '', icon.mic) : ''}${btn('type', 'Fix the words')}${speaks ? btn('aloud', 'Read it to me', '', icon.ear) : ''}</div>`
 const touch = matchMedia('(pointer:coarse)').matches
 const getPicture = () => `<div class="many">${touch ? btn('camera', 'Take a picture', 'blue', icon.cam) + btn('choose', 'Use one I have', '', icon.photo) : btn('choose', 'Choose a picture', 'blue', icon.photo)}</div>`
-const practice = () => full ? 'This is a practice page, and this device has no room left to keep it.' : 'This is a practice page, so it’s only kept on this device for now.'
 const change = (to: string) => `<p style="margin-top:12px"><button class="plain" data-do="go:${to}">I need to change something</button></p>`
 
-// A relative's question, asked by whoever is signed in. It is about the first spouse, or about growing up.
+// One question to start from, until she has answered it: how she met her spouse, or where she grew up.
 const waiting = () => {
   const p = kin.find(p => p.kind === 'spouse') ?? kin[0]
   const [q, title] = questions(p, myName())[0]
-  return { who: [p.id], q, title, by: account }
+  return { who: [p.id], q, title, asked: true }
 }
-const showAsk = () => state.asked && !!account && account.toLowerCase() !== myName().toLowerCase()
+const showAsk = () => !told.some(t => t.story.by === name(me!) && t.story.title === waiting().title)
 
 const screens: Record<string, (d: Draft) => string> = {
   home() {
-    const open = state.drafts.filter(d => !d.over && worth(d)).pop()
+    const open = state.drafts.filter(d => !d.over && d.me === state.me && worth(d)).pop()
     const ask = (act: string, a: string, b: string) => `<button class="wait" data-do="${act}"><span>${a}<b>${b}</b></span><span class="go">${icon.right}</span></button>`
     const about = open && (open.kind === 'photo' ? 'adding your picture' : mine(open.who?.[0]) ? 'your story about yourself' : 'your story about ' + someone(open.who?.[0]).name)
-    const top = open ? ask('resume:' + open.id, 'You stopped partway.', esc('Finish ' + about)) : showAsk() ? ask('answer', esc(account) + ' has a question:', esc(waiting().q)) : ''
+    const top = open ? ask('resume:' + open.id, 'You stopped partway.', esc('Finish ' + about)) : showAsk() ? ask('answer', 'A question for you:', esc(waiting().q)) : ''
     const none = !shelf().length
     return `<main class="home"><div class="hi"><p>Hello, ${esc(myName())}.</p><h1 tabindex="-1">What would you like to do?</h1></div>${top}<div class="stack">${(Object.keys(tasks) as Task[]).map(k => {
       const t = tasks[k], note = k === 'read' && none ? 'Nobody has told one yet.' : t.note
       return `<button class="f" data-do="start:${k}" aria-label="${t.label}. ${note}"><span class="tab">${t.icon}${t.tab}${swoop}</span><span class="face"><span><b>${t.label}</b><small>${note}</small></span><span class="go">${icon.right}</span></span></button>`
-    }).join('')}</div><p class="mock">Practice page. What you add stays on this device and isn’t in Gene yet. <button data-do="reset">Start over</button></p></main>`
+    }).join('')}</div><p class="mock">${test ? 'A made-up family. Nothing here is real.' : `What you add is saved for the family, from ${esc(myName())}.`} <button data-do="go:hello-who">Not ${esc(myName())}?</button></p></main>`
   },
   hello: () => alone({ h: `Hello. Is this ${esc(myName())}?`, body: `<div class="many">${btn('yes', `Yes, I’m ${esc(myName())}`, 'blue')}${btn('go:hello-who', 'No')}</div>` }),
   'hello-who': () => alone({ h: 'Who is using this page?', lead: 'Type your name.', body: `<label for="who">Name<input type="text" id="who" value="${esc(find)}" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><ul class="ppl" id="mes" style="margin-top:18px">${mes()}</ul>` }),
@@ -154,13 +173,13 @@ const screens: Record<string, (d: Draft) => string> = {
   'story-who': d => step(d, { h: 'Who is your story about?', lead: 'Tap one person.', body: pickFrom(d.who ?? []), bar: back('home') + next('whoNext', d.who?.length) }),
   'story-tell'(d) {
     const p = someone(d.who?.[0])
-    return step(d, { h: esc(d.q || (p.kind === 'self' ? 'What would you like to tell us?' : `What would you like to say about ${p.name}?`)), lead: d.by ? `${esc(d.by)} asked you this.` : typing ? '' : 'Take as long as you like. You can fix it after.',
-      body: talkBox(d, d.by || d.q && questions(p, myName()).length < 2 ? '' : btn('idea', d.q ? 'Ask me another' : 'Ask me a question')), bar: back(d.by ? 'home' : 'story-who') + (typing || !canListen() || d.text ? next('textNext', d.text?.trim()) : '') })
+    return step(d, { h: esc(d.q || (p.kind === 'self' ? 'What would you like to tell us?' : `What would you like to say about ${p.name}?`)), lead: typing ? '' : 'Take as long as you like. You can fix it after.',
+      body: talkBox(d, d.asked || d.q && questions(p, myName()).length < 2 ? '' : btn('idea', d.q ? 'Ask me another' : 'Ask me a question')), bar: back(d.asked ? 'home' : 'story-who') + (typing || !canListen() || d.text ? next('textNext', d.text?.trim()) : '') })
   },
   'story-check': d => step(d, { h: 'Here is your story. Is it right?', body: words(d), bar: back('story-tell') + next('textKeep:story-picture', d.text?.trim(), 'Keep it') }),
   'story-picture': d => step(d, d.img ? { h: 'Is this the right picture?', body: `<img class="shot" src="${esc(d.img)}" alt="The picture you chose">`, bar: btn('noimg', 'Try another') + next('finish', 1, 'Yes') }
     : { h: 'Do you have a picture to go with it?', body: getPicture() + `<div class="many" style="margin-top:14px">${btn('finish', 'No, that’s all', 'line')}</div>`, bar: back('story-check') }),
-  'story-done': d => step(d, { h: `Thank you, ${esc(myName())}. That’s a good one.`, lead: practice(),
+  'story-done': d => step(d, { h: `Thank you, ${esc(myName())}. Your story is saved.`, lead: 'Your family can read it now.',
     body: `<div class="card ${d.img ? 'pic' : ''}">${d.img ? `<img src="${esc(d.img)}" alt="">` : ''}<div><b>The story of ${esc(titled(d))}</b><p>${esc(d.text)}</p></div></div>` + change('story-check'), bar: btn('go:home', 'I’m finished') + btn('start:story', 'Tell another', 'blue') }),
 
   'photo-get': d => step(d, { h: d.img ? 'Can you see it clearly?' : 'Let’s get your picture.', lead: d.img ? '' : 'For a letter or an old photo, lay it flat near a window.',
@@ -172,14 +191,14 @@ const screens: Record<string, (d: Draft) => string> = {
   'photo-say': d => step(d, { h: 'Is there anything to tell about it?', lead: typing ? '' : 'Where it was, or why you kept it.', body: talkBox(d, btn('finish', 'No, that’s all')), bar: back('photo-who') + (typing || d.text ? next('textNext', d.text?.trim()) : '') }),
   'photo-check': d => step(d, { h: 'Is this right?', body: words(d), bar: back('photo-say') + next('textKeep', d.text?.trim(), 'Keep it') }),
   'photo-done'(d) {
-    const w = (d.who ?? []).filter(id => id !== '?').map(id => mine(id) ? 'you' : someone(id).name)
-    return step(d, { h: `Thank you, ${esc(myName())}. We have your picture.`, lead: (w.length ? `It goes with ${esc(and(w))}. ` : 'The family can help work out who it is. ') + practice(),
+    const w = d.kept?.owner
+    return step(d, { h: `Thank you, ${esc(myName())}. Your picture is saved.`, lead: mine(w) ? 'It’s on your own page.' : `It’s on ${esc(someone(w).name)}’s page.`,
       body: `<div class="card pic"><img src="${esc(d.img)}" alt="Your picture">${d.text ? `<div><p style="margin:0">${esc(d.text)}</p></div>` : ''}</div>` + change('photo-who'), bar: btn('go:home', 'I’m finished') + btn('start:photo', 'Add another', 'blue') })
   },
 
   'read-list'(d) {
     const all = shelf()
-    return all.length ? step(d, { h: 'Which story would you like?', body: `<ul class="shelf">${all.map(s => `<li><button class="${s.photo || s.img ? 'pic' : ''}" data-do="open:${esc(s.id)}">${picture(s)}<b>${esc(s.title)}</b><small>${s.by ? 'Told by ' + esc(s.by === 'You' ? 'you' : s.by) : 'A family story'}</small></button></li>`).join('')}</ul>`, bar: back('home') })
+    return all.length ? step(d, { h: 'Which story would you like?', body: `<ul class="shelf">${all.map(s => `<li><button class="${s.photo ? 'pic' : ''}" data-do="open:${esc(s.id)}">${picture(s)}<b>${esc(s.title)}</b><small>${s.by ? 'Told by ' + esc(s.by === 'You' ? 'you' : s.by) : 'A family story'}</small></button></li>`).join('')}</ul>`, bar: back('home') })
       : step(d, { h: 'Nobody has told a story yet.', lead: 'You could be the first. It can be a small one.', body: `<div class="many">${btn('start:story', 'Tell a story', 'blue', icon.story)}</div>`, bar: back('home') })
   },
   'read-one'(d) {
@@ -187,11 +206,11 @@ const screens: Record<string, (d: Draft) => string> = {
     if (!s) return screens['read-list'](d)
     const p = someone(s.about)
     return step(d, { h: esc(s.title), lead: s.by ? 'Told by ' + esc(s.by === 'You' ? 'you' : s.by) : '',
-      body: `${s.photo || s.img ? `<div class="big">${picture(s)}</div>` : ''}<p class="words">${esc(s.text)}</p>${speaks ? `<div class="or" style="margin-top:24px">${btn('aloud', 'Read it to me', '', icon.ear)}</div>` : ''}<div class="mind"><b>Does it remind you of something?</b>${btn('remind:' + (s.about ?? ''), mine(s.about) ? 'Tell another story' : 'Tell a story about ' + esc(p.name), 'blue')}</div>`,
+      body: `${s.photo ? `<div class="big">${picture(s)}</div>` : ''}<p class="words">${esc(s.text)}</p>${speaks ? `<div class="or" style="margin-top:24px">${btn('aloud', 'Read it to me', '', icon.ear)}</div>` : ''}<div class="mind"><b>Does it remind you of something?</b>${btn('remind:' + (s.about ?? ''), mine(s.about) ? 'Tell another story' : 'Tell a story about ' + esc(p.name), 'blue')}</div>`,
       bar: btn('go:read-list', 'All stories', '', icon.left) + (all.length > 1 ? next('open:' + all[(i + 1) % all.length].id, 1) : '') })
   },
 }
-const picture = (s: Readable) => s.img ? `<span class="ph" style="background-image:url(${esc(s.img)})"></span>` : s.photo ? `<span class="ph" data-face="${esc(s.photo.owner)}/${esc(s.photo.id)}"></span>` : ''
+const picture = (s: Readable) => s.photo ? `<span class="ph" data-face="${esc(s.photo.owner)}/${esc(s.photo.id)}"></span>` : ''
 const mes = () => search(find, people.filter(p => !p.dod).map((p): Someone => ({ id: p.id, name: [short(p), p.last_name].filter(Boolean).join(' '), rel: p.dob ? 'Born ' + p.dob.slice(0, 4) : '', kind: 'other', person: p, rank: 0 })), people)
   .slice(0, 12).map(p => row(p, false)).join('')
 
@@ -233,29 +252,41 @@ function aloud(text: string) {
   speechSynthesis.speak(u)
 }
 
+function take(data: { persons: Person[], events: Event[] }) {
+  people = data.persons; events = data.events
+  told = allStories(people)
+  const now = people.find(p => p.id === me?.id)
+  if (now) be(now)
+}
 function be(p: Person) {
   me = p
   kin = around(p, people, events)
 }
 const acts: Record<string, (arg: string) => void> = {
-  go, start: k => start(k as Task), finish, talk, done: () => void doneTalking(),
+  go, start: k => start(k as Task), finish: () => void finish(), talk, done: () => void doneTalking(),
   yes() { state.me = me!.id; go('home') },
   resume(id) { state.cur = Number(id); typing = false; go(draft()!.step ?? 'home') },
   answer: () => start('story', waiting(), 'story-tell'),
-  reset() { const keep = state.me; state = { ...fresh(), me: keep }; go('home'); if (location.hash === '#home') draw() },
   other() { other = true; draw(true); field('find')!.focus() },
   fewer() { other = false; find = ''; draw(true) },
   whoNext() { const d = draft()!; if (!d.who?.length) return nag('Tap a person first.'); go(d.kind === 'photo' ? 'photo-say' : 'story-tell') },
   idea() { const d = draft()!, qs = questions(someone(d.who?.[0]), myName()), i = (qs.findIndex(q => q[0] === d.q) + 1) % qs.length; [d.q, d.title] = qs[i]; save(); draw(true) },
   type() { typing = true; draw(true); const t = field('text')!; t.focus(); t.setSelectionRange(t.value.length, t.value.length) },
   textNext() { const d = draft()!; if (!d.text?.trim()) return nag('Say or type a few words first.'); typing = false; go(d.kind + '-check') },
-  textKeep(to) { if (!draft()!.text?.trim()) return nag('Say or type a few words first.'); typing = false; if (to) go(to); else finish() },
+  textKeep(to) { if (!draft()!.text?.trim()) return nag('Say or type a few words first.'); typing = false; if (to) go(to); else void finish() },
   aloud() { const d = draft()!; aloud(d.kind === 'read' ? shelf().find(s => s.id === d.read)?.text ?? '' : d.text ?? '') },
   camera() { file.setAttribute('capture', 'environment'); file.click() },
   choose() { file.removeAttribute('capture'); file.click() },
-  noimg() { draft()!.img = ''; save(); draw() },
+  noimg() { swap(draft()!, ''); draw() },
   open(id) { draft()!.read = id; go('read-one') },
   remind(id) { start('story', id ? { who: [id] } : {}, id ? 'story-tell' : undefined) },
+}
+/** A different picture. One already saved is taken back once its replacement is in. */
+function swap(d: Draft, img: string) {
+  if (d.photo) (d.stale ??= []).push(d.photo)
+  d.photo = undefined
+  d.img = img
+  save()
 }
 const keep = () => { const d = draft(), t = field('text'); if (d && t) { d.text = t.value; save() } }
 app.addEventListener('click', e => {
@@ -268,11 +299,14 @@ app.addEventListener('click', e => {
   }
   const id = b.dataset.pick
   if (!id) return
-  if (location.hash === '#hello-who') { be(people.find(p => p.id === id)!); state = { ...fresh(), me: id }; return go('home') }
-  const d = draft()!, w = d.who ?? []
+  // Shown whenever nobody has been chosen, whatever the address says.
+  if (shown === 'hello-who') { be(people.find(p => p.id === id)!); state.me = id; state.cur = null; return go('home') }
+  const d = draft()
+  if (!d) return
+  const w = d.who ?? []
   msg = ''
   if (d.kind === 'photo') d.who = id === '?' ? (w.includes('?') ? [] : ['?']) : w.includes(id) ? w.filter(x => x !== id) : [...w.filter(x => x !== '?'), id]
-  else { if (w[0] !== id) d.q = d.title = d.by = ''; d.who = [id] }
+  else { if (w[0] !== id) { d.q = d.title = ''; d.asked = false }; d.who = [id] }
   other = false; find = ''
   save()
   redraw()
@@ -298,15 +332,16 @@ file.addEventListener('change', async () => {
     const i = new Image()
     i.src = url
     await i.decode()
-    const k = Math.min(1, 1000 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas')
+    const k = Math.min(1, 1800 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas')
     c.width = i.naturalWidth * k; c.height = i.naturalHeight * k
     c.getContext('2d')!.drawImage(i, 0, 0, c.width, c.height)
-    d.img = c.toDataURL('image/jpeg', .8)
-    save(); draw()
+    swap(d, c.toDataURL('image/jpeg', .82))
+    draw()
   } catch { nag('That one wouldn’t open. Please try another.') } finally { URL.revokeObjectURL(url) }
 })
 
 function draw(still = false) {
+  if (busy) return
   ear?.drop(); ear = undefined
   if (speaks) speechSynthesis.cancel()
   if (!people.length) return
@@ -346,17 +381,16 @@ async function load(again = false) {
   wait('One moment…')
   try {
     const [profile, data] = await Promise.all([http.get<AuthUser>('/users/me'), fetchAllData()])
-    account = profile.data.name.trim().split(/\s+/)[0] ?? ''
-    people = data.persons; events = data.events
+    canSave = ['Owner', 'Admin'].includes(profile.data.role)
+    take(data)
   } catch (err) {
     const status = isAxiosError(err) ? err.response?.status : 0
     if (status === 401 || status === 400) return signIn(again ? 'Allow cookies for Gene, then sign in again.' : '')
     return wait(status === 403 ? 'This account doesn’t have family access.' : 'Couldn’t load your family.', `<div class="many">${btn('reload', 'Try again', 'blue')}</div>`, status === 403 ? '' : 'Check your connection and try again.')
   }
   if (!people.length) return wait('There’s nobody in this family yet.')
-  told = allStories(people)
-  const called = (p: Person) => [p.nickname, p.first_name].join(' ').toLowerCase().split(/\s+/).includes(wanted)
-  const it = people.find(p => p.id === state.me) ?? people.find(p => !p.dod && called(p)) ?? people.find(called)
+  const called = people.filter(p => !p.dod && wanted && matches(wanted, p, people) === 2)
+  const it = people.find(p => p.id === state.me) ?? called.find(p => short(p).toLowerCase() === wanted) ?? called[0]
   if (it) be(it)
   if (!people.some(p => p.id === state.me)) state.me = ''
   draw()
