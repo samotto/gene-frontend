@@ -3,7 +3,6 @@ import DateInline from './DateInline.vue'
 import { lifeDates } from './timeline'
 import { parseDate } from './dateInput'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { eventIcons } from './eventIcons'
 import { noteFiles, stamp } from './added'
 import { useDataStore } from '../src/stores/data'
 import type { Event, Person } from '../src/types/models'
@@ -18,6 +17,8 @@ import { handOn } from './handOn'
 import Inline from './Inline.vue'
 import Pick from './Pick.vue'
 import PersonPick from './PersonPick.vue'
+import EventPick from './EventPick.vue'
+import { calledOf, choiceOf, emojiOf, iconOf, type Choice } from './eventTypes'
 import PlaceField from './PlaceField.vue'
 import { hideNote, showNote } from './hover'
 import { name, fullName, birthName } from './names'
@@ -79,7 +80,7 @@ const family = computed(() => {
     }),
     partners: partners.map((who): Kin => {
       const wed = between('Marriage', who), split = between('Divorce', who)
-      return { who, kind: 'marriage', wed, split, detail: 'Married' + when(wed) + (split ? ' · divorced' + when(split) : '') }
+      return { who, kind: 'marriage', wed, split, detail: (wed && choiceOf(wed.e).called || 'Married') + when(wed) + (split ? ' · divorced' + when(split) : '') }
     }),
     siblings: siblings.map((who): Kin => ({ who, detail: parents.every(({ slot, who: parent }) => who[slot] === parent.id) ? '' : 'Half-sibling' })),
     children: children.map(({ who, slots }): Kin => {
@@ -97,20 +98,21 @@ const family = computed(() => {
 // While editing, empty groups come last so someone can be added to them without moving the others.
 const groups = computed(() => [...family.value.filter(group => group.rows.length), ...(editing.value ? family.value.filter(group => !group.rows.length) : [])])
 
-const verbs: Record<string, string> = { Marriage: 'Married', Divorce: 'Divorced from' }
-const linking = (e: Event) => ['Marriage', 'Divorce', 'Adopted By'].includes(e.type ?? '')
-const verb = (e: Event) => e.type === 'Adopted By' ? (e.pId === props.id ? 'Adopted by' : 'Adopted') : verbs[e.type ?? ''] ?? (e.type || e.category || 'Event')
+// Two people's events read as a sentence, unless the family has its own word for it: "Married Omar", but "Nikah · with Omar".
+const verbs: Record<string, string> = { Marriage: 'Married', Divorce: 'Divorced from', Engagement: 'Engaged to', Separation: 'Separated from' }
+const linking = (e: Event) => (e.type === 'Adopted By' || !!verbs[e.type ?? '']) && !choiceOf(e).called
+const verb = (e: Event) => !linking(e) ? calledOf(e) || e.category || 'Event' : e.type === 'Adopted By' ? (e.pId === props.id ? 'Adopted by' : 'Adopted') : verbs[e.type!]
 const partner = (e: Event) => find(e.pId === props.id ? e.oId : e.pId)
 function headline(e: Event) {
   const other = partner(e), who = other ? name(other) : ''
-  return linking(e) ? verb(e) + ' ' + who : verb(e) + (who ? ' · with ' + who : '')
+  if (linking(e)) return who ? verb(e) + ' ' + who : verb(e).replace(/ (to|from|by)$/, '')
+  return verb(e) + (who ? ' · with ' + who : '')
 }
 const place = (e: Event) => placeLabel(data.locations.find(l => l.id === e.locId))
 const mine = computed(() => data.events.filter(e => e.pId === props.id || e.oId === props.id))
 /** An event being edited. `at` is its recorded date; `when` and `place` are the words typed; `spot` holds its row still while it is open. */
 interface Draft { id: string, base: string, at: string, spot: string, e: Event, when: string, place: string }
-interface Moment { key: string, links: string[], date: string, sort: string, icon: string, title: string, where: string, note: string, draft?: Draft }
-const icon = (e: Event) => eventIcons[e.type ?? ''] ?? 'mdi-calendar-blank-outline'
+interface Moment { key: string, links: string[], date: string, sort: string, icon: string, emoji: string, title: string, where: string, note: string, draft?: Draft }
 // A birth or death event also answers to the name its plain date had before the event was added.
 const linkKeys = (e: Event) => [e.id, ...(e.type === 'Birth' && e.pId ? [bornKey(e.pId)] : []), ...(e.type === 'Death' && e.pId ? [diedKey(e.pId)] : [])]
 const timeline = computed<Moment[]>(() => {
@@ -118,12 +120,12 @@ const timeline = computed<Moment[]>(() => {
   if (!p) return []
   // Drafts keep their place in the list while a date is being typed.
   const items: Moment[] = editing.value
-    ? drafts.value.map(d => { const date = stored(d.when, d.at) ?? ''; return { key: d.id, links: linkKeys(d.e), date, sort: active.value === d.id ? d.spot : date, icon: icon(d.e), title: headline(d.e), where: d.place, note: d.e.note ?? '', draft: d } })
-    : mine.value.map(e => ({ key: e.id, links: linkKeys(e), date: e.date ?? '', sort: e.date ?? '', icon: icon(e), title: headline(e), where: place(e), note: e.note ?? '' }))
+    ? drafts.value.map(d => { const date = stored(d.when, d.at) ?? ''; return { key: d.id, links: linkKeys(d.e), date, sort: active.value === d.id ? d.spot : date, icon: iconOf(d.e), emoji: emojiOf(d.e), title: headline(d.e), where: d.place, note: d.e.note ?? '', draft: d } })
+    : mine.value.map(e => ({ key: e.id, links: linkKeys(e), date: e.date ?? '', sort: e.date ?? '', icon: iconOf(e), emoji: emojiOf(e), title: headline(e), where: place(e), note: e.note ?? '' }))
   const has = (type: string) => (editing.value ? drafts.value.map(d => d.e) : mine.value).some(e => e.type === type && e.pId === p.id)
   const [dob, dod] = editing.value ? [stored(form.dob, p.dob), stored(form.dod, p.dod)] : [p.dob, p.dod]
-  if (dob && !has('Birth')) items.push({ key: 'born', links: [bornKey(p.id)], date: dob, sort: dob, icon: eventIcons.Birth, title: 'Born', where: '', note: '' })
-  if (dod && !has('Death')) items.push({ key: 'died', links: [diedKey(p.id)], date: dod, sort: dod, icon: eventIcons.Death, title: 'Died', where: '', note: '' })
+  if (dob && !has('Birth')) items.push({ key: 'born', links: [bornKey(p.id)], date: dob, sort: dob, icon: iconOf({ id: '', type: 'Birth' }), emoji: '', title: 'Born', where: '', note: '' })
+  if (dod && !has('Death')) items.push({ key: 'died', links: [diedKey(p.id)], date: dod, sort: dod, icon: iconOf({ id: '', type: 'Death' }), emoji: '', title: 'Died', where: '', note: '' })
   return items.sort((a, b) => (a.sort || '9999').localeCompare(b.sort || '9999'))
 })
 
@@ -259,7 +261,10 @@ function openMoment(key: string, part?: string) {
   nextTick(() => {
     const row = page.value?.querySelector('.moment.open')
     row?.scrollIntoView({ block: 'nearest' })
-    row?.querySelector<HTMLElement>(`[data-name="event-${part ?? 'date'}"], [name="event-${part ?? 'date'}"]`)?.focus()
+    const field = row?.querySelector<HTMLElement>(`[data-name="event-${part ?? 'date'}"], [name="event-${part ?? 'date'}"]`)
+    field?.focus()
+    // A new event starts with the question of what it is.
+    if (part === 'type') field?.click()
   })
 }
 const partOf = (event: MouseEvent) => (event.target as HTMLElement).closest<HTMLElement>('[data-part]')?.dataset.part
@@ -492,8 +497,12 @@ async function remove() {
 }
 function cancel() { if (props.id) finish(); else emit('close') }
 
-const types = ['Adopted By', 'Baptism', 'Birth', 'Citizenship', 'Confirmation', 'Death', 'Marriage', 'Divorce', 'Employment', 'Enlist', 'Funeral', 'Graduation', 'Move', 'Retirement']
-const typeOptions = (e: Event): [string, string][] => [...(e.type ? [] : [['', 'What happened?'] as [string, string]]), ...[...new Set([...types, ...(e.type ? [e.type] : [])])].map(t => [t, t] as [string, string])]
+function setType(e: Event, choice: Choice) {
+  delete e.called
+  delete e.emoji
+  delete e.quiet
+  Object.assign(e, choice)
+}
 const age = computed(() => {
   const dob = stored(form.dob, person.value?.dob) ?? '', dod = stored(form.dod, person.value?.dod) ?? ''
   const n = ageAt(dob, dod)
@@ -621,9 +630,10 @@ watch(relatedFiles, list => {
                 <li v-for="item in timeline" :key="item.key">
                   <div v-if="item.draft && active === item.key" class="moment open">
                     <time>{{ year(item.date) || '—' }}</time>
-                    <i class="mdi" :class="item.icon" aria-hidden="true" />
+                    <i v-if="item.emoji" class="emoji" aria-hidden="true">{{ item.emoji }}</i><i v-else class="mdi" :class="item.icon" aria-hidden="true" />
                     <span>
-                      <strong><Pick v-model="item.draft.e.type!" name="event-type" aria-label="What happened" :label="item.draft.e.type ? verb(item.draft.e) : 'What happened?'" :blank="!item.draft.e.type" :options="typeOptions(item.draft.e)" />{{ linking(item.draft.e) ? ' ' : ' · ' }}<PersonPick
+                      <strong><EventPick class="ed pick" :class="{ blank: !item.draft.e.type }" name="event-type" :model-value="choiceOf(item.draft.e)" :events="[...data.events, ...drafts.map(d => d.e)]"
+                        @update:model-value="setType(item.draft.e, $event)">{{ item.draft.e.type ? verb(item.draft.e) : 'What happened?' }}</EventPick>{{ linking(item.draft.e) ? ' ' : ' · ' }}<PersonPick
                         class="ed pick" :class="{ blank: !partner(item.draft.e) }" name="event-who" :near="person" :except="[person.id]" none="Nobody else"
                         :model-value="partner(item.draft.e)?.id ?? ''" @update:model-value="setPartner(item.draft.e, $event)">{{ (linking(item.draft.e) ? '' : 'with ') + (partner(item.draft.e) ? name(partner(item.draft.e)!) : 'someone?') }}</PersonPick></strong>
                       <small><span class="date"><DateInline v-model="item.draft.when" name="event-date" label="Date" /></span> · <PlaceField v-model="item.draft.place" :places="data.locations" /></small>
@@ -633,7 +643,7 @@ watch(relatedFiles, list => {
                   </div>
                   <component v-else :is="editing ? 'button' : 'div'" :type="editing ? 'button' : undefined" class="moment" @click="editing && openMoment(item.key, partOf($event))">
                     <time data-part="date">{{ year(item.date) || '—' }}</time>
-                    <i class="mdi" :class="item.icon" aria-hidden="true" />
+                    <i v-if="item.emoji" class="emoji" aria-hidden="true">{{ item.emoji }}</i><i v-else class="mdi" :class="item.icon" aria-hidden="true" />
                     <span><strong>{{ item.title }}</strong>
                       <small v-if="item.where || (pretty(item.date) && pretty(item.date) !== year(item.date))"><span v-if="pretty(item.date) !== year(item.date)" class="date">{{ pretty(item.date) }}</span>{{ item.where && pretty(item.date) !== year(item.date) ? ' · ' : '' }}{{ item.where }}</small>
                       <small v-if="item.note" class="why" data-part="note">{{ item.note }}</small>
@@ -678,7 +688,7 @@ watch(relatedFiles, list => {
                     <Avatar :person="row.who" />
                     <span>
                       <strong>{{ name(row.who) }}</strong>
-                      <small v-if="row.kind === 'marriage' && row.wed">Married <DateInline v-model="row.wed.when" name="wed-date" label="Married" /> · <Pick
+                      <small v-if="row.kind === 'marriage' && row.wed">{{ choiceOf(row.wed.e).called || 'Married' }} <DateInline v-model="row.wed.when" name="wed-date" label="Married" /> · <Pick
                         :model-value="row.split ? 'yes' : ''" name="split" aria-label="Divorced" :label="row.split ? 'divorced' : 'divorced?'" :blank="!row.split" :options="[['', 'Not divorced'], ['yes', 'Divorced']]" @update:model-value="setSplit(row, !!$event)" />
                         <template v-if="row.split">{{ ' ' }}<DateInline v-model="row.split.when" name="split-date" label="Divorced" /></template></small>
                       <small v-else><template v-if="row.kind === 'child'">{{ year(row.who.dob) ? 'b. ' + year(row.who.dob) + ' · ' : '' }}</template><Pick

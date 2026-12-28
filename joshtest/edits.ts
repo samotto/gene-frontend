@@ -3,6 +3,7 @@ import { isAxiosError } from 'axios'
 import { useDataStore } from '../src/stores/data'
 import type { Event, Person } from '../src/types/models'
 import { stamp } from './added'
+import type { Choice } from './eventTypes'
 import { name } from './names'
 
 export type Link = 'parent' | 'child' | 'spouse' | 'sibling'
@@ -14,7 +15,7 @@ export const otherSlot = (slot: Slot): Slot => slot === 'dadId' ? 'momId' : 'dad
 export interface LinkForm {
   first: string, last: string, maiden: string, born: string, died: string
   /** Other life events for a new person: a baptism, a graduation, a move… */
-  events?: { type: string, date: string }[]
+  events?: (Choice & { date: string })[]
   /** Parent slot being filled (parent and child links). */
   slot: Slot
   /** The child's other parent, when adding a child. */
@@ -118,7 +119,7 @@ export function useEdits() {
     if (fresh && form.maiden.trim() && form.maiden.trim().toLowerCase() !== form.last.trim().toLowerCase()) person.maiden_name = form.maiden.trim()
     if (fresh && form.born) person.dob = form.born
     if (fresh && form.died) person.dod = form.died
-    const event = async (undo: (step: () => Promise<unknown>) => void, fields: { type: string, pId: string, oId: string, date?: string }) => {
+    const event = async (undo: (step: () => Promise<unknown>) => void, fields: Choice & { pId: string, oId: string, date?: string }) => {
       const id = crypto.randomUUID()
       await data.saveEvent({ id, ...fields, date: fields.date ?? '', ...stamp(id) })
       undo(() => data.deleteEvent(id))
@@ -135,7 +136,7 @@ export function useEdits() {
       if (fresh) {
         await data.savePerson({ ...person, ...stamp(person.id) })
         undo(() => data.deletePerson(person.id))
-        for (const extra of form.events ?? []) await event(undo, { type: extra.type, pId: person.id, oId: '', date: extra.date })
+        for (const extra of form.events ?? []) await event(undo, { ...extra, pId: person.id, oId: '' })
       } else if (kind === 'child' || kind === 'sibling') {
         const before = { ...other! }
         await data.savePerson(person)

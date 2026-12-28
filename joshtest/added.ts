@@ -3,7 +3,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useDataStore } from '../src/stores/data'
 import type { Event, Person } from '../src/types/models'
-import { offNews } from './eventIcons'
+import { calledOf, isGeneral, offNews } from './eventTypes'
 import { isImage, listFiles, type FileItem } from './files'
 import { markRead, unread } from './stories'
 
@@ -96,7 +96,7 @@ export function useAdded() {
   return { fresh, earlier, show, hide }
 }
 
-const nouns: Record<string, string> = { Enlist: 'enlistment', Employment: 'job', Move: 'move' }
+const nouns: Record<string, string> = { Enlist: 'enlistment', Drafted: 'draft', Employment: 'job', 'Started School': 'first day of school', 'Bar or Bat Mitzvah': 'Bar or Bat Mitzvah' }
 /** One line for a group, such as "12 photos of Betty". */
 export function describe({ kind, person, items }: Group, call: (p: Person) => string, people: Person[]): string {
   const n = items.length, who = call(person)
@@ -105,7 +105,9 @@ export function describe({ kind, person, items }: Group, call: (p: Person) => st
   if (kind === 'people') return n === 1 ? who + ' is now on the tree' : n + ' new people on the tree'
   if (n > 1) return n + ' events in ' + who + '’s life'
   const e = items[0].event!, partner = people.find(p => p.id === e.oId), other = partner && call(partner), type = e.type || 'Event'
-  if (type === 'Marriage' && other) return who + ' and ' + other + '’s wedding'
+  // A tradition or a family's own type keeps its capitals; a general one reads as an ordinary word.
+  const called = calledOf(e) || type, noun = nouns[called] ?? (isGeneral(called) ? called.toLowerCase() : called)
+  if ((type === 'Marriage' || type === 'Engagement') && other) return who + ' and ' + other + '’s ' + (called === 'Marriage' ? 'wedding' : noun)
   if (type === 'Adopted By') return who + '’s adoption' + (other ? ' by ' + other : '')
-  return who + '’s ' + (nouns[type] ?? type.toLowerCase())
+  return who + '’s ' + noun
 }
