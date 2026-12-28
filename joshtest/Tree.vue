@@ -6,8 +6,9 @@ import { layout, type Folder } from './tree'
 import type { Link } from './edits'
 import { name, years, dates } from './names'
 import Avatar from './Avatar.vue'
+import { visibleAt } from './timeline'
 
-const props = defineProps<{ focus: Person, editing?: boolean, solo?: boolean, year?: number | null, blocked?: (kind: Link, from: Person, to: Person | null) => string }>()
+const props = defineProps<{ focus: Person, editing?: boolean, solo?: boolean, asOf?: number | null, blocked?: (kind: Link, from: Person, to: Person | null) => string }>()
 const zoom = defineModel<number>('zoom', { required: true })
 const emit = defineEmits<{ select: [person: Person], open: [person: Person], full: [],
   connect: [link: { kind: Link, from: Person, to: Person | null, x: number, y: number }], reject: [reason: string],
@@ -52,19 +53,17 @@ onMounted(() => {
 })
 onUnmounted(() => observer.disconnect())
 
-// Looking back in time: the family as it stood at the end of a given year.
-// People not yet born are left out, later deaths and marriages haven't happened.
-const yearOf = (date?: string) => date && /^\d{4}/.test(date) ? +date.slice(0, 4) : -Infinity
 const view = computed(() => {
-  const year = props.year
-  if (year == null) return { persons: data.persons, events: data.events }
+  const date = props.asOf
+  if (date == null) return { persons: data.persons, events: data.events }
   return {
-    persons: data.persons.filter(p => p.id === props.focus.id || yearOf(p.dob) <= year).map(p => yearOf(p.dod) > year ? { ...p, dod: '' } : p),
-    events: data.events.filter(e => yearOf(e.date) <= year),
+    persons: data.persons.filter(p => p.id === props.focus.id || visibleAt(p.dob, date)).map(p => visibleAt(p.dod, date) ? p : { ...p, dod: '' }),
+    events: data.events.filter(e => visibleAt(e.date, date)),
   }
 })
 const real = (person: Person) => data.persons.find(p => p.id === person.id) ?? person
-const tree = computed(() => layout(view.value.persons, view.value.events, props.focus, props.solo))
+const tree = computed(() => layout(view.value.persons, view.value.events,
+  view.value.persons.find(p => p.id === props.focus.id) ?? props.focus, props.solo))
 const narrow = computed(() => width.value < 740)
 const sideW = computed(() => props.solo && !narrow.value && tree.value.lists.length ? 214 : 0)
 // On a phone the lists live in a sheet opened from a button, so the tree keeps the screen.
@@ -78,7 +77,7 @@ const rulerW = computed(() => width.value < 740 ? 26 : 36)
 const scale = computed(() => zoom.value / 100)
 const margin = computed(() => sideW.value ? sideW.value + 22 : rulerW.value + 10)
 const extent = computed(() => Math.max(...tree.value.folders.map(f => Math.abs(f.x))) + .5)
-// Cards keep a readable size instead of shrinking to fit; wide generations scroll, and Fit tree shows everything.
+// Cards keep a readable size; wide generations scroll.
 const gap = computed(() => width.value < 740 ? 30 : 34)
 const pitch = computed(() => Math.min(288, Math.max(width.value < 740 ? 216 : 240, (width.value / 2 - margin.value) / extent.value)))
 const row = computed(() => Math.max(190, Math.min(216, (height.value - 26) / 5)))
@@ -104,18 +103,6 @@ function center() {
   el.scrollTop = -yMin.value * row.value * scale.value
 }
 
-async function fit() {
-  const horizontal = (width.value / 2 - margin.value) / (extent.value * pitch.value)
-  const vertical = height.value / ((yMax.value - yMin.value + 1) * row.value)
-  cancelAnimationFrame(frame)
-  zoom.value = Math.max(1, Math.floor(100 * Math.min(horizontal, vertical, 1)))
-  await nextTick()
-  const el = viewport.value
-  if (el) {
-    el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2
-    el.scrollTop = (el.scrollHeight - el.clientHeight) / 2
-  }
-}
 watch([width, height, () => props.focus.id, yMin, yMax, extent], center, { flush: 'post' })
 // Zooming keeps one point of the tree fixed on screen: the pointer for a
 // trackpad or mouse wheel, the midpoint of two fingers, or the middle of the
@@ -312,7 +299,7 @@ const hint = computed(() => {
   return link.kind === 'spouse' ? 'Marry ' + from + ' and ' + target : link.kind === 'sibling' ? target + ' becomes ' + from + '’s sibling'
     : link.kind === 'child' ? target + ' becomes ' + from + '’s child' : target + ' becomes ' + from + '’s parent'
 })
-defineExpose({ center, fit, zoomBy, resetZoom, startNew: (event: PointerEvent) => begin(null, null, event) })
+defineExpose({ center, zoomBy, resetZoom, startNew: (event: PointerEvent) => begin(null, null, event) })
 
 function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
   const x = posX(a.x), y = posY(a.level), tx = posX(b.x), ty = posY(b.level)
@@ -423,7 +410,7 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
             @pointerenter="point(folder, $event)" @pointerleave="point(null, $event)"
             :class="[{ focus: isFocus(folder), connected: tree.parents.has(folder.person.id), source: wire?.from === folder,
               lit: near?.has(folder.person.id), hot: hot === folder.person.id,
-              gone: year != null && folder.person.dod, unborn: year != null && yearOf(folder.person.dob) > year,
+              gone: asOf != null && folder.person.dod,
               aim: wire?.target === folder && !wire.reason, refuse: wire?.target === folder && wire.reason },
               wire?.target === folder && !wire.from ? 'zone-' + wire.kind : '']"
             :style="{ top: posY(folder.level) + 'px', left: posX(folder.x) + 'px', width: size(folder) + 'px',
@@ -433,7 +420,7 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
               <Avatar :person="folder.person" />
               <span class="identity">
                 <strong>{{ name(folder.person) }}</strong>
-                <small>{{ dates(folder.person, year) }}<em v-if="tree.adoptees.has(folder.person.id)" class="tag">adopted</em></small>
+                <small>{{ dates(folder.person, asOf) }}<em v-if="tree.adoptees.has(folder.person.id)" class="tag">adopted</em></small>
               </span>
             </button>
             <button class="open-folder" :aria-label="'Open ' + name(folder.person) + ' folder'" title="Open folder" @click="emit('open', real(folder.person))">

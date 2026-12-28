@@ -1,4 +1,5 @@
 import type { Person } from '../src/types/models'
+import { isoDate, day } from './timeline'
 
 export function name(person: Person) {
   return [person.first_name || person.nickname, person.last_name].filter(Boolean).join(' ') || 'Unnamed person'
@@ -18,14 +19,19 @@ export function years(person: Person) {
   return ''
 }
 
-/** Birth and death for a card. `asOf` is the year being viewed when looking back in time. */
+/** Birth and death for a card. asOf is the selected calendar day. */
 export function dates(person: Person, asOf?: number | null) {
   const born = person.dob?.slice(0, 4)
   const died = person.dod?.slice(0, 4)
-  if (asOf != null && born && +born > asOf) return 'born ' + born
   const parts = ['b. ' + (born || '?')]
   if (died) parts.push('d. ' + died)
-  else if (asOf != null && born) parts.push('age ' + (asOf - +born))
+  else if (asOf != null && born) {
+    const birth = day(person.dob)
+    if (birth !== undefined) {
+      const date = isoDate(asOf), start = isoDate(birth)
+      parts.push('age ' + (+date.slice(0, 4) - +born - Number(date.slice(5) < start.slice(5))))
+    }
+  }
   return parts.join(' · ')
 }
 
