@@ -69,7 +69,7 @@ const worth = (d: Draft) => d.kind === 'story' ? d.text || d.who?.length && !d.f
 
 let people: Person[] = [], events: Event[] = [], places: Location[] = [], kin: Someone[] = [], told: Told[] = [], canSave = false, busy = false, me: Person | undefined
 /** Someone has just signed this device in, and is setting it up for a relative. */
-let settingUp = false, helper = { name: '', phone: '' }
+let settingUp = false, invited = '', helper = { name: '', phone: '' }
 const myName = () => me ? short(me) : ''
 const someone = (id = ''): Someone => kin.find(p => p.id === id) ?? { id, name: id.replace(/^new:/, ''), rel: 'Not in Gene yet', kind: 'other', rank: 999 }
 const mine = (id?: string) => !!me && id === me.id
@@ -205,7 +205,7 @@ const screens: Record<string, (d: Draft) => string> = {
   'hello-who': () => alone({ h: settingUp ? 'Who is this page for?' : 'Who is using this page?', lead: settingUp ? 'Type their name.' : 'Type your name.', body: `<label for="who">Name<input type="text" id="who" value="${esc(find)}" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><ul class="ppl" id="mes" style="margin-top:18px">${mes()}</ul>${settingUp || test ? '' : '<p style="margin-top:26px"><button class="plain" data-do="go:hello-out">Sign this device out</button></p>'}` }),
   'hello-out': () => alone({ h: 'Sign this device out?', lead: 'Someone in the family will have to sign it in again.', body: `<div class="many">${btn('go:home', 'No, go back', 'blue')}${btn('out', 'Yes, sign out', 'line')}</div>` }),
   'hello-help': () => alone({ h: `If Gene ever signs out, who should ${esc(myName())} text?`, lead: 'They’ll see one button that texts this person. The number stays on this device.', body: `<form id="helper"><label for="hname">First name<input type="text" id="hname" value="${esc(helper.name)}" autocomplete="off" autocapitalize="words" required></label><label for="hphone">Mobile number<input type="tel" id="hphone" value="${esc(helper.phone)}" autocomplete="off" required></label><div class="many" style="margin-top:22px"><button class="b blue" type="submit">Save</button>${btn('go:hello-ready', 'Skip this')}</div></form>` }),
-  'hello-ready': () => alone({ h: `It’s ready for ${esc(myName())}.`, lead: standalone() ? 'From now on, the Gene icon opens straight to this page.' : 'From now on, this address opens straight to their page.', body: `<div class="many">${btn('go:home', 'Open the page', 'blue')}</div>` }),
+  'hello-ready': () => alone({ h: `It’s ready for ${esc(myName())}.`, lead: standalone() ? 'The Gene icon opens straight to this page while it’s signed in.' : 'This address opens straight to their page while it’s signed in.', body: `<div class="many">${btn('go:home', 'Open the page', 'blue')}</div>` }),
 
   'story-who': d => step(d, { h: 'Who is your story about?', lead: 'Tap one person.', body: pickFrom(d.who ?? []), bar: back('home') + next('whoNext', d.who?.length) }),
   'story-tell'(d) {
@@ -551,7 +551,7 @@ function walk() {
   else if (trail.at(-2) === s) trail.pop()
   else if (trail.at(-1) !== s) { if (s.startsWith('pics-') && trail.at(-1)?.startsWith('pics-')) trail.pop(); trail.push(s) }
 }
-addEventListener('hashchange', () => { walk(); msg = ''; other = false; find = ''; draw() })
+addEventListener('hashchange', () => { if (location.hash.startsWith('#join=')) return arrive(); walk(); msg = ''; other = false; find = ''; draw() })
 
 const wait = (h: string, body = '', lead = '') => { app.innerHTML = alone({ h, body, lead }) }
 const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
@@ -564,7 +564,7 @@ function settled() { state.hi = myName(); save(); go(settingUp ? 'hello-help' : 
 function signedOut() {
   msg = ''
   const { hi, help } = state, helping = '<p style="margin-top:26px"><button class="plain" data-do="helping">I’m helping set this up</button></p>'
-  if (!hi) return wait('This page is set up by someone in your family.', `<div class="many">${btn('helping', 'I’m here to set it up', 'blue')}</div>`, 'If that’s not you, ask them to help. It only has to be done once.')
+  if (!hi) return wait('This page is set up by someone in your family.', `<div class="many">${btn('helping', 'I’m here to set it up', 'blue')}</div>`, 'If that’s not you, ask them to help.')
   const text = encodeURIComponent(`Hi ${help?.name ?? ''}, Gene needs you to sign me in again.`)
   wait(`Hello, ${esc(hi)}. Gene needs ${help ? esc(help.name) : 'someone in your family'} for a minute.`, (help ? `<div class="many"><a class="b blue" href="sms:${esc(help.phone.replace(/[^+\d]/g, ''))}?&body=${text}">Text ${esc(help.name)}</a>${btn('reload', 'Try again')}</div>` : `<div class="many">${btn('reload', 'Try again', 'blue')}</div>`) + helping, 'Nothing you told us is lost. This device has to be signed in again.')
 }
@@ -575,7 +575,7 @@ function iconFirst() {
 }
 function signIn(problem = '') {
   msg = ''
-  wait('Sign in with your own Gene account', `<form id="in"><label for="email">Email<input type="email" id="email" name="email" autocomplete="username" required></label><label for="pass">Password<input type="password" id="pass" name="password" autocomplete="current-password" required></label>${problem ? `<p class="say" role="alert" style="padding-inline:0">${problem}</p>` : ''}<div class="or" style="margin-top:20px">${btn('signedOut', 'Back', '', icon.left)}<button class="b blue" type="submit">Sign in${icon.right}</button></div></form>`, 'For now, this leaves your whole account open on this device. Anyone holding it could change the tree.')
+  wait('Sign in with your own Gene account', `<form id="in"><label for="email">Email<input type="email" id="email" name="email" autocomplete="username" required></label><label for="pass">Password<input type="password" id="pass" name="password" autocomplete="current-password" required></label>${problem ? `<p class="say" role="alert" style="padding-inline:0">${problem}</p>` : ''}<div class="or" style="margin-top:20px">${btn('signedOut', 'Back', '', icon.left)}<button class="b blue" type="submit">Sign in${icon.right}</button></div></form>`, 'For now, Gene signs out again by itself after a while. Until it does, anyone holding this device could change the tree.')
   document.getElementById('in')!.addEventListener('submit', async e => {
     e.preventDefault()
     const email = field('email')!.value, pass = field('pass')!.value
@@ -607,7 +607,8 @@ async function load(again = false) {
   }
   if (!people.length) return wait('There’s nobody in this family yet.')
   const called = people.filter(p => !p.dod && wanted && matches(wanted, p, people) === 2)
-  const it = people.find(p => p.id === state.me) ?? called.find(p => short(p).toLowerCase() === wanted) ?? called[0]
+  const it = people.find(p => p.id === (invited || state.me)) ?? called.find(p => short(p).toLowerCase() === wanted) ?? called[0]
+  invited = ''
   if (it) be(it)
   // Remembered from before this was kept, so a later sign-out can still greet them.
   if (it && it.id === state.me) { state.hi = myName(); save() }
@@ -615,4 +616,15 @@ async function load(again = false) {
   draw()
 }
 acts.reload = () => void load()
-void load()
+/** Opened from a texted link, #join=TOKEN. Gene's server can't make or check these yet, so only the made-up family's work: #join=test-PERSON. */
+function arrive() {
+  const token = /^#join=(.+)$/.exec(location.hash)?.[1]
+  if (!token) return void load()
+  history.replaceState(null, '', location.pathname + location.search + '#hello')
+  if (!test) return wait('This link isn’t working.', '', 'Ask the person who sent it to text you a new one.')
+  // Asks "Is this you?" even on a device that has been used before.
+  invited = token.replace(/^test-/, '')
+  state.me = ''; state.cur = null
+  void load()
+}
+arrive()
