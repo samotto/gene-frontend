@@ -886,7 +886,7 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 
 /* An open person takes over the whole folder. The Gene tab becomes the top of it and leads back to the tree,
    with the person's own tabs beside it. The page keeps the .drawer class, so the file and form styles above still apply. */
-.pf { position: fixed; inset: calc(54px + var(--strip)) 8px 8px; z-index: 2400; --rail: 312px; border-radius: 0 20px 20px 20px; background: var(--blue); color: var(--ink);
+.pf { position: fixed; inset: calc(54px + var(--strip)) 8px 8px; z-index: 2400; --rail: 348px; border-radius: 0 20px 20px 20px; background: var(--blue); color: var(--ink);
   font-family: 'DM Sans Variable', sans-serif; letter-spacing: -.01em; animation: folder .24s var(--ease); }
 @keyframes folder { from { translate: 0 10px; opacity: 0; } }
 /* Closing is the opening played backwards. */
@@ -918,62 +918,62 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .pf.fresh .pf-in { grid-template-columns: minmax(0, 1fr); }
 /* The page itself never scrolls on a computer: a long timeline scrolls inside its own column. */
 .pf .drawer { z-index: 1; display: flex; flex-direction: column; position: relative; height: 100%; overscroll-behavior: contain; overflow: hidden; border-radius: 0 20px 20px 20px; background: var(--white);
-  color: var(--ink); font-size: 14.5px; container-type: inline-size; scrollbar-color: #c9cbc3 transparent; --pad: clamp(20px, 3.4cqw, 34px); }
+  color: var(--ink); font-size: 16px; container-type: inline-size; scrollbar-color: #c9cbc3 transparent; --pad: clamp(20px, 3.4cqw, 34px); }
 .pf .drawer section { margin: 0; }
-.pf .drawer .pill { flex: none; height: 32px; padding: 0 13px; gap: 5px; font-size: 13.5px; }
-.pf .drawer .pill i { font-size: 16px; }
+.pf .drawer .pill { flex: none; height: 36px; padding: 0 15px; gap: 6px; font-size: 15px; }
+.pf .drawer .pill i { font-size: 18px; }
 .pf .drawer .pill:not(.accent, .dark, .danger), .pf-bar .circle { background: #eeeee8; }
 .pf .drawer .pill:not(.accent, .dark, .danger):hover, .pf-bar .circle:hover { background: #dfe0d8; transform: none; }
 .pf .drawer .pill:hover { transform: none; }
 .pf .spacer { flex: 1; }
 
-.pf-bar { position: absolute; top: 18px; right: 18px; z-index: 2; display: flex; align-items: center; gap: 6px; }
+.pf-bar { position: absolute; top: 22px; right: 22px; z-index: 2; display: flex; align-items: center; gap: 8px; }
 .pf-bar > p { display: none; }
-.pf-bar .circle { width: 32px; height: 32px; }
-.pf-bar .circle i { font-size: 18px; }
+.pf-bar .circle { width: 36px; height: 36px; }
+.pf-bar .circle i { font-size: 20px; }
 
 .pf .hero, .pf-two { max-width: 1240px; }
-.pf-page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 22px; padding: 24px 0 0; }
-.pf .hero { display: flex; flex: none; align-items: center; gap: 22px; padding: 0 var(--pad); }
-.pf .hero { padding-right: 230px; }
+.pf-page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 32px; padding: 32px 0 0; }
+.pf .hero { display: flex; flex: none; align-items: center; gap: 28px; padding: 0 var(--pad); }
+.pf .hero { padding-right: 250px; }
 .pf-who { min-width: 0; }
-.pf .portrait .avatar { display: grid; width: 144px; height: 144px; border-radius: 16px; background: #d1d3cb; font-size: 44px; font-weight: 600; letter-spacing: -.05em; }
+.pf .portrait .avatar { display: grid; width: 164px; height: 164px; border-radius: 16px; background: #d1d3cb; font-size: 50px; font-weight: 600; letter-spacing: -.05em; }
 .pf-photo { display: block; border-radius: 16px; }
 .pf .portrait .camera { right: 8px; bottom: 8px; }
 .pf .portrait .photo-menu { left: calc(100% + 10px); top: 0; }
-.pf .hero h2 { font-size: clamp(28px, 5.4cqw, 46px); line-height: 1; letter-spacing: -.055em; text-wrap: balance; overflow-wrap: break-word; }
-.pf .life { margin-top: 9px; font-size: 16px; font-weight: 540; line-height: 1.3; }
-.pf .aka { margin-top: 1px; font-size: 15px; }
+.pf .hero h2 { font-size: clamp(30px, 6cqw, 52px); line-height: 1; letter-spacing: -.055em; text-wrap: balance; overflow-wrap: break-word; }
+.pf .life { margin-top: 12px; font-size: 18px; font-weight: 540; line-height: 1.3; }
+.pf .aka { margin-top: 3px; font-size: 16.5px; }
 .photo-menu ul { max-height: 130px; }
 
-.pf .drawer h3 { display: flex; flex: none; align-items: center; justify-content: space-between; min-height: 32px; margin-bottom: 4px; color: var(--ink); font-size: 17px; font-weight: 600; line-height: 1.15; letter-spacing: -.03em; text-transform: none; }
-.pf-two { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 28px; padding-left: var(--pad); }
-.pf.fresh .pf-two { grid-template-columns: minmax(0, 560px); }
+.pf .drawer h3 { display: flex; flex: none; align-items: center; justify-content: space-between; min-height: 36px; margin-bottom: 8px; color: var(--ink); font-size: 20px; font-weight: 600; line-height: 1.15; letter-spacing: -.03em; text-transform: none; }
+.pf-two { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 40px; padding-left: var(--pad); }
+.pf.fresh .pf-two { grid-template-columns: minmax(0, 620px); }
 .pf-timeline { display: flex; flex-direction: column; min-height: 0; }
 .pf .timeline { flex: 1; min-height: 0; margin: 0 0 0 -8px; padding: 0 8px 18px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.pf-side { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 0 var(--pad) 18px 0; overflow-y: auto; scrollbar-width: thin; }
+.pf-side { display: flex; flex-direction: column; gap: 24px; min-height: 0; padding: 0 var(--pad) 18px 0; overflow-y: auto; scrollbar-width: thin; }
 .pf .drawer .empty { margin: 4px 0 0; }
 
 .pf .timeline li { display: block; padding: 0; }
-.pf .timeline li:not(:last-child)::before { left: 69px; top: 32px; bottom: -4px; }
-.moment { display: grid; grid-template-columns: 40px 26px minmax(0, 1fr); align-items: start; gap: 10px; width: 100%; padding: 4px 8px 8px; border-radius: 10px; text-align: left; }
+.pf .timeline li:not(:last-child)::before { left: 77px; top: 38px; bottom: -4px; }
+.moment { display: grid; grid-template-columns: 44px 30px minmax(0, 1fr); align-items: start; gap: 12px; width: 100%; padding: 6px 8px 12px; border-radius: 10px; text-align: left; }
 button.moment { cursor: text; }
 button.moment:hover { background: #205de50f; }
 .moment.open { position: relative; }
 .moment .circle { right: 4px; top: 2px; }
-.pf .timeline time { padding-top: 3px; font-size: 15px; font-weight: 640; letter-spacing: -.02em; text-align: left; }
-.moment > i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #eeeee8; color: var(--blue); font-size: 15px; }
-.moment > span { padding-top: 3px; line-height: 1.3; }
-.pf .timeline small { font-size: 13px; }
+.pf .timeline time { padding-top: 4px; font-size: 16.5px; font-weight: 640; letter-spacing: -.02em; text-align: left; }
+.moment > i { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #eeeee8; color: var(--blue); font-size: 17px; }
+.moment > span { padding-top: 4px; line-height: 1.3; }
+.pf .timeline small { font-size: 14.5px; }
 .pf .timeline .why { color: #3d403a; }
 .pf .drawer .note { margin: 0; padding: 0; border-radius: 0; background: none; line-height: 1.4; overflow-wrap: anywhere; }
 .pf .note:not(.whole), .pf-mem blockquote:not(.whole) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 .pf-mem blockquote:not(.whole) { -webkit-line-clamp: 3; }
-.pf-more { padding: 3px 0; color: var(--blue); font-size: 13.5px; font-weight: 600; }
+.pf-more { padding: 3px 0; color: var(--blue); font-size: 15px; font-weight: 600; }
 .pf-more:hover { text-decoration: underline; }
-.pf-mem figure { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 4px; margin: 0 0 9px; }
+.pf-mem figure { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 4px; margin: 0 0 16px; }
 .pf-mem blockquote { grid-column: 1 / -1; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
-.pf-mem figcaption { color: var(--muted); font-size: 12.5px; }
+.pf-mem figcaption { color: var(--muted); font-size: 14px; }
 .pf-mem figure { position: relative; }
 .pf-mem figure .circle, .moment .circle { position: absolute; right: 0; top: 0; width: 28px; height: 28px; background: var(--white); color: var(--muted); }
 .pf-mem figure .circle { top: auto; bottom: -5px; }
@@ -999,7 +999,7 @@ button.moment:hover { background: #205de50f; }
 .note .ed, .why .ed, blockquote .ed { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Long text stays cut to the same few lines until it is being typed in. */
 .pf .note:focus-within, .pf-mem blockquote:focus-within { display: block !important; }
-.pf .moment { font: inherit; letter-spacing: inherit; }
+.pf .moment { padding: 6px 8px 12px; font: inherit; letter-spacing: inherit; }
 .pf-timeline h3 .pill { margin-block: -4px; }
 .keep { white-space: nowrap; }
 .pf-side > .late { order: 1; }
@@ -1017,19 +1017,19 @@ p.pf-ask { justify-content: flex-start; }
 .pf .files-bar h3 { flex: none; justify-content: flex-start; gap: 6px; margin: 0 auto 0 0; font-size: 20px; }
 
 /* Family beside the page: each group is a small white folder on the glass. On a phone the same groups end the page. */
-.pf-rail { overflow: auto; padding: 14px 16px 12px 20px; scrollbar-width: none; }
+.pf-rail { overflow: auto; padding: 20px 20px 18px 24px; scrollbar-width: none; }
 .pf-rail::-webkit-scrollbar { display: none; }
-.pf-family { display: flex; flex-direction: column; gap: 8px; }
+.pf-family { display: flex; flex-direction: column; gap: 14px; }
 .pf-family h3 { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.pf-family h3 button { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--blue); font-size: 17px; }
+.pf-family h3 button { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--blue); font-size: 17px; line-height: 1; }
 .pf-family h3 button:hover { background: var(--blue); color: white; }
-.pf .kin-main { position: relative; width: 100%; min-height: 38px; gap: 9px; padding: 3px 7px; border-radius: 10px; background: none; }
+.pf .kin-main { position: relative; width: 100%; min-height: 46px; gap: 11px; padding: 5px 10px; border-radius: 10px; background: none; }
 .pf .kin-main:hover:not(:disabled) { translate: none; background: #eeeee8; }
 .pf .kin-main:disabled { cursor: default; }
-.pf .kin-main .avatar { flex: none; width: 28px; height: 28px; font-size: 11px; }
+.pf .kin-main .avatar { flex: none; width: 32px; height: 32px; font-size: 12px; }
 .pf .kin-main > span:not(.avatar) { flex: 1; gap: 0; }
-.pf .kin-main strong { font-size: 14px; line-height: 1.15; white-space: normal; }
-.pf .kin-main small { font-size: 12px; line-height: 1.2; }
+.pf .kin-main strong { font-size: 15.5px; line-height: 1.15; white-space: normal; }
+.pf .kin-main small { font-size: 13.5px; line-height: 1.2; }
 .pf .kin-main > i { position: absolute; right: 7px; width: auto; background: var(--white); box-shadow: -3px 0 5px 3px var(--white); color: var(--muted); font-size: 15px; opacity: 0; }
 .pf .kin-main:hover > i, .pf .kin-main:focus-visible > i { opacity: 1; }
 .kin-main.open { cursor: default; }
@@ -1038,26 +1038,26 @@ p.pf-ask { justify-content: flex-start; }
 .pf .kin-main.open > span:not(.avatar) { padding-right: 26px; }
 .kin-main.open .circle { position: absolute; right: 4px; top: 4px; width: 28px; height: 28px; background: transparent; color: var(--muted); }
 .kin-main.open .circle:hover { background: #eeeee8; color: #a52d23; transform: none; }
-.pf-rail h3 { width: fit-content; height: 24px; padding: 0 12px; border-radius: 11px 9px 0 0; background: #d1d3cb; color: #393d36; font-size: 12.5px; font-weight: 600; }
+.pf-rail h3 { width: fit-content; height: 27px; min-height: 0; margin: 0; padding: 0 13px; border-radius: 11px 9px 0 0; background: #d1d3cb; color: #393d36; font-size: 14px; font-weight: 600; }
 .pf-rail h3 button { margin-right: -6px; }
 .pf-rail .kin-main:first-of-type { border-top-left-radius: 0; }
 .pf-rail section { filter: drop-shadow(0 3px 6px #1e3c7824); }
 .pf-rail section > .kin-main { border-radius: 0; background: var(--white); }
-.pf-rail section > h3 + .kin-main { padding-top: 5px; border-top-right-radius: 14px; }
-.pf-rail section > .kin-main:last-child { padding-bottom: 5px; border-radius: 0 0 14px 14px; }
+.pf-rail section > h3 + .kin-main { padding-top: 7px; border-top-right-radius: 14px; }
+.pf-rail section > .kin-main:last-child { padding-bottom: 7px; border-radius: 0 0 14px 14px; }
 .pf-rail section > h3 + .kin-main:last-child { border-radius: 0 14px 14px 14px; }
 .pf-rail .bare h3 { border-radius: 11px; }
 .pf-rail .pf-family { flex-flow: row wrap; }
 .pf-rail .pf-family > :not(.bare) { flex: 0 0 100%; min-width: 0; }
 .pf-rail .empty { color: white; }
-.pf.dense .pf-rail .pf-family { gap: 5px; }
-.pf.dense .pf-rail h3 { height: 20px; font-size: 11.5px; }
+.pf.dense .pf-rail .pf-family { gap: 7px; }
+.pf.dense .pf-rail h3 { height: 20px; font-size: 12.5px; }
 .pf.dense .pf-rail h3 button { width: 16px; height: 16px; font-size: 13px; }
-.pf.dense .kin-main { min-height: 22px; padding-block: 1px !important; }
+.pf.dense .kin-main { min-height: 24px; padding-block: 1px !important; }
 .pf.dense .kin-main .avatar { display: none; }
 .pf.dense .kin-main:not(.open) > span:not(.avatar) { display: flex; align-items: baseline; gap: 6px; }
-.pf.dense .kin-main:not(.open) strong { flex: none; max-width: 72%; font-size: 13px; white-space: nowrap; }
-.pf.dense .kin-main:not(.open) small { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf.dense .kin-main:not(.open) strong { flex: none; max-width: 72%; font-size: 14px; white-space: nowrap; }
+.pf.dense .kin-main:not(.open) small { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @container (max-width: 600px) {
   /* The name would be squeezed beside the buttons here, so it starts below them. */
@@ -1073,7 +1073,7 @@ p.pf-ask { justify-content: flex-start; }
 /* Too small to hold everything at a readable size, so here the page scrolls and the timeline runs its full length. */
 @media (max-width: 740px), (max-height: 560px) {
   .pf .drawer .pf-page { display: block; overflow-y: auto; overscroll-behavior: contain; padding: 14px 0 26px; }
-  .pf-two { display: flex; flex-direction: column; gap: 18px; margin-top: 18px; padding: 0 var(--pad); }
+  .pf-two { display: flex; flex-direction: column; gap: 28px; margin-top: 28px; padding: 0 var(--pad); }
   .pf-timeline, .pf-side { padding: 0; }
   .pf .timeline { padding-bottom: 0; }
   .pf-side, .pf .timeline { overflow: visible; }
@@ -1100,11 +1100,11 @@ p.pf-ask { justify-content: flex-start; }
   .pf-tabs > * { margin-right: 12px; padding: 0 2px 0 30px; font-size: 15px; }
   .pf-tabs > :first-child { padding-left: 46px; }
   .pf-tabs svg { width: 32px; }
-  .pf .hero { gap: 14px; }
-  .pf .hero h2 { font-size: 30px; }
-  .pf .portrait .avatar { width: 112px; height: 112px; font-size: 34px; }
+  .pf .hero { gap: 16px; }
+  .pf .hero h2 { font-size: 32px; }
+  .pf .portrait .avatar { width: 120px; height: 120px; font-size: 36px; }
   .pf .portrait .photo-menu { max-width: calc(100vw - 170px); }
-  .pf .drawer .pf-family { margin-top: 20px; padding: 0 var(--pad); gap: 12px; }
+  .pf .drawer .pf-family { margin-top: 28px; padding: 0 var(--pad); gap: 20px; }
   .pf .pf-family .kin-main { min-height: 44px; margin-inline: -7px; }
 }
 
