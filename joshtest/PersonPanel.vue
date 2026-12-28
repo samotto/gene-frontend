@@ -49,10 +49,10 @@ function ageAt(dob?: string, at?: string) {
 }
 const life = computed(() => {
   const p = person.value && lifeDates([person.value], mine.value).get(person.value.id)
-  if (!p) return { dates: '' }
+  if (!p) return ''
   const age = ageAt(p.dob, p.dod)
-  if (p.dod) return { dates: [pretty(p.dob) || '?', pretty(p.dod)].join(' – '), after: age != null ? ' · aged ' + age : '' }
-  return p.dob ? { before: 'Born ', dates: pretty(p.dob), after: age != null && age < 110 ? ' · age ' + age : '' } : { before: 'No dates recorded', dates: '' }
+  if (p.dod) return [pretty(p.dob) || '?', pretty(p.dod)].join(' – ') + (age != null ? ' · aged ' + age : '')
+  return p.dob ? 'Born ' + pretty(p.dob) + (age != null && age < 110 ? ' · age ' + age : '') : 'No dates recorded'
 })
 
 interface Kin { who: Person, detail: string, kind?: 'marriage' | 'parent' | 'child', wed?: Draft, split?: Draft, adopted?: Draft, slot?: Slot, canSwap?: boolean }
@@ -588,12 +588,12 @@ watch(relatedFiles, list => {
 
             <div v-if="editing" class="pf-who">
               <h2><Inline v-model="form.first_name" name="first_name" placeholder="First name" label="First name" /> <template v-if="!person || person.middle_name"><Inline v-model="form.middle_name" name="middle_name" placeholder="Middle name" label="Middle name" />{{ ' ' }}</template><Inline v-model="form.last_name" name="last_name" placeholder="Last name" label="Last name" /></h2>
-              <p class="life"><template v-if="!person?.dod">Born </template><span class="date"><DateInline v-model="form.dob" name="dob" label="Born" /></span><template v-if="!person?.dod">{{ age }} · died </template><template v-else> – </template><span class="date"><DateInline v-model="form.dod" name="dod" label="Died" /></span>{{ person?.dod ? age : '' }}</p>
+              <p class="life"><template v-if="!person?.dod">Born </template><DateInline v-model="form.dob" name="dob" label="Born" /><template v-if="!person?.dod">{{ age }} · died </template><template v-else> – </template><DateInline v-model="form.dod" name="dod" label="Died" />{{ person?.dod ? age : '' }}</p>
               <p class="aka">&ZeroWidthSpace;née <Inline v-model="form.maiden_name" name="maiden_name" placeholder="maiden name" label="Maiden name" /> · <span class="keep">“<Inline v-model="form.nickname" name="nickname" placeholder="nickname" label="Nickname" />”</span><template v-if="person && !person.middle_name"> · <Inline v-model="form.middle_name" name="middle_name" placeholder="middle name" label="Middle name" /></template></p>
             </div>
             <div v-else-if="person" :key="person.id" class="pf-who" :class="{ arrived }">
               <h2>{{ fullName(person) }}</h2>
-              <p class="life">{{ life.before }}<span class="date">{{ life.dates }}</span>{{ life.after }}</p>
+              <p class="life">{{ life }}</p>
               <!-- Kept as an empty line too, so the name doesn't shift when editing adds these. -->
               <p class="aka">&ZeroWidthSpace;<span v-if="born">née {{ born.surname }}</span>{{ born && person.nickname && person.first_name ? ' · ' : '' }}<template v-if="person.nickname && person.first_name">“{{ person.nickname }}”</template>
               </p>
