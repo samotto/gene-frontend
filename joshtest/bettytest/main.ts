@@ -69,7 +69,7 @@ const worth = (d: Draft) => d.kind === 'story' ? d.text || d.who?.length && !d.f
 
 let people: Person[] = [], events: Event[] = [], places: Location[] = [], kin: Someone[] = [], told: Told[] = [], canSave = false, busy = false, me: Person | undefined
 /** Someone has just signed this device in, and is setting it up for a relative. */
-let settingUp = false, helper = { name: '', phone: '' }
+let settingUp = false, invited = '', helper = { name: '', phone: '' }
 const myName = () => me ? short(me) : ''
 const someone = (id = ''): Someone => kin.find(p => p.id === id) ?? { id, name: id.replace(/^new:/, ''), rel: 'Not in Gene yet', kind: 'other', rank: 999 }
 const mine = (id?: string) => !!me && id === me.id
@@ -551,7 +551,7 @@ function walk() {
   else if (trail.at(-2) === s) trail.pop()
   else if (trail.at(-1) !== s) { if (s.startsWith('pics-') && trail.at(-1)?.startsWith('pics-')) trail.pop(); trail.push(s) }
 }
-addEventListener('hashchange', () => { walk(); msg = ''; other = false; find = ''; draw() })
+addEventListener('hashchange', () => { if (location.hash.startsWith('#join=')) return arrive(); walk(); msg = ''; other = false; find = ''; draw() })
 
 const wait = (h: string, body = '', lead = '') => { app.innerHTML = alone({ h, body, lead }) }
 const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
@@ -607,7 +607,8 @@ async function load(again = false) {
   }
   if (!people.length) return wait('There’s nobody in this family yet.')
   const called = people.filter(p => !p.dod && wanted && matches(wanted, p, people) === 2)
-  const it = people.find(p => p.id === state.me) ?? called.find(p => short(p).toLowerCase() === wanted) ?? called[0]
+  const it = people.find(p => p.id === (invited || state.me)) ?? called.find(p => short(p).toLowerCase() === wanted) ?? called[0]
+  invited = ''
   if (it) be(it)
   // Remembered from before this was kept, so a later sign-out can still greet them.
   if (it && it.id === state.me) { state.hi = myName(); save() }
@@ -615,4 +616,15 @@ async function load(again = false) {
   draw()
 }
 acts.reload = () => void load()
-void load()
+/** Opened from a texted link, #join=TOKEN. Gene's server can't make or check these yet, so only the made-up family's work: #join=test-PERSON. */
+function arrive() {
+  const token = /^#join=(.+)$/.exec(location.hash)?.[1]
+  if (!token) return void load()
+  history.replaceState(null, '', location.pathname + location.search + '#hello')
+  if (!test) return wait('This link isn’t working.', '', 'Ask the person who sent it to text you a new one.')
+  // Asks "Is this you?" even on a device that has been used before.
+  invited = token.replace(/^test-/, '')
+  state.me = ''; state.cur = null
+  void load()
+}
+arrive()
