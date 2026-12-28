@@ -6,8 +6,10 @@ import { ACCEPT, asPhoto, contentUrl, deleteFile, failure, isImage, listFiles, n
 import { storage } from './mode'
 import { hideNote, showNote } from './hover'
 
-const props = defineProps<{ personId: string, canEdit: boolean, photoId?: string }>()
-const emit = defineEmits<{ photo: [id: string] }>()
+const props = defineProps<{ personId: string, canEdit: boolean, photoId?: string,
+  /** Timeline events a file can go with, and which one each file goes with now. */
+  moments?: [key: string, label: string][], links?: Record<string, string> }>()
+const emit = defineEmits<{ photo: [id: string], link: [id: string, moment: string] }>()
 
 const items = ref<FileItem[]>([])
 const loading = ref(true)
@@ -156,7 +158,7 @@ async function useAsPhoto() {
     emit('photo', id)
   } catch (err) { note.value = failure(err, 'Couldn’t set the profile photo.') } finally { busy.value = false }
 }
-defineExpose({ open: (id: string) => { if (items.value.some(f => f.id === id)) openId.value = id }, added: (item: FileItem) => { items.value = [...items.value, item] } })
+defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => { if (items.value.some(f => f.id === id)) openId.value = id }, added: (item: FileItem) => { items.value = [...items.value, item] } })
 </script>
 
 <template>
@@ -226,6 +228,7 @@ defineExpose({ open: (id: string) => { if (items.value.some(f => f.id === id)) o
           <template v-if="canEdit">
             <label>Date<DateField v-model="meta.date" name="file-date" full /></label>
             <label>Note<textarea v-model="meta.comment" name="file-note" rows="4" maxlength="4000" /></label>
+            <label v-if="moments?.length">On the timeline<select name="file-event" :value="links?.[current.id] ?? ''" @change="emit('link', current.id, ($event.target as HTMLSelectElement).value)"><option value="">Not on the timeline</option><option v-for="[key, label] in moments" :key="key" :value="key">{{ label }}</option></select></label>
             <button v-if="changed" type="button" class="pill accent" :disabled="busy" @click="saveMeta">Save</button>
           </template>
           <template v-else>

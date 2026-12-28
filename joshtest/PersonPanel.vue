@@ -8,6 +8,10 @@ import type { Event, Person } from '../src/types/models'
 import Files from './Files.vue'
 import { ACCEPT, asPhoto, contentUrl, isImage, listFiles, shrink, uploadFile, failure, noteOn, type FileItem } from './files'
 import Avatar from './Avatar.vue'
+import Stories from './Stories.vue'
+import StoryPhoto from './StoryPhoto.vue'
+import EventFile from './EventFile.vue'
+import { bornKey, diedKey, fileEvents, heading, missing, pickHook, storiesOn, toldAbout } from './stories'
 import Inline from './Inline.vue'
 import Pick from './Pick.vue'
 import PlaceField from './PlaceField.vue'
@@ -89,40 +93,6 @@ const family = computed(() => {
 // While editing, empty groups come last so someone can be added to them without moving the others.
 const groups = computed(() => [...family.value.filter(group => group.rows.length), ...(editing.value ? family.value.filter(group => !group.rows.length) : [])])
 
-// Tell only what the records support. The person's own notes and memories follow.
-const story = computed(() => {
-  if (!person.value) return ''
-  // While editing it follows what is being typed, like the family list does.
-  const p = editing.value ? { ...person.value, first_name: form.first_name.trim(), last_name: form.last_name.trim(), nickname: form.nickname.trim(),
-    dob: stored(form.dob, person.value.dob) ?? '', dod: stored(form.dod, person.value.dod) ?? '' } : person.value
-  const [parents, partners, , children] = family.value
-  const list = (rows: Kin[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(rows.map(r => first(r.who)))
-  const birth = mine.value.find(e => e.type === 'Birth' && e.pId === p.id)
-  const when = pretty(p.dob || birth?.date)
-  const where = birth && place(birth)
-  const lines: string[] = []
-  if (when || where) {
-    const date = when ? (when.split(' ').length === 3 ? ' on ' : ' in ') + when : ''
-    lines.push(first(p) + ' was born' + date + (where ? ' in ' + where : '') + (parents.rows.length ? ' to ' + list(parents.rows) : '') + '.')
-  } else if (parents.rows.length) lines.push(first(p) + ' was the child of ' + list(parents.rows) + '.')
-  const unions = [...partners.rows].sort((a, b) => (a.wed?.at || '9999').localeCompare(b.wed?.at || '9999'))
-  for (const [index, spouse] of unions.entries()) {
-    const married = year(spouse.wed?.at), divorced = year(spouse.split?.at)
-    const subject = index || lines.length ? 'they' : first(p)
-    const start = married ? 'In ' + married + ', ' + subject : subject === 'they' ? 'They' : subject
-    const end = spouse.split ? ' The couple divorced' + (divorced ? ' in ' + divorced : '') + '.' : ''
-    lines.push(start + ' married ' + name(spouse.who) + '.' + end)
-  }
-  const n = children.rows.length
-  if (n === 1) lines.push(first(p) + ' had one child, ' + list(children.rows) + '.')
-  if (n > 1) {
-    const count = ['', '', 'two', 'three', 'four'][n] ?? n
-    lines.push(first(p) + ' had ' + count + ' children' + (n > 4 ? '' : ': ' + list(children.rows)) + '.')
-  }
-  if (!lines.length && year(p.dod)) lines.push(first(p) + ' died in ' + year(p.dod) + '.')
-  return lines.join(' ')
-})
-
 const icons: Record<string, string> = { Birth: 'mdi-baby-face-outline', Death: 'mdi-flower-outline', Marriage: 'mdi-heart', Divorce: 'mdi-heart-broken',
   'Adopted By': 'mdi-home-heart', Baptism: 'mdi-water-outline', Confirmation: 'mdi-water-outline', Move: 'mdi-map-marker-path', Enlist: 'mdi-shield-outline',
   Graduation: 'mdi-school-outline', Employment: 'mdi-briefcase-outline', Retirement: 'mdi-briefcase-outline', Citizenship: 'mdi-passport', Funeral: 'mdi-candle' }
@@ -138,24 +108,26 @@ const place = (e: Event) => placeLabel(data.locations.find(l => l.id === e.locId
 const mine = computed(() => data.events.filter(e => e.pId === props.id || e.oId === props.id))
 /** An event being edited. `at` is its recorded date; `when` and `place` are the words typed; `spot` holds its row still while it is open. */
 interface Draft { id: string, base: string, at: string, spot: string, e: Event, when: string, place: string }
-interface Moment { key: string, date: string, sort: string, icon: string, title: string, where: string, note: string, draft?: Draft }
+interface Moment { key: string, links: string[], date: string, sort: string, icon: string, title: string, where: string, note: string, draft?: Draft }
 const icon = (e: Event) => icons[e.type ?? ''] ?? 'mdi-calendar-blank-outline'
+// A birth or death event also answers to the name its plain date had before the event was added.
+const linkKeys = (e: Event) => [e.id, ...(e.type === 'Birth' && e.pId ? [bornKey(e.pId)] : []), ...(e.type === 'Death' && e.pId ? [diedKey(e.pId)] : [])]
 const timeline = computed<Moment[]>(() => {
   const p = person.value
   if (!p) return []
   // Drafts keep their place in the list while a date is being typed.
   const items: Moment[] = editing.value
-    ? drafts.value.map(d => { const date = stored(d.when, d.at) ?? ''; return { key: d.id, date, sort: active.value === d.id ? d.spot : date, icon: icon(d.e), title: headline(d.e), where: d.place, note: d.e.note ?? '', draft: d } })
-    : mine.value.map(e => ({ key: e.id, date: e.date ?? '', sort: e.date ?? '', icon: icon(e), title: headline(e), where: place(e), note: e.note ?? '' }))
+    ? drafts.value.map(d => { const date = stored(d.when, d.at) ?? ''; return { key: d.id, links: linkKeys(d.e), date, sort: active.value === d.id ? d.spot : date, icon: icon(d.e), title: headline(d.e), where: d.place, note: d.e.note ?? '', draft: d } })
+    : mine.value.map(e => ({ key: e.id, links: linkKeys(e), date: e.date ?? '', sort: e.date ?? '', icon: icon(e), title: headline(e), where: place(e), note: e.note ?? '' }))
   const has = (type: string) => (editing.value ? drafts.value.map(d => d.e) : mine.value).some(e => e.type === type && e.pId === p.id)
   const [dob, dod] = editing.value ? [stored(form.dob, p.dob), stored(form.dod, p.dod)] : [p.dob, p.dod]
-  if (dob && !has('Birth')) items.push({ key: 'born', date: dob, sort: dob, icon: icons.Birth, title: 'Born', where: '', note: '' })
-  if (dod && !has('Death')) items.push({ key: 'died', date: dod, sort: dod, icon: icons.Death, title: 'Died', where: '', note: '' })
+  if (dob && !has('Birth')) items.push({ key: 'born', links: [bornKey(p.id)], date: dob, sort: dob, icon: icons.Birth, title: 'Born', where: '', note: '' })
+  if (dod && !has('Death')) items.push({ key: 'died', links: [diedKey(p.id)], date: dod, sort: dod, icon: icons.Death, title: 'Died', where: '', note: '' })
   return items.sort((a, b) => (a.sort || '9999').localeCompare(b.sort || '9999'))
 })
 
 // ---- The folder: tabs and memories ----
-const tabs = ['Details', 'Files'] as const
+const tabs = ['Details', 'Stories', 'Files'] as const
 const tab = ref<typeof tabs[number]>('Details')
 // Family sits beside the page on a wide screen and inside Details on a narrow one.
 const wideQuery = matchMedia('(min-width: 741px)')
@@ -167,6 +139,60 @@ onBeforeUnmount(() => wideQuery.removeEventListener('change', onWide))
 const first = (p: Person) => p.first_name || p.nickname || name(p)
 // Present tense only when there is a birth year, no death, and they could still be alive.
 const living = computed(() => { const p = person.value; return !!p && !p.dod && !!year(p.dob) && new Date().getFullYear() - +year(p.dob) < 110 })
+
+// ---- What goes with each event: stories, and files of anyone the event belongs to ----
+const moments = computed(() => timeline.value.map((m): [string, string] => [m.links[0], [year(m.date), m.title].filter(Boolean).join(' · ')]))
+const draftFiles = ref<Record<string, string>>({})
+const draftStories = ref<Record<string, string>>({})
+const fileLinks = computed(() => editing.value ? draftFiles.value : person.value ? fileEvents(person.value) : {})
+const storyEvent = (t: { story: { id: string, event?: string } }) => (editing.value ? draftStories.value[t.story.id] : undefined) ?? t.story.event ?? ''
+const ownFiles = computed(() => files.value?.items ?? [])
+const theirFiles = reactive<Record<string, FileItem[]>>({})
+const relatedFiles = computed(() => {
+  const keys = new Set(timeline.value.flatMap(m => m.links))
+  return data.persons.filter(p => p.id !== props.id && p.file_events).flatMap(p => Object.entries(fileEvents(p)).filter(([, key]) => keys.has(key)).map(([id, key]) => ({ owner: p.id, id, key })))
+})
+const attached = computed(() => new Map(timeline.value.map(m => [m.key, {
+  stories: told.value.filter(t => m.links.includes(storyEvent(t))),
+  files: [
+    ...ownFiles.value.filter(f => m.links.includes(fileLinks.value[f.id])).map(item => ({ item, owner: props.id!, theirs: false })),
+    ...relatedFiles.value.filter(f => m.links.includes(f.key)).flatMap(f => { const item = theirFiles[f.owner]?.find(x => x.id === f.id); return item ? [{ item, owner: f.owner, theirs: true }] : [] }),
+  ],
+}])))
+const attachOptions = (m: Moment): [string, string][] => [['', 'Choose a story or file'],
+  ...told.value.filter(t => !m.links.includes(storyEvent(t))).map(t => ['s:' + t.story.id, heading(t.story)] as [string, string]),
+  ...ownFiles.value.filter(f => !m.links.includes(fileLinks.value[f.id])).map(f => ['f:' + f.id, f.filename] as [string, string])]
+/** Attaches while editing. An empty `key` takes it off the timeline. */
+function attach(what: string, key: string) {
+  const id = what.slice(2)
+  if (what.startsWith('s:')) draftStories.value[id] = key
+  else if (what && key) draftFiles.value[id] = key
+  else if (what) delete draftFiles.value[id]
+}
+async function linkFile(id: string, key: string) {
+  if (editing.value) return void attach('f:' + id, key)
+  const p = person.value
+  if (!p) return
+  const links = fileEvents(p)
+  if (key) links[id] = key; else delete links[id]
+  await attempt(() => data.savePerson({ ...p, file_events: Object.keys(links).length ? links : undefined }))
+}
+
+// ---- Stories: Details offers one at a time, and a different one each visit ----
+const stories = ref<InstanceType<typeof Stories>>()
+const reading = ref(false)
+const storyDirty = ref(false)
+const told = computed(() => props.id ? toldAbout(props.id, data.persons) : [])
+const hookId = ref('')
+const hook = computed(() => told.value.find(t => t.story.id === hookId.value && !t.story.quiet))
+const another = () => { hookId.value = props.id ? pickHook(props.id, told.value) : '' }
+watch([() => props.id, tab], ([, now]) => { if (now === 'Details') another() }, { immediate: true })
+watch(told, () => { if (!hook.value) another() })
+async function readStory(id: string) {
+  tab.value = 'Stories'
+  await nextTick()
+  stories.value?.open(id, 'details')
+}
 
 // Memories are kept on the person as an extra field. A save sends the whole person, so nothing else is lost.
 interface Memory { text: string, by?: string, date?: string }
@@ -224,9 +250,9 @@ watch(() => props.id, () => {
 }, { flush: 'post' })
 let filled = ''
 const before = ref('')
-const snapshot = () => JSON.stringify([form, draftMemories.value])
+const snapshot = () => JSON.stringify([form, draftMemories.value, draftFiles.value, draftStories.value])
 const personChanged = computed(() => editing.value && snapshot() !== before.value)
-const unsaved = computed(() => personChanged.value || eventsChanged.value || moves.value.length > 0 || (writing.value && !!memory.value.trim()))
+const unsaved = computed(() => personChanged.value || eventsChanged.value || moves.value.length > 0 || (writing.value && !!memory.value.trim()) || storyDirty.value)
 
 // Events are edited as copies and saved together with everything else.
 const drafts = ref<Draft[]>([])
@@ -326,6 +352,8 @@ function begin() {
   moves.value = []
   active.value = activeKin.value = ''
   draftMemories.value = memories.value.map(m => ({ ...m }))
+  draftFiles.value = person.value ? fileEvents(person.value) : {}
+  draftStories.value = {}
   // A birth name worked out from their parents is shown on the page, so it can be corrected here too.
   filled = ''
   const p = person.value
@@ -382,6 +410,7 @@ function discard() {
 /** Escape steps back one thing at a time: a question, a menu, editing, then the folder. */
 function escape() {
   if (leaving.value) leaving.value = ''
+  else if (tab.value === 'Stories' && stories.value?.escape()) return
   else if (document.querySelector('.place-list')) (document.activeElement as HTMLElement | null)?.blur()
   else if (choosing.value) choosing.value = false
   else if (writing.value && !memory.value.trim()) writing.value = false
@@ -431,11 +460,21 @@ async function save() {
       moves.value = moves.value.filter(m => m.child !== id)
     }
   })) return
+  // A story kept with someone else saves to them; this person's own go with the save below.
+  const moved = told.value.filter(t => t.owner.id !== props.id && draftStories.value[t.story.id] !== undefined)
+  if (!await attempt(async () => {
+    for (const { owner, story } of moved) {
+      const p = find(owner.id)
+      if (p) await data.savePerson({ ...p, stories: storiesOn(p).map(s => s.id === story.id ? { ...s, event: draftStories.value[s.id] || undefined } : s) })
+    }
+  })) return
   if (props.id && !personChanged.value && !moves.value.length) return finish()
   const typed = Object.fromEntries(fields.map(key => [key, form[key].trim()])) as typeof form
   const next: Person = { ...(person.value ?? { id: crypto.randomUUID() }), ...typed, dob, dod, ...(person.value && moves.value.length ? slotsOf(person.value) : {}) }
   const kept = draftMemories.value.filter(m => m.text.trim()).map(m => ({ ...m, text: m.text.trim() }))
   if (kept.length || next.memories) next.memories = kept.length ? kept : undefined
+  if (Object.keys(draftFiles.value).length || next.file_events) next.file_events = Object.keys(draftFiles.value).length ? { ...draftFiles.value } : undefined
+  if (person.value && storiesOn(person.value).length) next.stories = storiesOn(person.value).map(s => draftStories.value[s.id] === undefined ? s : { ...s, event: draftStories.value[s.id] || undefined })
   // An untouched autofill, or one that matches the last name, isn't written to the record.
   const maiden = form.maiden_name.trim()
   if (!maiden || maiden === filled || maiden.toLowerCase() === form.last_name.trim().toLowerCase()) { if (!person.value?.maiden_name || !maiden) next.maiden_name = undefined }
@@ -451,6 +490,8 @@ async function setPhoto(id: string) {
   if (!p) return
   await attempt(() => data.savePerson({ ...p, photo_id: id || undefined }))
 }
+// Details shows only the newest few; the Files tab has them all.
+const few = computed(() => { const list = [...ownFiles.value].reverse(); return { photos: list.filter(isImage).slice(0, 4), papers: list.filter(f => !isImage(f)).slice(0, 2) } })
 // The camera button offers a new upload or any picture already in their files.
 const choosing = ref(false)
 const theirs = ref<FileItem[]>([])
@@ -535,6 +576,9 @@ watch([() => props.id, groups, shown, editing, wide, () => person.value?.note, w
 onMounted(() => { fit(); addEventListener('resize', fit) })
 onBeforeUnmount(() => removeEventListener('resize', fit))
 watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!props.id || props.startEditing) begin() }, { immediate: true })
+watch(relatedFiles, list => {
+  for (const owner of new Set(list.map(f => f.owner))) if (!theirFiles[owner]) listFiles(owner).then(items => { theirFiles[owner] = items }).catch(() => {})
+}, { immediate: true })
 </script>
 
 <template>
@@ -547,11 +591,11 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
       <span v-else class="on">New person<svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg></span>
     </div>
   </Teleport>
-  <section class="pf" :class="{ dense, editing, closing, fresh: !person }" :aria-label="person ? name(person) : 'New person'">
+  <section class="pf" :class="{ dense, editing, closing, fresh: !person, solo: tab === 'Stories' }" :aria-label="person ? name(person) : 'New person'">
     <div class="pf-in">
       <aside class="drawer">
-        <header class="pf-bar">
-          <p>{{ !person ? 'New person' : scrolled || tab === 'Files' ? name(person) : editing ? 'Editing' : '' }}</p>
+        <header v-show="!(tab === 'Stories' && reading)" class="pf-bar">
+          <p>{{ !person ? 'New person' : scrolled || tab !== 'Details' ? name(person) : editing ? 'Editing' : '' }}</p>
           <template v-if="editing">
             <button type="button" class="pill" :disabled="saving" @click="cancel">Cancel</button>
             <button type="button" class="pill accent" :disabled="saving" @click="save">{{ saving ? 'Saving…' : person ? 'Save' : 'Add person' }}</button>
@@ -606,6 +650,19 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
             </div>
           </div>
 
+          <template v-if="person">
+            <div v-if="hook" class="st-hook">
+              <button type="button" class="st-lead" :disabled="editing" @click="readStory(hook.story.id)">
+                <StoryPhoto v-if="hook.story.photo && !missing.has(hook.story.photo)" :id="hook.story.photo" :owner="hook.owner.id" />
+                <strong>{{ heading(hook.story) }}</strong><i class="mdi mdi-arrow-right" />
+              </button>
+              <button v-if="told.filter(t => !t.story.quiet).length > 1" type="button" class="circle" aria-label="Show another story" title="Show another story" :disabled="editing" @click="another"><i class="mdi mdi-shuffle-variant" /></button>
+            </div>
+            <div v-else-if="canEdit && !told.length" class="st-hook none">
+              <button type="button" class="st-lead" :disabled="editing" @click="tab = 'Stories'"><strong>Tell the first story about {{ first(person) }}</strong><i class="mdi mdi-arrow-right" /></button>
+            </div>
+          </template>
+
           <div class="pf-two">
             <section v-if="person" class="pf-timeline">
               <h3>Timeline <button v-if="editing" type="button" class="pill" @click="addEvent"><i class="mdi mdi-plus" /> Add event</button></h3>
@@ -632,17 +689,31 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
                       <small v-if="item.note" class="why" data-part="note">{{ item.note }}</small>
                     </span>
                   </component>
+                  <div v-if="attached.get(item.key)?.stories.length || attached.get(item.key)?.files.length || (editing && (active === item.key || item.key === 'born' || item.key === 'died'))" class="ev-with">
+                    <span v-for="t in attached.get(item.key)?.stories" :key="t.story.id">
+                      <button type="button" class="ev-story" :disabled="editing" @click="readStory(t.story.id)"><i class="mdi mdi-book-open-page-variant-outline" />{{ heading(t.story) }}</button>
+                      <button v-if="editing" type="button" class="circle" :aria-label="'Take off the timeline: ' + heading(t.story)" title="Take off the timeline" @click="attach('s:' + t.story.id, '')"><i class="mdi mdi-close" /></button>
+                    </span>
+                    <span v-for="f in attached.get(item.key)?.files" :key="f.item.id">
+                      <EventFile :owner="f.owner" :item="f.item" :theirs="f.theirs" @open="files?.open(f.item.id)" />
+                      <button v-if="editing && !f.theirs" type="button" class="circle" :aria-label="'Take off the timeline: ' + f.item.filename" title="Take off the timeline" @click="attach('f:' + f.item.id, '')"><i class="mdi mdi-close" /></button>
+                    </span>
+                    <small v-if="editing && attachOptions(item).length > 1 && (active === item.key || item.key === 'born' || item.key === 'died')"><Pick model-value="" name="event-attach" aria-label="Attach a story or file" label="attach a story or file" blank :options="attachOptions(item)" @update:model-value="attach($event, item.links[0])" /></small>
+                  </div>
                 </li>
               </ol>
             </section>
 
             <div class="pf-side">
-              <section v-if="story" class="pf-story">
-                <h3>About {{ first(person!) }}</h3>
-                <p>{{ story }}</p>
+              <section v-if="person && (canEdit || ownFiles.length)" class="pf-few">
+                <h3>Files <button v-if="canEdit" type="button" class="pill" @click="tab = 'Files'; files?.pick()"><i class="mdi mdi-plus" /> Add</button></h3>
+                <ul v-if="few.photos.length" class="few-photos"><li v-for="item in few.photos" :key="item.id"><EventFile :owner="person.id" :item="item" @open="files?.open(item.id)" /></li></ul>
+                <EventFile v-for="item in few.papers" :key="item.id" :owner="person.id" :item="item" @open="files?.open(item.id)" />
+                <p v-if="!ownFiles.length" class="empty">Nothing here yet.</p>
+                <button v-if="ownFiles.length > few.photos.length + few.papers.length" type="button" class="pf-more" @click="tab = 'Files'">See all {{ ownFiles.length }}</button>
               </section>
               <section v-if="editing || person?.note" :class="{ late: !person?.note && person }">
-                <h3 id="pf-notes">{{ person?.note ? 'In their story' : 'Notes' }}</h3>
+                <h3 id="pf-notes">Notes</h3>
                 <p v-if="editing" class="note" :class="{ whole: wholeNote }"><Inline v-model="form.note" name="note" multiline placeholder="Add a note" label="Notes" /></p>
                 <template v-else>
                   <p class="note" :class="{ whole: wholeNote }">{{ person!.note }}</p>
@@ -709,7 +780,11 @@ watch(() => [props.id, props.startEditing], () => { editing.value = false; if (!
         </div>
 
         <div v-if="person" v-show="tab === 'Files'" class="pf-files">
-          <Files ref="files" :key="person.id" :person-id="person.id" :can-edit="canEdit" :photo-id="person.photo_id ? String(person.photo_id) : ''" @photo="setPhoto" />
+          <Files ref="files" :key="person.id" :person-id="person.id" :can-edit="canEdit" :photo-id="person.photo_id ? String(person.photo_id) : ''" :moments="moments" :links="fileLinks" @photo="setPhoto" @link="linkFile" />
+        </div>
+        <div v-if="person" v-show="tab === 'Stories'" class="pf-stories">
+          <Stories ref="stories" :key="person.id" v-model:reading="reading" v-model:dirty="storyDirty" :person="person" :can-edit="canEdit" :me="me" :shown="tab === 'Stories'" :moments="moments"
+            @open="emit('open', $event)" @back="tab = 'Details'" @added="files?.added($event)" />
         </div>
 
         <div v-if="leaving" class="pf-ask" role="alertdialog" aria-label="Unsaved changes">

@@ -2,6 +2,7 @@
 // awkward: thirteen generations with remarriage, divorce, adoption, cousin
 // marriages, twins, infant deaths, unknown parents and patchy records, so the
 // tree gets exercised on the hard cases before real families hit them.
+import { addStories } from './stories'
 import type { DataResponse, Event, Location, Person } from '../../src/types/models'
 
 type Opt = { mid?: string, nick?: string, maiden?: string, b?: string, d?: string, dad?: Person, mom?: Person, note?: string }
@@ -232,6 +233,7 @@ export function buildFamily(): DataResponse {
   // In the records but connected to no one.
   P('Unplaced', 'Ashgrove', { b: '1800', note: 'Appears in a parish register. Nobody knows where they fit.' })
 
+  addStories(persons, events)
   return { persons, events, locations, versions: { persons: 1, events: 1, locations: 1 } }
 }
 
