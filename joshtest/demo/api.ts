@@ -6,6 +6,7 @@ import http from '../../src/api/http'
 import type { DataResponse } from '../../src/types/models'
 import { buildFamily, demoAccount } from './family'
 import { addNews, demoPhotos } from './stories'
+import { links } from './links'
 import { storage, filesDb } from '../mode'
 
 const KEY = storage + ':test-family:v3'
@@ -26,6 +27,8 @@ function load(): DataResponse {
   return buildFamily()
 }
 let family = load()
+// An answer to a texted question arrives from another tab.
+addEventListener('storage', e => { if (e.key === KEY && e.newValue) family = load() })
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(family)) } catch { /* keep working in memory */ }
 }
@@ -68,7 +71,7 @@ const put = async (item: Stored) => { memory.set(item.id, item); await run('read
 const drop = async (id: string) => { memory.delete(id); await run('readwrite', s => s.delete(id)) }
 
 export function resetTestFamily() {
-  try { localStorage.removeItem(KEY); localStorage.removeItem(SEEDED) } catch { /* nothing stored */ }
+  try { localStorage.removeItem(KEY); localStorage.removeItem(SEEDED); localStorage.removeItem(KEY + ':links') } catch { /* nothing stored */ }
   memory.clear()
   void run('readwrite', s => s.clear())
   family = buildFamily()
@@ -146,6 +149,20 @@ export function installTestFamily() {
       }
       if (method === 'delete') { await drop(item.id); return reply(null, 204) }
     }
+    const answer = await links(KEY + ':links', method, path, config.data, {
+      people: () => family.persons,
+      savePerson: p => {
+        family = { ...family, persons: family.persons.map(x => x.id === p.id ? p : x), versions: { ...family.versions, persons: family.versions.persons + 1 } }
+        save()
+      },
+      addPhoto: async (personId, blob) => {
+        const id = crypto.randomUUID()
+        await put({ id, personId, filename: blob.name, content_type: blob.type, size: blob.size, date: null, comment: '', blob, created: Date.now() })
+        return id
+      },
+      askedBy: demoAccount.name,
+    })
+    if (answer) return answer[1] < 400 ? reply(...answer) : fail(answer[1], (answer[0] as { detail: string }).detail)
     return fail(403, 'Not available in the test family')
   }
 }

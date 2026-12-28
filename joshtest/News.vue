@@ -6,11 +6,13 @@ import Avatar from './Avatar.vue'
 import StoryPhoto from './StoryPhoto.vue'
 import { describe, type Group } from './added'
 import { emojiOf, iconOf } from './eventTypes'
+import { canAsk } from './asks'
+import { canText } from './links'
 import { name, tell } from './names'
 import { cover, heading, markRead, storiesOn, type Told } from './stories'
 
 const props = defineProps<{ library: Told[], unread: Told[], fresh: Group[], earlier: Group[], me?: string, start?: Person, canEdit: boolean, closing?: boolean }>()
-const emit = defineEmits<{ read: [told: Told], see: [group: Group, person?: Person], write: [person: Person], close: [] }>()
+const emit = defineEmits<{ read: [told: Told], see: [group: Group, person?: Person], write: [person: Person], ask: [person?: Person, first?: string], close: [] }>()
 const data = useDataStore()
 
 const DAY = 864e5
@@ -69,6 +71,8 @@ const quietOne = computed(() => {
 })
 // With no stories at all, the page is an invitation to write the first one.
 const invite = computed(() => props.unread.length ? undefined : quietOne.value ?? (props.library.length ? undefined : props.start))
+/** With nothing new, the best thing to do here is ask someone for a story. */
+const asking = computed(() => canText && props.canEdit && !props.unread.length)
 </script>
 
 <template>
@@ -85,7 +89,7 @@ const invite = computed(() => props.unread.length ? undefined : quietOne.value ?
             <button type="button" class="circle close" aria-label="Close" title="Close" @click="emit('close')"><i class="mdi mdi-close" /></button>
           </header>
 
-          <div v-if="lead || invite" class="nw-top" :class="{ single: !rest.length && (!lead || !invite), after: !unread.length && fresh.length }">
+          <div v-if="lead || invite || asking" class="nw-top" :class="{ single: !rest.length && (!lead || !(invite || asking)), after: !unread.length && fresh.length }">
             <button v-if="lead" type="button" class="nw-lead" :class="{ pictured: cover(lead.story), again: !unread.length }" @click="emit('read', lead)">
               <StoryPhoto v-if="cover(lead.story)" :id="cover(lead.story)!" :owner="lead.owner.id" />
               <span class="nw-words">
@@ -107,7 +111,13 @@ const invite = computed(() => props.unread.length ? undefined : quietOne.value ?
             <div v-else-if="invite" class="nw-ask">
               <small>{{ library.length ? invite.first_name + ' hasn’t told a story yet' : 'Start with one question' }}</small>
               <strong>{{ invite === quietOne ? 'Ask ' + invite.first_name + ': “What was the first place you ever lived?”' : 'What’s one thing everyone should know about ' + (invite.first_name || name(invite)) + '?' }}</strong>
-              <button v-if="canEdit" type="button" class="pill accent" @click="emit('write', invite)">Write it down</button>
+              <button v-if="canEdit" type="button" class="pill accent" @click="asking && canAsk(invite) ? emit('ask', invite, invite === quietOne ? 'the first place you ever lived' : undefined) : emit('write', invite)">{{ asking && canAsk(invite) ? 'Ask ' + (invite.first_name || name(invite)) : 'Write it down' }}</button>
+              <button v-if="asking" type="button" class="nw-else" @click="emit('ask')">Ask someone else</button>
+            </div>
+            <div v-else-if="asking" class="nw-ask">
+              <small>Nothing new today</small>
+              <strong>Ask someone a question. Their answer becomes a story here.</strong>
+              <button type="button" class="pill accent" @click="emit('ask')">Ask someone a question</button>
             </div>
           </div>
 

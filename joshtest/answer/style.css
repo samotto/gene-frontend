@@ -1,0 +1,3 @@
+/* Adds to the simple page's styles, which this page shares. */
+.q > .r:empty { display: none; }
+.q > .r > .lead { margin-bottom: 14px; }

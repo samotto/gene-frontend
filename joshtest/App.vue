@@ -6,6 +6,8 @@ import http from '../src/api/http'
 import { useDataStore } from '../src/stores/data'
 import type { Person } from '../src/types/models'
 import { comparePeopleByListName } from '../src/utils/person'
+import { canAsk } from './asks'
+import { canText } from './links'
 import Avatar from './Avatar.vue'
 import Tree from './Tree.vue'
 import QuickAdd, { type Quick } from './QuickAdd.vue'
@@ -234,7 +236,18 @@ function readNewest(p: Person) {
   const g = adds.value.find(g => g.items.some(i => i.person.id === p.id))
   if (g) void seeAdded(g, p)
 }
-function browse() {
+const listed = computed(() => texting.value ? results.value.filter(p => canAsk(p) && name(p) !== account.value?.name) : results.value)
+/** Picking who to text uses the same list of people. */
+const texting = ref<'' | 'all' | 'question'>('')
+async function textTo(p: Person, first?: string) {
+  const how = first || texting.value !== 'all' ? { first } : { choose: 'all' as const }
+  open(p)
+  await nextTick()
+  await nextTick()
+  folder.value?.text(how)
+}
+function browse(text: typeof texting.value = '') {
+  texting.value = text
   query.value = ''
   panel.value = 'people'
 }
@@ -361,6 +374,7 @@ watch(() => data.persons, list => {
                 <i class="mdi" :class="editing ? 'mdi-check' : 'mdi-vector-polyline-edit'" aria-hidden="true" /><span>{{ editing ? 'Done' : 'Edit tree' }}</span>
               </button>
             </template>
+            <button v-if="canEdit && canText" class="pill" aria-label="Text someone" title="Text someone" @click="browse('all')"><i class="mdi mdi-message-outline" aria-hidden="true" /><span class="menu-only">Text someone</span></button>
             <button v-if="canEdit" class="pill accent" aria-label="Add person" title="Add a person" @click="addPerson()"><i class="mdi mdi-account-plus-outline" aria-hidden="true" /><span class="menu-only">Add person</span></button>
             <button class="pill account" :aria-label="'Account: ' + account.name" :title="account.email" @click="panel = 'account'">
               <i v-if="testFamily" class="mdi mdi-test-tube" /><template v-else>{{ initials(account.name || account.email) }}</template><span class="menu-only">Account</span>
@@ -417,16 +431,16 @@ watch(() => data.persons, list => {
     <v-dialog :model-value="Boolean(panel)" max-width="480" scrollable @update:model-value="panel = null">
       <section class="sheet" v-if="panel">
         <div class="sheet-heading">
-          <h2>{{ panel === 'people' ? 'All people' : 'Account' }}</h2>
+          <h2>{{ panel === 'people' ? (texting === 'question' ? 'Who do you want to ask?' : texting ? 'Who do you want to text?' : 'All people') : 'Account' }}</h2>
           <button class="circle" aria-label="Close" @click="panel = null"><i class="mdi mdi-close" /></button>
         </div>
         <template v-if="panel === 'people'">
-          <input v-model="query" autofocus class="filter" type="search" aria-label="Search by name" placeholder="Search by name" @keydown.enter="results[0] && select(results[0])" />
+          <input v-model="query" autofocus class="filter" type="search" aria-label="Search by name" placeholder="Search by name" @keydown.enter="listed[0] && (texting ? textTo(listed[0]) : select(listed[0]))" />
           <div class="list">
-            <button v-for="p in results" :key="p.id" @click="select(p)">
+            <button v-for="p in listed" :key="p.id" @click="texting ? textTo(p) : select(p)">
               <Avatar :person="p" /><span>{{ name(p) }}<small v-if="birthName(p, data.persons)"> née {{ birthName(p, data.persons)!.surname }}</small><small v-if="tell(p, data.persons)"> · {{ tell(p, data.persons) }}</small></span> <i :class="['mdi', p.id === focus?.id ? 'mdi-crosshairs-gps' : 'mdi-arrow-right']" />
             </button>
-            <p v-if="!results.length">No matching people.</p>
+            <p v-if="!listed.length">No matching people.</p>
           </div>
         </template>
         <template v-else-if="panel === 'account' && account">
@@ -445,7 +459,7 @@ watch(() => data.persons, list => {
         </template>
       </section>
     </v-dialog>
-    <News v-if="news" :closing="newsClosing" :inert="folderOpen" :library="library" :unread="unread" :fresh="adds" :earlier="earlier" @see="seeAdded" :me="account?.name" :start="focus" :can-edit="canEdit" @read="readStory" @write="writeFor" @close="closeNews" />
+    <News v-if="news" :closing="newsClosing" :inert="folderOpen" :library="library" :unread="unread" :fresh="adds" :earlier="earlier" @see="seeAdded" :me="account?.name" :start="focus" :can-edit="canEdit" @read="readStory" @write="writeFor" @ask="(p, first) => p ? textTo(p, first) : browse('question')" @close="closeNews" />
     <PersonPanel v-if="drawer" ref="folder" :queue="unread[0]" @turn="readStory" :closing="closing" :me="account?.name" :id="drawer.id" :start-editing="drawer.editing" :focus-id="focus?.id" :can-edit="canEdit" :tools="edits"
       @close="closeFolder" @gone="drawer = null" @open="open" @center="center" @created="created"
       @add="quick = { ...$event, other: null }" />
