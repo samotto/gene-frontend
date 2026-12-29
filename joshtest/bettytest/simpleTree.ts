@@ -1,26 +1,76 @@
-import type { Person, Event } from '../../src/types/models'
-import { layout, type Folder } from '../tree'
-import { name } from '../names'
+// The family tree on the simple page. It is the regular tree itself (Tree.vue), so it looks and zooms the same way.
+// Two differences: nothing can be edited, and tapping anyone opens their simplified page.
+// The tree's own stylesheet shares class names with the simple page, so it is kept inside a shadow root.
+import { createApp, h, reactive, ref, type App, type Ref } from 'vue'
+import { createPinia } from 'pinia'
+import '@fontsource-variable/red-hat-mono'
+import icons from '@mdi/font/fonts/materialdesignicons-webfont.woff2?url'
+import sheet from '../style.css?inline'
+import type { Event, Person } from '../../src/types/models'
+import { useDataStore } from '../../src/stores/data'
+import Tree from '../Tree.vue'
 
-export function showTree(app: HTMLElement, people: Person[], events: Event[], focus: Person, esc: (s: unknown) => string) {
-  const { folders, edges, loose, levels } = layout(people, events, focus)
-  const left = Math.min(...folders.map(f => f.x))
-  const width = (Math.max(...folders.map(f => f.x)) - left) * 224 + 280
-  const height = (levels.at(-1)! - levels[0]) * 160 + 160
-  const x = (f: Folder) => 140 + (f.x - left) * 224
-  const y = (f: Folder) => 80 + (f.level - levels[0]) * 160
-  const lines = edges.map(({ from, to, marriage, ended, lane }) => {
-    const a = x(from), b = x(to), top = y(from), bottom = y(to)
-    const mid = (top + bottom) / 2 + lane * 28
-    const path = marriage ? `M${a} ${top} H${b}` : `M${a} ${top} V${mid} H${b} V${bottom}`
-    return `<path d="${path}" stroke="${marriage ? '#205de5' : '#777c74'}" ${ended ? 'stroke-dasharray="6 5"' : ''}/>`
-  }).join('')
-  const card = (p: Person, label: string, position = '') => `<a href="#tree-${esc(p.id)}" ${position} ${p.id === focus.id ? 'aria-current="true"' : ''}><b>${esc(name(p))}</b><small>${esc(label)}</small></a>`
-  app.innerHTML = `<main class="simple-tree"><header><a href="#home">← Home</a><h1 tabindex="-1">Family tree</h1><p>View only · Tap a name to center the tree.</p></header>
-    <div class="tree-scroll" tabindex="0" aria-label="Family tree"><div class="tree-map" style="width:${width}px;height:${height}px">
-    <svg aria-hidden="true" width="${width}" height="${height}" fill="none" stroke-width="3">${lines}</svg>
-    ${folders.map(f => card(f.person, f.side === 'focus' ? 'In focus' : f.label, `style="left:${x(f)}px;top:${y(f)}px"`)).join('')}</div>
-    ${loose.length ? `<section><h2>Other people in the family</h2>${loose.map(p => card(p, 'View tree')).join('')}</section>` : ''}</div></main>`
-  app.querySelector('h1')!.focus({ preventScroll: true })
-  app.querySelector('[aria-current]')?.scrollIntoView({ block: 'center', inline: 'center' })
+// Vuetify's reset is not loaded here, so the few rules the tree relies on are spelled out, and only the icons the tree draws are named.
+const glyphs = { heart: 'F02D1', 'heart-outline': 'F02D5', 'heart-broken': 'F02D4', 'heart-broken-outline': 'F0D14', 'menu-up': 'F0360', 'menu-down': 'F035D',
+  'folder-open-outline': 'F0DCF', water: 'F058C', 'chevron-up': 'F0143', 'chevron-down': 'F0140', 'format-list-bulleted': 'F0279', close: 'F0156' }
+const base = `*,*:before,*:after{box-sizing:border-box}
+button{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;letter-spacing:inherit;cursor:pointer;text-align:inherit}
+small{font-size:inherit}
+.mdi:before{display:inline-block;font:normal normal normal 24px/1 "Material Design Icons";font-size:inherit;line-height:inherit;-webkit-font-smoothing:antialiased}
+${Object.entries(glyphs).map(([name, code]) => `.mdi-${name}:before{content:"\\${code}"}`).join('')}
+`
+const own = `:host{display:flex;flex:1;min-width:0;min-height:0}
+.wrap{flex:1;min-width:0;min-height:0;display:flex;background:var(--paper);color:var(--ink);font:16px/1.5 'DM Sans Variable','DM Sans',sans-serif;letter-spacing:-.01em}
+/* Photos don't show their notes here, and every card is one large button. */
+.avatar{pointer-events:none}
+.open-folder{display:none}
+.cover{padding-right:14px}
+`
+let css: CSSStyleSheet | undefined
+function styles() {
+  if (!css) {
+    css = new CSSStyleSheet()
+    css.replaceSync(base + sheet.replace(/:root\b/g, ':host') + own)
+    // A font can't be declared inside a shadow root, so the icon font is declared on the page.
+    const face = document.createElement('style')
+    face.textContent = `@font-face{font-family:"Material Design Icons";src:url("${icons}") format("woff2");font-display:block}`
+    document.head.append(face)
+  }
+  return css
+}
+
+interface Shown { app: App, host: HTMLElement, state: { focus: Person }, zoom: { value: number }, tree: Ref<{ zoomBy(points: number): void, resetZoom(): void } | undefined> }
+let shown: Shown | undefined
+/** Where the reader was looking, so coming back from someone's page returns to the same spot. */
+let last: { id: string, zoom: number, x: number, y: number } | undefined
+
+export function closeTree() {
+  const view = shown?.host.shadowRoot?.querySelector('.viewport')
+  if (shown && view) last = { id: shown.state.focus.id, zoom: shown.zoom.value, x: view.scrollLeft, y: view.scrollTop }
+  shown?.app.unmount()
+  shown = undefined
+}
+export const zoomTree = (points: number) => points ? shown?.tree.value?.zoomBy(points) : shown?.tree.value?.resetZoom()
+
+/** Draws the tree into `host`, or moves the one already there to a new person. */
+export function showTree(host: HTMLElement, people: Person[], events: Event[], focus: Person, pick: (id: string) => void) {
+  if (shown?.host === host && host.isConnected) { shown.state.focus = focus; return }
+  closeTree()
+  const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' })
+  root.adoptedStyleSheets = [styles()]
+  const wrap = document.createElement('div')
+  wrap.className = 'wrap'
+  root.replaceChildren(wrap)
+  const back = last?.id === focus.id ? last : undefined
+  const state = reactive({ focus }) as { focus: Person }, zoom = ref(back?.zoom ?? (innerWidth < 740 ? 70 : 80)), tree: Shown['tree'] = ref()
+  const open = (p: Person) => pick(p.id)
+  const pinia = createPinia()
+  const app = createApp({ render: () => h(Tree, { ref: tree, focus: state.focus, zoom: zoom.value, 'onUpdate:zoom': (z: number) => { zoom.value = z }, onSelect: open, onOpen: open }) }).use(pinia)
+  const data = useDataStore(pinia)
+  data.persons = people
+  data.events = events
+  app.mount(wrap)
+  shown = { app, host, state, zoom, tree }
+  // The tree centers itself once it knows its size; the remembered spot goes on after that.
+  if (back) setTimeout(() => { if (shown?.app === app) wrap.querySelector('.viewport')?.scrollTo(back.x, back.y) }, 120)
 }
