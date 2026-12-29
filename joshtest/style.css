@@ -1553,23 +1553,12 @@ button.nw-add:hover { background: #d3dff8; }
 /* It keeps its place on a phone while the list gets shorter or the keyboard comes and goes. */
 @media (max-width: 740px) { .sheet-dialog:has(.people) { align-items: flex-start; } }
 
-/* Trying out bigger pictures on the tree's cards (portraits.ts). Only shown with ?cards in the address. The card keeps its size. */
-.board.faces .cover { padding-left: 10px; gap: 10px; }
-.board.bigger .avatar { width: 58px; height: 58px; font-size: 20px; }
-.board.bigger .focus .avatar { width: 70px; height: 70px; font-size: 25px; }
-.board.biggest .cover { padding-left: 8px; }
-.board.biggest .avatar { width: 68px; height: 68px; margin-block: -4px; font-size: 23px; }
-.board.biggest .focus .avatar { width: 80px; height: 80px; margin-block: -4px; font-size: 28px; }
-.try-cards { position: absolute; bottom: 14px; left: 50%; translate: -50% 0; z-index: 20; display: flex; gap: 2px; padding: 4px; border-radius: 50px; background: var(--ink); color: white; box-shadow: 0 6px 24px #24262440; }
-.try-cards button { height: 38px; padding: 0 14px; border-radius: 50px; font-size: 14px; font-weight: 600; white-space: nowrap; }
-.try-cards button[aria-pressed=true] { background: var(--blue); }
+/* The picture on a tree card: as large as the card allows without squeezing the name. */
+.folder .cover { padding-left: 10px; gap: 10px; }
+.folder .avatar { width: 58px; height: 58px; font-size: 20px; }
+.folder.focus .avatar { width: 70px; height: 70px; font-size: 25px; }
 @media (max-width: 740px) {
-  .board.faces .cover { padding-left: 8px; gap: 8px; }
-  .board.bigger .avatar { width: 52px; height: 52px; font-size: 18px; }
-  .board.bigger .focus .avatar { width: 62px; height: 62px; font-size: 22px; }
-  .board.biggest .cover { padding-left: 7px; }
-  .board.biggest .avatar { width: 60px; height: 60px; font-size: 21px; }
-  .board.biggest .focus .avatar { width: 72px; height: 72px; font-size: 25px; }
-  /* Clear of the button for people who aren't connected. */
-  .try-cards { bottom: 62px; }
+  .folder .cover { padding-left: 8px; gap: 8px; }
+  .folder .avatar { width: 52px; height: 52px; font-size: 18px; }
+  .folder.focus .avatar { width: 62px; height: 62px; font-size: 22px; }
 }

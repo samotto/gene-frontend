@@ -7,7 +7,6 @@ import type { Link } from './edits'
 import { name, years, ageIn, dates } from './names'
 import Avatar from './Avatar.vue'
 import { lifeDates, visibleAt } from './timeline'
-import { version } from './portraits'
 
 const props = defineProps<{ focus: Person, editing?: boolean, solo?: boolean, fresh?: Map<string, string>, asOf?: number | null, blocked?: (kind: Link, from: Person, to: Person | null) => string }>()
 const zoom = defineModel<number>('zoom', { required: true })
@@ -382,7 +381,7 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
           <i v-if="level < 0" class="mdi mdi-menu-up" />{{ String(Math.abs(level) + 1).padStart(2, '0') }}<i v-if="level > 0" class="mdi mdi-menu-down" />
         </div>
       </div>
-      <div ref="board" class="board" :class="[{ linking: wire, editing, zooming, spot: near && !wire }, version !== 'today' && 'faces ' + version]" :style="{ width: 2 * half + 'px', height: boardH + 'px', transform: 'translate(' + padX + 'px,' + padY + 'px) scale(' + scale + ')' }">
+      <div ref="board" class="board" :class="{ linking: wire, editing, zooming, spot: near && !wire }" :style="{ width: 2 * half + 'px', height: boardH + 'px', transform: 'translate(' + padX + 'px,' + padY + 'px) scale(' + scale + ')' }">
         <div v-for="level in tree.levels.slice(1)" :key="level" class="gen-line" :style="{ top: posY(level) - row / 2 + 'px' }" />
         <svg class="wires" width="100%" height="100%" aria-hidden="true">
           <g :key="focus.id" class="paths">
