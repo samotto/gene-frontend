@@ -105,7 +105,7 @@ function center() {
   el.scrollTop = -yMin.value * row.value * scale.value
 }
 
-watch([width, height, () => props.focus.id, yMin, yMax, extent], center, { flush: 'post' })
+watch([width, height, () => props.focus.id, yMin, yMax, extent, big], center, { flush: 'post' })
 // Zooming keeps one point of the tree fixed on screen: the pointer for a
 // trackpad or mouse wheel, the midpoint of two fingers, or the middle of the
 // view for the buttons. The board's own padding depends on the zoom level, so
