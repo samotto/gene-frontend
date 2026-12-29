@@ -147,7 +147,7 @@ const box = () => app.querySelector<HTMLElement>('.q')
 function redraw() { const y = box()?.scrollTop ?? 0; draw(true); if (box()) box()!.scrollTop = y }
 const nag = (text: string) => { msg = text; redraw() }
 
-const btn = (act: string, label: string, cls = '', before = '') => `<button class="b ${cls}" data-do="${esc(act)}">${before}${label}</button>`
+const btn = (act: string, label: string, cls = '', before = '') => `<button type="button" class="b ${cls}" data-do="${esc(act)}">${before}${label}</button>`
 const back = (step: string) => btn('go:' + step, 'Back', '', icon.left)
 const next = (act: string, ok: unknown, label = 'Next') => btn(act, label + icon.right, ok ? 'blue' : 'off')
 interface Screen { h: string, lead?: string, body?: string, bar?: string, cls?: string }
@@ -356,7 +356,7 @@ const acts: Record<string, (arg: string) => unknown> = {
     people = []; me = undefined
     signedOut()
   },
-  helping: () => apple() && !standalone() ? iconFirst() : signIn(),
+  helping: () => signIn(),
   signin: () => signIn(),
   signedOut: () => signedOut(),
   resume() { const d = unfinished(); if (!d) return start('story', {}, 'story-who'); state.cur = d.id; typing = false; go('story-check') },
@@ -628,7 +628,6 @@ function walk() {
 addEventListener('hashchange', () => { if (location.hash.startsWith('#join=')) return void arrive(); walk(); msg = ''; other = false; find = ''; draw() })
 
 const wait = (h: string, body = '', lead = '') => { leaveTree(); app.innerHTML = alone({ h, body, lead }) }
-const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
 /** Opened from its own icon on the home screen, which on an iPhone or iPad keeps its own sign-in, apart from Safari's. */
 const standalone = () => (navigator as { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches
 /** After choosing whose page it is: the helper finishes setting up, anyone else goes straight in. */
@@ -641,11 +640,6 @@ function signedOut() {
   if (!hi) return wait('This page is set up by someone in your family.', `<div class="many">${btn('helping', 'I’m here to set it up', 'blue')}</div>`, 'If that’s not you, ask them to help.')
   const text = encodeURIComponent(`Hi ${help?.name ?? ''}, Gene needs you to sign me in again.`)
   wait(`Hello, ${esc(hi)}. Gene needs ${help ? esc(help.name) : 'someone in your family'} for a minute.`, (help ? `<div class="many"><a class="b blue" href="sms:${esc(help.phone.replace(/[^+\d]/g, ''))}?&body=${text}">Text ${esc(help.name)}</a>${btn('reload', 'Try again')}</div>` : `<div class="many">${btn('reload', 'Try again', 'blue')}</div>`) + helping, 'Nothing you told us is lost. This device has to be signed in again.')
-}
-/** Before signing in on an iPhone or iPad: the icon has to come first, because it won't share Safari's sign-in. */
-function iconFirst() {
-  msg = ''
-  wait('First, put Gene on the home screen.', `<ol class="how"><li>Tap <b>Share</b>, the square with an arrow. It may be behind the <b>•••</b> button.</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>. If you see <b>Open as Web App</b>, leave it on.</li><li>Close this page, open Gene from its <b>new icon</b>, and carry on there.</li></ol><div class="or" style="margin-top:26px">${btn('signedOut', 'Back', '', icon.left)}${btn('signin', 'Set it up here instead', 'line')}</div>`, 'The icon keeps its own sign-in, so sign in there and not here.')
 }
 function signIn(problem = '') {
   msg = ''
