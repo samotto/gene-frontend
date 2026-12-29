@@ -11,6 +11,7 @@ import { testFamily, emailAction, branch } from './mode'
 import Preview from './Preview.vue'
 import AccountLink from './AccountLink.vue'
 import { installTestFamily } from './demo/api'
+import './keyboard'
 
 if (testFamily) installTestFamily()
 

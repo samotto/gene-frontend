@@ -28,6 +28,8 @@ export async function glide(root: HTMLElement | undefined, change: () => void, a
   change()
   // The page settles in a few steps, because a large family's rows are measured after they are drawn.
   for (let i = 0; i < 4; i++) await nextTick()
+  // With reduced motion, style.css turns every change into a transition of a hundredth of a millisecond, so sizes are only right a moment later.
+  if (still && root) await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
   after?.()
   if (!before || !root?.isConnected) return
   for (const el of root.querySelectorAll<HTMLElement>('[data-glide]')) for (const a of el.getAnimations()) if (a.id === 'glide') a.cancel()

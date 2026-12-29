@@ -1541,3 +1541,14 @@ button.nw-add:hover { background: #d3dff8; }
   .pf.editing .pf-family { margin-top: 44px; }
   .pf .timeline li.open { padding-inline: 14px; }
 }
+
+/* Choosing a person: the whole window is the one thing that scrolls, and it stays above the keyboard. */
+.sheet-dialog { top: var(--view-top, 0); bottom: var(--covered, 0); height: auto; }
+.sheet.people { gap: 0; max-height: 100%; padding-top: 0; padding-bottom: 0; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.sheet.people .list { overflow: visible; flex: none; padding-bottom: 14px; }
+.sheet.people .sheet-heading { position: sticky; top: 0; z-index: 2; height: 64px; background: var(--white); }
+.sheet.people input.filter { position: sticky; top: 64px; z-index: 1; margin-bottom: 14px; box-shadow: 0 0 0 6px var(--white); }
+.pf:has(.as) { bottom: calc(5px + var(--covered, 0px)); }
+.as .st-sheet { scroll-padding-block: 14px 24px; }
+/* It keeps its place on a phone while the list gets shorter or the keyboard comes and goes. */
+@media (max-width: 740px) { .sheet-dialog:has(.people) { align-items: flex-start; } }

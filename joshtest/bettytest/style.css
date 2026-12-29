@@ -199,3 +199,8 @@ a.b{color:inherit;text-decoration:none}a.b.blue{color:#fff}
  .face{padding:0 20px 58px}.f+.f{margin-top:-56px}.face .go{width:44px;height:44px}.go svg{width:26px;height:26px}.f:last-child .face{padding-bottom:8px}
  .mock{padding-top:6px;font-size:14px}
 }
+
+/* first screen, plainer: every tab sits on the left above its own folder, one line of words each, and a bare arrow */
+.home .f:nth-child(n) .tab{margin-left:0;margin-right:0}
+.home .f .face{border-top-left-radius:0}.home .f:last-child .face{border-radius:0 22px 22px 22px}
+.home .face .go{width:auto;height:auto;background:none;color:inherit;opacity:.85}.home .go svg{width:34px;height:34px}
