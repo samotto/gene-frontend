@@ -37,14 +37,14 @@ export function branches(a: Answers, people: Person[], events: Event[]) {
   return [...new Set(list)].filter(p => p !== near && (r.how !== 'parent' || !p[r.slot!]) && (r.how !== 'sib' || parentsOf(p).length))
 }
 
-export function branchQuestion(a: Answers) {
+export function branchQuestion(a: Answers, who: string) {
   const r = relation(a)!
-  if (r.how === 'parent') return 'Whose ' + (r.slot === 'momId' ? 'mother' : 'father') + '?'
-  if (r.how === 'spouse') return 'Whose spouse?'
-  return r.how === 'sib' ? 'Whose sibling?' : 'Whose child?'
+  if (r.how === 'parent') return `Whose ${r.slot === 'momId' ? 'mother' : 'father'} is ${who}?`
+  if (r.how === 'spouse') return `Who is ${who} married to?`
+  return r.how === 'sib' ? `Whose brother or sister is ${who}?` : `Whose child is ${who}?`
 }
 export function sharedParents(a: Answers, people: Person[]) {
   const p = people.find(p => p.id === (a.via ?? a.near))
   return people.filter(x => x.id === p?.momId || x.id === p?.dadId)
 }
-export const branchName = (p: Person) => [name(p), p.dob?.slice(0, 4)].filter(Boolean).join(' · ')
+export const branchName = (p: Person) => name(p) + (p.dob ? ', born ' + p.dob.slice(0, 4) : '')

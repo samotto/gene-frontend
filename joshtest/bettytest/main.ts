@@ -19,7 +19,6 @@ import { allStories, heading, toldAbout, type Told } from '../stories'
 import { around, questions, search, short, type Someone } from './family'
 import { canListen, listen } from './listen'
 import { branches, branchName, branchQuestion, relation, relations, sharedParents } from './relations'
-import { showTree } from './simpleTree'
 import { asksLiving, birthday, partnersOf, plan, sideOf, unclear, type Answers, type Living, type Slot } from './join'
 import { faceTile, familyBody, personScreen, whose } from './see'
 import { addPerson, removePerson, savePicture, saveStory, type Added, type Work } from './save'
@@ -48,7 +47,8 @@ const icon = {
   mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'), ear: svg('<path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/>'),
   story: svg('<path d="M4 5h16v11H11l-5 4v-4H4z"/>'), photo: svg('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/><circle cx="15.5" cy="9.500" r="1"/>'),
   read: svg('<path d="M12 6c-2-1.500-5-2-9-2v14c4 0 7 .5 9 2 2-1.500 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14"/>'), person: svg('<circle cx="12" cy="8" r="4"/><path d="M4.500 20c.6-4 3.500-6 7.500-6s6.900 2 7.500 6"/>'),
-  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'), minus: svg('<path d="M5 12h14"/>'),
+  tree: svg('<rect x="8.5" y="3" width="7" height="5.500" rx="1.2"/><rect x="2.500" y="15.500" width="7" height="5.500" rx="1.2"/><rect x="14.500" y="15.500" width="7" height="5.500" rx="1.2"/><path d="M12 8.500V12M6 15.500V12h12v3.500"/>'),
   cam: svg('<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.500"/>'),
 }
 const swoop = '<svg class="s" viewBox="0 0 90 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C43 0 41 60 90 60H0Z"/></svg>'
@@ -184,7 +184,7 @@ const ofText = (d: Draft) => mine(d.near) ? 'your' : whose(nearName(d))
 const of = (d: Draft) => esc(ofText(d))
 /** People already here with the same first name or nickname, closest first. */
 const same = (d: Draft) => { const typed = d.first?.trim().toLowerCase(); return kin.filter(p => p.id !== d.pid && [p.person?.first_name, p.person?.nickname].some(n => n && n.trim().toLowerCase() === typed)).slice(0, 6) }
-const choices = (key: string, now: string | undefined, all: readonly (readonly [string, string])[]) => `<ul class="ppl" style="grid-template-columns:minmax(0,1fr)">${all.map(([k, t]) => `<li><button data-do="set:${key}:${esc(k)}" aria-pressed="${now === k}"><i aria-hidden="true" class="o">${now === k ? icon.check : ''}</i><span><b>${t}</b></span></button></li>`).join('')}</ul>`
+const choices = (key: string, now: string | undefined, all: readonly (readonly [string, string])[], wide = false) => `<ul class="ppl" ${wide ? '' : 'style="grid-template-columns:minmax(0,1fr)"'}>${all.map(([k, t]) => `<li><button data-do="set:${key}:${esc(k)}" aria-pressed="${now === k}"><i aria-hidden="true" class="o">${now === k ? icon.check : ''}</i><span><b>${t}</b></span></button></li>`).join('')}</ul>`
 /** The next thing to ask. Only what Gene can't work out for itself. */
 function ask(d: Draft): string {
   if (!d.near) return 'person-near'
@@ -204,7 +204,7 @@ const unfinished = () => state.drafts.filter(d => d.kind === 'story' && !d.over 
 const screens: Record<string, (d: Draft) => string> = {
   home() {
     const none = !shelf().length
-    return `<main class="home"><div class="hi"><p>Hello, ${esc(myName())}.</p><h1 tabindex="-1">Your family</h1><a class="tree-link" href="#tree">View family tree ${icon.right}</a></div><div class="stack">${(['story', 'photo', 'person', 'see', 'read'] as const).map(k => {
+    return `<main class="home"><div class="hi"><div><p>Hello, ${esc(myName())}.</p><h1 tabindex="-1">Your family</h1></div><button class="tree-link" data-do="go:tree">${icon.tree}Family tree</button></div><div class="stack">${(['story', 'photo', 'person', 'see', 'read'] as const).map(k => {
       const t = tasks[k], note = k === 'read' && none ? 'Nobody has told one yet.' : t.note
       return `<button class="f" data-do="${k === 'see' ? 'go:see' : 'start:' + k}" aria-label="${t.label}. ${note}"><span class="tab">${t.icon}${t.tab}${swoop}</span><span class="face"><span><b>${t.label}</b><small>${note}</small></span><span class="go">${icon.right}</span></span></button>`
     }).join('')}</div><p class="mock">${test ? 'A made-up family. Nothing here is real.' : `What you add is saved for the family, from ${esc(myName())}.`}${state.key ? '' : ` <button data-do="go:hello-who">Not ${esc(myName())}?</button>`}</p></main>`
@@ -250,10 +250,12 @@ const screens: Record<string, (d: Draft) => string> = {
   'person-near': d => step(d, { h: `Who is ${esc(d.first)} related to?`, lead: 'Tap the closest person.', body: pickFrom(d.near ? [d.near] : []), bar: before + next('nearNext', d.near) }),
   'person-how'(d) {
     const near = people.find(p => p.id === d.near)
-    const options = relations.map(r => [r.label, r.label + (!r.path && r.slot && near?.[r.slot] ? ' (already recorded)' : '')] as const)
-    return step(d, { h: `${esc(d.first)} is ${of(d)}…`, lead: 'Scroll for more relationships.', body: choices('how', d.relationship, options), bar: before + next('howNext', d.how) })
+    // A mother or father who is already in the tree can't be added again, so it isn't offered. The closest family comes first, the rest on request.
+    const free = relations.filter(r => r.path || !r.slot || !near?.[r.slot]), close = free.filter(r => relations.indexOf(r) < 15)
+    const all = other || !close.length || free.some(r => r.label === d.relationship && !close.includes(r))
+    return step(d, { h: `${esc(d.first)} is ${of(d)}…`, lead: 'Tap one.', body: choices('how', d.relationship, (all ? free : close).map(r => [r.label, r.label] as const), true) + (all ? '' : `<div class="many" style="margin-top:14px">${btn('more', 'Someone further away', 'line')}</div>`), bar: before + next('howNext', d.how) })
   },
-  'person-branch': d => step(d, { h: branchQuestion(d), lead: 'Choose the person who connects them to the family.', body: choices('via', d.via, branches(d, people, events).map(p => [p.id, esc(branchName(p))])), bar: before + next('howNext', d.via) }),
+  'person-branch': d => step(d, { h: esc(branchQuestion(d, d.first ?? 'this')), lead: `Tap the person who links ${esc(d.first)} to the family.`, body: choices('via', d.via, branches(d, people, events).map(p => [p.id, esc(branchName(p))])), bar: before + next('howNext', d.via) }),
   'person-shared': d => step(d, { h: 'Which parents do they share?', body: choices('shared', d.shared, [...sharedParents(d, people).map(p => [p.id, esc(branchName(p))] as const), ...(d.relationship?.startsWith('Half-') ? [] : [['both', 'Both parents'] as const])]), bar: before + next('howNext', d.shared) }),
   'person-co': d => step(d, { h: `Who is ${esc(d.first)}’s other parent?`, body: choices('co', d.co, [...partnersOf(d.via ?? d.near!, people, events).map(p => [p.id, esc(short(p))] as const), ['', 'Someone else, or I’m not sure']]), bar: before + next('coNext', d.co !== undefined) }),
   'person-slot': d => step(d, { h: `Is ${esc(nearName(d, d.via))} the child’s mother or father?`, body: choices('slot', d.slot, [['momId', 'Mother'], ['dadId', 'Father']]), bar: before + next('slotNext', d.slot) }),
@@ -361,6 +363,7 @@ const acts: Record<string, (arg: string) => unknown> = {
   anew() { state.drafts = state.drafts.filter(d => d !== unfinished()); start('story') },
   other() { other = true; draw(true); field('find')!.focus() },
   fewer() { other = false; find = ''; draw(true) },
+  more() { other = true; redraw() },
   set(what) {
     const d = draft()!, [key, ...value] = what.split(':'), v = value.join(':')
     if (key === 'how') {
@@ -515,8 +518,30 @@ file.addEventListener('change', async () => {
   } catch { nag('That one wouldn’t open. Please try another.') } finally { URL.revokeObjectURL(url) }
 })
 
+/** The family tree: the regular one, loaded only when it is asked for. Tapping anyone opens their simplified page. */
+let leaveTree = () => {}
+async function tree(s: string, still: boolean) {
+  const focus = people.find(p => p.id === s.slice(5)) ?? me!
+  shown = s
+  if (!document.getElementById('tree')) {
+    const zoom = (by: number, label: string, pic: string) => `<button class="b" data-do="zoom:${by}" aria-label="${label}">${pic}</button>`
+    app.innerHTML = `<div class="step see tree"><div class="top"><div class="tab">${icon.tree}Family tree${swoop}</div><button class="stop" data-do="go:home">Close</button></div><main class="sheet"><h1 class="sr" tabindex="-1">Family tree</h1><div class="treebox" id="tree"></div><div class="bar">${btn('back', 'Back', '', icon.left)}<p class="hint">Tap anyone to see them.</p><div class="zoom">${zoom(-20, 'Make the tree smaller', icon.minus)}${zoom(20, 'Make the tree bigger', icon.plus)}</div></div></main></div>`
+    if (!still) app.querySelector('h1')!.focus({ preventScroll: true })
+  }
+  let made: typeof import('./simpleTree')
+  try { made = await import('./simpleTree') } catch {
+    if (shown === s) { shown = ''; wait('Couldn’t open the tree.', `<div class="many">${btn('go:home', 'Go back', 'blue')}</div>`, 'Check your connection and try again.') }
+    return
+  }
+  const host = document.getElementById('tree')
+  if (shown !== s || !host) return
+  leaveTree = made.closeTree
+  acts.zoom = by => made.zoomTree(Number(by))
+  made.showTree(host, people, events, focus, id => go('see-' + id))
+}
 function draw(still = false) {
   if (busy) return
+  if (!location.hash.startsWith('#tree')) leaveTree()
   ear?.drop(); ear = undefined
   if (speaks) speechSynthesis.cancel()
   if (!people.length) return
@@ -526,10 +551,7 @@ function draw(still = false) {
   if (!me) s = s === 'hello-out' ? s : 'hello-who'
   else if (s !== 'hello-who' && s !== 'hello-out') {
     if (!state.me) s = 'hello'
-    else if (kind === 'tree') {
-      shown = s
-      return showTree(app, people, events, people.find(p => p.id === s.slice(5)) ?? me, esc)
-    }
+    else if (kind === 'tree') return void tree(s, still)
     else if (s === 'again' && unfinished() || kind === 'see' || kind === 'kin' || kind === 'pics') return look(s, still)
     else if (!screens[s] || kind === 'hello' && !(settingUp && /-(help|ready)$/.test(s))) s = 'home'
     else if (s !== 'home' && kind !== 'hello') {
@@ -568,8 +590,8 @@ function look(s: string, still: boolean) {
   const [, kind, at, id] = /^(see|kin|pics)(?:-(\d+)(?=-.*-.*-.*-.*-))?-?(.*)$/.exec(s)!, p = kin.find(k => k.id === id)
   const screen = (h: string, body: string, bar: string, cls: string) => `<div class="step see ${cls}"><div class="top"><div class="tab">${icon.person}Family${swoop}</div><button class="stop" data-do="go:home">Close</button></div><main class="sheet"><div class="q"><h1 tabindex="-1">${h}</h1>${body}</div><div class="bar">${bar}</div></main></div>`
   shown = s
-  if (!p?.person) app.innerHTML = screen('Who would you like to see?', `<ul class="tiles" id="seen">${seen()}</ul><label for="seek">Looking for someone else?<input type="text" id="seek" value="${esc(find)}" placeholder="Type their name" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><p style="margin-top:26px">${btn('start:person', 'Add someone who’s missing', '', icon.plus)}</p>`, back('home'), 'all')
-  else if (kind === 'kin') app.innerHTML = screen(mine(p.id) ? 'Your family' : esc(whose(p.name)) + ' family', familyBody(p, myName(), kin, events, parts) + `<p style="margin-top:30px">${btn('join:' + p.id, mine(p.id) ? 'Add someone to your family' : 'Add someone to this family', '', icon.plus)}</p>`, btn('back', 'Back', '', icon.left), 'kin')
+  if (!p?.person) app.innerHTML = screen('Who would you like to see?', `<ul class="tiles" id="seen">${seen()}</ul><label for="seek">Looking for someone else?<input type="text" id="seek" value="${esc(find)}" placeholder="Type their name" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><div class="or" style="margin-top:26px">${btn('go:tree', 'See the family tree', '', icon.tree)}${btn('start:person', 'Add someone who’s missing', '', icon.plus)}</div>`, back('home'), 'all')
+  else if (kind === 'kin') app.innerHTML = screen(mine(p.id) ? 'Your family' : esc(whose(p.name)) + ' family', familyBody(p, myName(), kin, events, parts) + `<div class="or" style="margin-top:30px">${btn('go:tree-' + p.id, mine(p.id) ? 'See yourself on the tree' : 'See ' + esc(p.name) + ' on the tree', '', icon.tree)}${btn('join:' + p.id, mine(p.id) ? 'Add someone to your family' : 'Add someone to this family', '', icon.plus)}</div>`, btn('back', 'Back', '', icon.left), 'kin')
   else {
     const pics = pictures(p), i = Number(at ?? 0) % (pics.length || 1), f = pics[i]
     if (kind === 'pics' && f) app.innerHTML = screen(pics.length > 1 ? `Picture ${i + 1} of ${pics.length}` : 'One picture', `<div class="big one"><span class="ph" data-face="${esc(p.id)}/${esc(f.id)}"></span></div>${noteOn(f) ? `<p class="words">${esc(noteOn(f))}</p>` : ''}`, btn('back', 'Back', '', icon.left) + (pics.length > 1 ? next(`turn:${(i + 1) % pics.length}-${p.id}`, 1, 'Next picture') : ''), 'pics')
@@ -593,7 +615,7 @@ acts.missing = () => { const [first, ...last] = cap(find).split(/\s+/); start('p
 acts.add = id => start('photo', { who: [id], from: id })
 acts.tell = id => { const [q, title] = questions(someone(id), myName())[0]; start('story', { who: [id], from: id, ...(toldAbout(id, people).length ? {} : { q, title }) }, 'story-tell') }
 acts.told = id => { const all = shelf(id); start('read', { from: id, read: all[0]?.id }, all.length > 1 ? 'read-list' : 'read-one') }
-acts.back = () => { if (trail.length > 1) history.back(); else go(draft()?.from && !shown.startsWith('see-') ? 'see-' + draft()!.from : 'see') }
+acts.back = () => { if (trail.length > 1) history.back(); else go(shown.startsWith('tree') ? 'home' : draft()?.from && !shown.startsWith('see-') ? 'see-' + draft()!.from : 'see') }
 /** Opens someone's view with nothing behind it, so Back doesn't return to steps that are finished. */
 acts.fresh = id => { trail = []; go('see-' + id) }
 /** Where the reader has been since the first screen, so Back retraces the people they looked at. */
@@ -605,7 +627,7 @@ function walk() {
 }
 addEventListener('hashchange', () => { if (location.hash.startsWith('#join=')) return void arrive(); walk(); msg = ''; other = false; find = ''; draw() })
 
-const wait = (h: string, body = '', lead = '') => { app.innerHTML = alone({ h, body, lead }) }
+const wait = (h: string, body = '', lead = '') => { leaveTree(); app.innerHTML = alone({ h, body, lead }) }
 const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
 /** Opened from its own icon on the home screen, which on an iPhone or iPad keeps its own sign-in, apart from Safari's. */
 const standalone = () => (navigator as { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches
