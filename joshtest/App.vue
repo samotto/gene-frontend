@@ -260,6 +260,8 @@ async function textTo(p: Person, first?: string) {
   await nextTick()
   folder.value?.text(how)
 }
+/** Choosing who to text starts with the list, not a keyboard over half of it. */
+const touch = matchMedia('(pointer: coarse)').matches
 function browse(text: typeof texting.value = '') {
   texting.value = text
   query.value = ''
@@ -447,14 +449,14 @@ watch(() => data.persons, list => {
       </div>
     </main>
 
-    <v-dialog :model-value="Boolean(panel)" max-width="480" scrollable @update:model-value="panel = null">
-      <section class="sheet" v-if="panel">
+    <v-dialog :model-value="Boolean(panel)" max-width="480" scrollable class="sheet-dialog" @update:model-value="panel = null">
+      <section class="sheet" :class="{ people: panel === 'people' }" v-if="panel">
         <div class="sheet-heading">
           <h2>{{ panel === 'people' ? (texting === 'question' ? 'Who do you want to ask?' : texting ? 'Who do you want to text?' : 'All people') : 'Account' }}</h2>
           <button class="circle" aria-label="Close" @click="panel = null"><i class="mdi mdi-close" /></button>
         </div>
         <template v-if="panel === 'people'">
-          <input v-model="query" autofocus class="filter" type="search" aria-label="Search by name" placeholder="Search by name" @keydown.enter="listed[0] && (texting ? textTo(listed[0]) : select(listed[0]))" />
+          <input v-model="query" :autofocus="!texting || !touch" class="filter" type="search" aria-label="Search by name" placeholder="Search by name" @keydown.enter="listed[0] && (texting ? textTo(listed[0]) : select(listed[0]))" />
           <div class="list">
             <button v-for="p in listed" :key="p.id" @click="texting ? textTo(p) : select(p)">
               <Avatar :person="p" /><span>{{ name(p) }}<small v-if="birthName(p, data.persons)"> née {{ birthName(p, data.persons)!.surname }}</small><small v-if="tell(p, data.persons)"> · {{ tell(p, data.persons) }}</small></span> <i :class="['mdi', p.id === focus?.id ? 'mdi-crosshairs-gps' : 'mdi-arrow-right']" />
