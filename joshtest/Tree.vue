@@ -7,6 +7,7 @@ import type { Link } from './edits'
 import { name, years, ageIn, dates } from './names'
 import Avatar from './Avatar.vue'
 import { lifeDates, visibleAt } from './timeline'
+import { version } from './portraits'
 
 const props = defineProps<{ focus: Person, editing?: boolean, solo?: boolean, fresh?: Map<string, string>, asOf?: number | null, blocked?: (kind: Link, from: Person, to: Person | null) => string }>()
 const zoom = defineModel<number>('zoom', { required: true })
@@ -79,9 +80,10 @@ const margin = computed(() => sideW.value ? sideW.value + 22 : rulerW.value + 10
 const extent = computed(() => Math.max(...tree.value.folders.map(f => Math.abs(f.x))) + .5)
 // Cards keep a readable size; wide generations scroll.
 const gap = computed(() => width.value < 740 ? 30 : 34)
-const pitch = computed(() => Math.min(288, Math.max(width.value < 740 ? 216 : 240, (width.value / 2 - margin.value) / extent.value)))
-const row = computed(() => Math.max(190, Math.min(216, (height.value - 26) / 5)))
-const cardH = computed(() => width.value < 740 ? 82 : 90)
+const big = computed(() => version.value === 'big')
+const pitch = computed(() => Math.min(big.value ? 312 : 288, Math.max((width.value < 740 ? 216 : 240) + (big.value ? 32 : 0), (width.value / 2 - margin.value) / extent.value)))
+const row = computed(() => Math.max(190, Math.min(216, (height.value - 26) / 5)) + (big.value ? 24 : 0))
+const cardH = computed(() => (width.value < 740 ? 82 : 90) + (big.value ? 28 : 0))
 const cardW = computed(() => Math.round(pitch.value - gap.value))
 const size = (f: Folder) => cardW.value + (f.side === 'focus' ? 24 : 0)
 const yMin = computed(() => tree.value.levels[0])
@@ -381,7 +383,7 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
           <i v-if="level < 0" class="mdi mdi-menu-up" />{{ String(Math.abs(level) + 1).padStart(2, '0') }}<i v-if="level > 0" class="mdi mdi-menu-down" />
         </div>
       </div>
-      <div ref="board" class="board" :class="{ linking: wire, editing, zooming, spot: near && !wire }" :style="{ width: 2 * half + 'px', height: boardH + 'px', transform: 'translate(' + padX + 'px,' + padY + 'px) scale(' + scale + ')' }">
+      <div ref="board" class="board" :class="[{ linking: wire, editing, zooming, spot: near && !wire }, version !== 'today' && 'square ' + version]" :style="{ width: 2 * half + 'px', height: boardH + 'px', transform: 'translate(' + padX + 'px,' + padY + 'px) scale(' + scale + ')' }">
         <div v-for="level in tree.levels.slice(1)" :key="level" class="gen-line" :style="{ top: posY(level) - row / 2 + 'px' }" />
         <svg class="wires" width="100%" height="100%" aria-hidden="true">
           <g :key="focus.id" class="paths">

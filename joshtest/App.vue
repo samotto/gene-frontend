@@ -23,6 +23,7 @@ import { name, initials, tell, birthName } from './names'
 import { testFamily, otherTree, storage } from './mode'
 import { resetTestFamily } from './demo/api'
 import { tip } from './hover'
+import { trying, version, versions } from './portraits'
 import { lifeDates, lifetime, monthLabel } from './timeline'
 
 const data = useDataStore()
@@ -422,6 +423,9 @@ watch(() => data.persons, list => {
           </div>
           <Tree ref="tree" :focus="focus" v-model:zoom="zoom" :editing="editing && canEdit" :solo="solo" :fresh="marks" :as-of="asOf" :blocked="edits.blocked"
             @select="select" @open="open" @fresh="readNewest" @connect="connect" @relink="relink = $event" @reject="note = $event" @full="solo = false" />
+          <div v-if="trying" class="try-cards" role="group" aria-label="Pictures on the cards">
+            <button v-for="(label, key) in versions" :key="key" :aria-pressed="version === key" @click="version = key">{{ label }}</button>
+          </div>
         </template>
         <div v-else class="gate">
           <form v-if="state === 'login'" @submit.prevent="signIn">
