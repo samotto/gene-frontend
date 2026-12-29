@@ -17,6 +17,7 @@ import EventFile from './EventFile.vue'
 import { bornKey, cover, diedKey, fileEvents, heading, pickHook, storiesOn, toldAbout, heir, type Told } from './stories'
 import { handOn } from './handOn'
 import Inline from './Inline.vue'
+import { glide } from './glide'
 import Pick from './Pick.vue'
 import PersonPick from './PersonPick.vue'
 import EventPick from './EventPick.vue'
@@ -247,27 +248,37 @@ watch(mine, list => {
 })
 // A complaint about what was typed goes away as soon as it is changed.
 watch(() => JSON.stringify([form, drafts.value.map(mark)]), () => { problem.value = '' })
+/** The folder's page, which everything glides around in. */
+const sheet = ref<HTMLElement>()
 function addEvent() {
   const d = copyOf({ id: crypto.randomUUID(), type: '', date: '', pId: props.id!, oId: '', locId: '', note: '' })
-  drafts.value.push(d)
-  openMoment(d.id, 'type')
+  // A new event opens right under the button, and moves to its place in time once it is closed.
+  void openMoment(d.id, 'type', () => { drafts.value.push(d); drafts.value.at(-1)!.spot = '0000' })
 }
-/** Opens one row for typing, starting with the part that was clicked. */
-function openMoment(key: string, part?: string) {
+/** A new row that was left empty goes away again. */
+const tidy = (key = '') => { drafts.value = drafts.value.filter(d => d.id === key || touched(d) || mine.value.some(e => e.id === d.id)) }
+/** Opens one event for editing. If one of its words was clicked, typing starts there. */
+async function openMoment(key: string, part?: string, first?: () => void) {
   if (key === 'born' || key === 'died') return void focusField(key === 'born' ? 'dob' : 'dod')
-  // A new row that was left empty goes away again.
-  drafts.value = drafts.value.filter(d => d.id === key || touched(d) || mine.value.some(e => e.id === d.id))
-  const opened = drafts.value.find(d => d.id === key)
-  if (opened) opened.spot = stored(opened.when, opened.at) ?? ''
-  active.value = key
-  nextTick(() => {
-    const row = page.value?.querySelector('.moment.open')
-    row?.scrollIntoView({ block: 'nearest' })
-    const field = row?.querySelector<HTMLElement>(`[data-name="event-${part ?? 'date'}"], [name="event-${part ?? 'date'}"]`)
-    field?.focus()
-    // A new event starts with the question of what it is.
-    if (part === 'type') field?.click()
-  })
+  const row = () => page.value?.querySelector<HTMLElement>('.timeline > li.open')
+  await glide(sheet.value, () => {
+    tidy(key)
+    const opened = drafts.value.find(d => d.id === key)
+    if (opened) opened.spot = stored(opened.when, opened.at) ?? ''
+    first?.()
+    active.value = key
+  }, () => row()?.scrollIntoView({ block: 'nearest' }))
+  // On a touch screen the keyboard would cover the event before it has been seen, so it waits for a tap.
+  const field = part || matchMedia('(hover: hover)').matches ? row()?.querySelector<HTMLElement>(`[data-name="event-${part ?? 'date'}"], [name="event-${part ?? 'date'}"]`) : row()
+  field?.focus({ preventScroll: true })
+  // A new event starts with the question of what it is.
+  if (part === 'type') field?.click()
+}
+/** Puts an open event back among the others. It is saved with everything else. */
+function closeMoment() {
+  const key = '+' + active.value
+  return glide(sheet.value, () => { tidy(); active.value = '' },
+    () => [...page.value?.querySelectorAll<HTMLElement>('.timeline > li') ?? []].find(li => li.dataset.glide === key)?.scrollIntoView({ block: 'nearest' }))
 }
 const partOf = (event: MouseEvent) => (event.target as HTMLElement).closest<HTMLElement>('[data-part]')?.dataset.part
 function dropEvent(d: Draft) {
@@ -348,7 +359,15 @@ function enter(event: KeyboardEvent) {
   event.preventDefault()
   save()
 }
-function finish() { editing.value = false; moves.value = []; active.value = activeKin.value = ''; choosing.value = false; leaving.value = ''; problem.value = '' }
+/** Keeps the event at the top of the screen where it is when the page around it gets longer or shorter. */
+function holdPlace() {
+  const root = page.value, edge = root?.getBoundingClientRect().top ?? 0
+  const el = root && root.scrollTop > 90 ? [...root.querySelectorAll<HTMLElement>('.timeline > li')].find(li => li.getBoundingClientRect().bottom > edge + 20) : undefined
+  const top = Math.max(el?.getBoundingClientRect().top ?? 0, edge + 20)
+  return () => { if (el?.isConnected) root!.scrollTop += el.getBoundingClientRect().top - top }
+}
+function finish() { void glide(sheet.value, stopEditing, holdPlace()) }
+function stopEditing() { editing.value = false; moves.value = []; active.value = activeKin.value = ''; choosing.value = false; leaving.value = ''; problem.value = '' }
 
 // Leaving with something unsaved asks first. `leaving` holds where to go once they decide.
 const leaving = ref<'' | 'reading' | 'close'>('')
@@ -375,6 +394,7 @@ function escape() {
   else if (tab.value === 'Stories' && stories.value?.escape()) return
   else if (document.querySelector('.place-list')) (document.activeElement as HTMLElement | null)?.blur()
   else if (choosing.value) choosing.value = false
+  else if (active.value) void closeMoment()
   else leave(editing.value ? 'reading' : 'close')
 }
 async function showFiles() {
@@ -402,9 +422,9 @@ async function save() {
   if (!form.first_name.trim() && !form.last_name.trim() && !form.nickname.trim()) return void (problem.value = 'Add at least a name.')
   const changes = drafts.value.filter(touched)
   const unclear = changes.find(d => !d.e.type || !okDate(d.when, d.at))
-  if (unclear) { openMoment(unclear.id, unclear.e.type ? 'date' : 'type'); return void (problem.value = unclear.e.type ? DATES : 'Choose what happened for the new event.') }
+  if (unclear) { void openMoment(unclear.id, unclear.e.type ? 'date' : 'type'); return void (problem.value = unclear.e.type ? DATES : 'Choose what happened for the new event.') }
   const several = changes.find(d => d.place !== place(d.e) && findPlace(d.place, data.locations).length > 1)
-  if (several) { openMoment(several.id, 'place'); return void (problem.value = `More than one place is called “${several.place.trim()}”. Pick one from the list.`) }
+  if (several) { void openMoment(several.id, 'place'); return void (problem.value = `More than one place is called “${several.place.trim()}”. Pick one from the list.`) }
   if (form.pic.trim() && form.pic !== (person.value?.pic ?? '') && !/^https:\/\/|^data:image\//i.test(form.pic.trim())) return void (problem.value = 'A photo link needs to start with https://.')
   if (!await attempt(async () => {
     for (const d of changes) {
@@ -516,15 +536,14 @@ function setType(e: Event, choice: Choice) {
 const age = computed(() => {
   const dob = stored(form.dob, person.value?.dob) ?? '', dod = stored(form.dod, person.value?.dod) ?? ''
   const n = ageAt(dob, dod)
-  return n == null || (!dod && n >= 110) ? '' : dod ? ' · aged ' + n : ' · age ' + n
+  return n == null || (!dod && n >= 110) ? '' : (dod ? ' · aged ' : ' · age ') + n
 })
 function openKin(row: Kin) {
   if (!editing.value) return void emit('open', row.who)
-  activeKin.value = row.who.id
-  nextTick(() => {
+  void glide(sheet.value, () => { activeKin.value = row.who.id }).then(() => {
     const el = document.querySelector('.kin-main.open')
     el?.scrollIntoView({ block: 'nearest' })
-    el?.querySelector<HTMLElement>('.ed[contenteditable], select')?.focus()
+    el?.querySelector<HTMLElement>('.ed[contenteditable], select')?.focus({ preventScroll: true })
   })
 }
 
@@ -533,8 +552,8 @@ function openKin(row: Kin) {
 const dense = ref(false)
 const clipped = (el: Element) => el.scrollHeight > el.clientHeight + 1
 async function fit() {
-  // Editing keeps the rows as they were, so nothing jumps.
-  if (!editing.value) dense.value = false
+  // Editing always has the roomy rows, and scrolls if it has to.
+  dense.value = false
   await nextTick()
   const root = page.value
   if (!root) return
@@ -560,8 +579,8 @@ watch(relatedFiles, list => {
       <span v-else class="on">New person<svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg></span>
     </div>
   </Teleport>
-  <section class="pf" :class="{ dense, editing, closing, fresh: !person, solo: tab === 'Stories' }" :aria-label="person ? name(person) : 'New person'">
-    <div class="pf-in">
+  <section class="pf" :class="{ dense, editing, scrolled, closing, fresh: !person, solo: tab === 'Stories' }" :aria-label="person ? name(person) : 'New person'">
+    <div ref="sheet" class="pf-in">
       <aside class="drawer">
         <header v-show="!(tab === 'Stories' && reading)" class="pf-bar">
           <p>{{ !person ? 'New person' : scrolled || tab !== 'Details' ? name(person) : editing ? 'Editing' : '' }}</p>
@@ -572,14 +591,14 @@ watch(relatedFiles, list => {
           <template v-else-if="person && tab === 'Details'">
             <button v-if="person.id !== focusId" type="button" class="circle" aria-label="Show on tree" title="Show on tree" @click="showOnTree"><i class="mdi mdi-crosshairs-gps" /></button>
             <button v-if="canEdit && canInvite && canAsk(person) && name(person) !== me" type="button" class="pill" @click="text({ choose: 'invite' })"><i class="mdi mdi-message-outline" />{{ access }}</button>
-            <button v-if="canEdit" type="button" class="pill" @click="begin"><i class="mdi mdi-pencil-outline" />Edit</button>
+            <button v-if="canEdit" type="button" class="pill" @click="glide(sheet, begin, holdPlace())"><i class="mdi mdi-pencil-outline" />Edit</button>
           </template>
           <button type="button" class="circle close" aria-label="Close" title="Close" @click="leave('close')"><i class="mdi mdi-close" /></button>
         </header>
 
         <div v-show="tab === 'Details'" ref="page" class="pf-page" @scroll.passive="scrolled = page!.scrollTop > 90" @keydown.enter="enter">
           <div class="hero">
-            <div class="portrait">
+            <div class="portrait" data-glide="portrait">
               <button v-if="!editing && person?.photo_id" type="button" class="pf-photo" aria-label="Open this photo" @click="files?.open(String(person.photo_id))"><Avatar :person="person" /></button>
               <Avatar v-else :person="editing ? { ...person, ...form, id: person?.id ?? '' } : person!" />
               <template v-if="editing">
@@ -607,50 +626,51 @@ watch(relatedFiles, list => {
             </div>
 
             <div v-if="editing" class="pf-who">
-              <h2><Inline v-model="form.first_name" name="first_name" placeholder="First name" label="First name" /> <template v-if="!person || person.middle_name"><Inline v-model="form.middle_name" name="middle_name" placeholder="Middle name" label="Middle name" />{{ ' ' }}</template><Inline v-model="form.last_name" name="last_name" placeholder="Last name" label="Last name" /></h2>
-              <p class="life"><template v-if="!person?.dod">Born </template><DateInline v-model="form.dob" name="dob" label="Born" /><template v-if="!person?.dod">{{ age }} · died </template><template v-else> – </template><DateInline v-model="form.dod" name="dod" label="Died" />{{ person?.dod ? age : '' }}</p>
-              <p class="aka">&ZeroWidthSpace;née <Inline v-model="form.maiden_name" name="maiden_name" placeholder="maiden name" label="Maiden name" /> · <span class="keep">“<Inline v-model="form.nickname" name="nickname" placeholder="nickname" label="Nickname" />”</span><template v-if="person && !person.middle_name"> · <Inline v-model="form.middle_name" name="middle_name" placeholder="middle name" label="Middle name" /></template></p>
+              <h2 data-glide="name"><Inline v-model="form.first_name" name="first_name" placeholder="First name" label="First name" /> <template v-if="person?.middle_name"><Inline v-model="form.middle_name" name="middle_name" placeholder="Middle name" label="Middle name" />{{ ' ' }}</template><Inline v-model="form.last_name" name="last_name" placeholder="Last name" label="Last name" /></h2>
+              <div class="facts" data-glide="facts">
+                <div><small>Born{{ form.dod.trim() ? '' : age }}</small><DateInline v-model="form.dob" name="dob" label="Born" /></div>
+                <div><small>Died{{ form.dod.trim() ? age : '' }}</small><DateInline v-model="form.dod" name="dod" label="Died" /></div>
+                <div v-if="!person?.middle_name"><small>Middle name</small><Inline v-model="form.middle_name" name="middle_name" placeholder="add one" label="Middle name" /></div>
+                <div><small>Maiden name</small><Inline v-model="form.maiden_name" name="maiden_name" placeholder="add one" label="Maiden name" /></div>
+                <div><small>Nickname</small><Inline v-model="form.nickname" name="nickname" placeholder="add one" label="Nickname" /></div>
+              </div>
             </div>
             <div v-else-if="person" :key="person.id" class="pf-who" :class="{ arrived }">
-              <h2>{{ fullName(person) }}</h2>
-              <p class="life">{{ life }}</p>
-              <!-- Kept as an empty line too, so the name doesn't shift when editing adds these. -->
-              <p class="aka">&ZeroWidthSpace;<span v-if="born">née {{ born.surname }}</span>{{ born && person.nickname && person.first_name ? ' · ' : '' }}<template v-if="person.nickname && person.first_name">“{{ person.nickname }}”</template>
-              </p>
+              <h2 data-glide="name">{{ fullName(person) }}</h2>
+              <p class="life" data-glide="life">{{ life }}</p>
+              <p v-if="born || (person.nickname && person.first_name)" class="aka" data-glide="aka"><span v-if="born">née {{ born.surname }}</span>{{ born && person.nickname && person.first_name ? ' · ' : '' }}<template v-if="person.nickname && person.first_name">“{{ person.nickname }}”</template></p>
             </div>
           </div>
 
-          <template v-if="person">
-            <div v-if="hook" class="st-hook">
-              <button type="button" class="st-lead" :disabled="editing" @click="readStory(hook.story.id)">
+          <!-- The story steps aside while editing, since it can't be opened then. -->
+          <template v-if="person && !editing">
+            <div v-if="hook" class="st-hook" data-glide="hook">
+              <button type="button" class="st-lead" @click="readStory(hook.story.id)">
                 <StoryPhoto v-if="cover(hook.story)" :id="cover(hook.story)!" :owner="hook.owner.id" />
                 <strong>{{ heading(hook.story) }}</strong><i class="mdi mdi-arrow-right" />
               </button>
-              <button v-if="told.filter(t => !t.story.quiet).length > 1" type="button" class="circle" aria-label="Show another story" title="Show another story" :disabled="editing" @click="another"><i class="mdi mdi-shuffle-variant" /></button>
+              <button v-if="told.filter(t => !t.story.quiet).length > 1" type="button" class="circle" aria-label="Show another story" title="Show another story" @click="another"><i class="mdi mdi-shuffle-variant" /></button>
             </div>
-            <div v-else-if="(canEdit || contributor) && !told.length" class="st-hook none">
-              <button type="button" class="st-lead" :disabled="editing" @click="tab = 'Stories'"><strong>Tell the first story about {{ first(person) }}</strong><i class="mdi mdi-arrow-right" /></button>
+            <div v-else-if="(canEdit || contributor) && !told.length" class="st-hook none" data-glide="hook">
+              <button type="button" class="st-lead" @click="tab = 'Stories'"><strong>Tell the first story about {{ first(person) }}</strong><i class="mdi mdi-arrow-right" /></button>
             </div>
           </template>
 
           <div class="pf-two">
             <section v-if="person" class="pf-timeline">
-              <h3>Timeline <button v-if="editing" type="button" class="pill" @click="addEvent"><i class="mdi mdi-plus" /> Add event</button></h3>
+              <h3 data-glide="timeline">Timeline <button v-if="editing" type="button" class="pill" @click="addEvent"><i class="mdi mdi-plus" /> Add event</button></h3>
               <p v-if="!timeline.length" class="empty">No dates or events recorded.</p>
               <ol class="timeline">
-                <li v-for="item in timeline" :key="item.key">
-                  <div v-if="item.draft && active === item.key" class="moment open">
-                    <time>{{ year(item.date) || '—' }}</time>
-                    <i v-if="item.emoji" class="emoji" aria-hidden="true">{{ item.emoji }}</i><i v-else class="mdi" :class="item.icon" aria-hidden="true" />
-                    <span>
-                      <strong><EventPick class="ed pick" :class="{ blank: !item.draft.e.type }" name="event-type" :model-value="choiceOf(item.draft.e)" :events="[...data.events, ...drafts.map(d => d.e)]"
-                        @update:model-value="setType(item.draft.e, $event)">{{ item.draft.e.type ? verb(item.draft.e) : 'What happened?' }}</EventPick>{{ linking(item.draft.e) ? ' ' : ' · ' }}<PersonPick
-                        class="ed pick" :class="{ blank: !partner(item.draft.e) }" name="event-who" :near="person" :except="[person.id]" none="Nobody else"
-                        :model-value="partner(item.draft.e)?.id ?? ''" @update:model-value="setPartner(item.draft.e, $event)">{{ (linking(item.draft.e) ? '' : 'with ') + (partner(item.draft.e) ? name(partner(item.draft.e)!) : 'someone?') }}</PersonPick></strong>
-                      <small><span class="date"><DateInline v-model="item.draft.when" name="event-date" label="Date" /></span> · <PlaceField v-model="item.draft.place" :places="data.locations" /></small>
-                      <small class="why"><Inline v-model="item.draft.e.note!" name="event-note" multiline placeholder="add a note" label="Note" /></small>
-                    </span>
-                    <button type="button" class="circle" aria-label="Remove this event" title="Remove this event" @click="dropEvent(item.draft)"><i class="mdi mdi-trash-can-outline" /></button>
+                <li v-for="item in timeline" :key="item.key" :data-glide="'+' + item.key" :class="{ open: item.draft && active === item.key }" :tabindex="item.draft && active === item.key ? -1 : undefined">
+                  <div v-if="item.draft && active === item.key" class="ev-edit">
+                    <p class="ev-what"><i v-if="item.emoji" class="emoji" aria-hidden="true">{{ item.emoji }}</i><i v-else class="mdi" :class="item.icon" aria-hidden="true" />
+                      <EventPick class="ed pick" :class="{ blank: !item.draft.e.type }" name="event-type" :model-value="choiceOf(item.draft.e)" :events="[...data.events, ...drafts.map(d => d.e)]"
+                        @update:model-value="setType(item.draft.e, $event)">{{ item.draft.e.type ? verb(item.draft.e) : 'What happened?' }}</EventPick></p>
+                    <div><i class="mdi mdi-account-outline" aria-hidden="true" /><PersonPick class="ed pick" :class="{ blank: !partner(item.draft.e) }" name="event-who" :near="person" :except="[person.id]" none="Nobody else"
+                      :model-value="partner(item.draft.e)?.id ?? ''" @update:model-value="setPartner(item.draft.e, $event)">{{ partner(item.draft.e) ? (linking(item.draft.e) ? '' : 'with ') + name(partner(item.draft.e)!) : linking(item.draft.e) ? 'choose who' : 'with someone?' }}</PersonPick></div>
+                    <div><i class="mdi mdi-calendar-blank-outline" aria-hidden="true" /><DateInline v-model="item.draft.when" name="event-date" label="Date" /></div>
+                    <div><i class="mdi mdi-map-marker-outline" aria-hidden="true" /><PlaceField v-model="item.draft.place" :places="data.locations" /></div>
+                    <div class="why"><i class="mdi mdi-text" aria-hidden="true" /><Inline v-model="item.draft.e.note!" name="event-note" multiline placeholder="add a note" label="Note" /></div>
                   </div>
                   <component v-else :is="editing ? 'button' : 'div'" :type="editing ? 'button' : undefined" class="moment" @click="editing && openMoment(item.key, partOf($event))">
                     <time data-part="date">{{ year(item.date) || '—' }}</time>
@@ -661,6 +681,7 @@ watch(relatedFiles, list => {
                     </span>
                   </component>
                   <div v-if="attached.get(item.key)?.stories.length || attached.get(item.key)?.files.length || (editing && (active === item.key || item.key === 'born' || item.key === 'died'))" class="ev-with">
+                    <i v-if="item.draft && active === item.key" class="mdi mdi-paperclip" aria-hidden="true" />
                     <span v-for="t in attached.get(item.key)?.stories" :key="t.story.id">
                       <button type="button" class="ev-story" :disabled="editing" @click="readStory(t.story.id)"><i class="mdi mdi-book-open-page-variant-outline" />{{ heading(t.story) }}</button>
                       <button v-if="editing" type="button" class="circle" :aria-label="'Take off the timeline: ' + heading(t.story)" title="Take off the timeline" @click="attach('s:' + t.story.id, '')"><i class="mdi mdi-close" /></button>
@@ -671,25 +692,29 @@ watch(relatedFiles, list => {
                     </span>
                     <small v-if="editing && attachOptions(item).length > 1 && (active === item.key || item.key === 'born' || item.key === 'died')"><Pick model-value="" name="event-attach" aria-label="Attach a story or file" label="attach a story or file" blank :options="attachOptions(item)" @update:model-value="attach($event, item.links[0])" /></small>
                   </div>
+                  <div v-if="item.draft && active === item.key" class="ev-end">
+                    <button type="button" class="pill danger" @click="glide(sheet, () => dropEvent(item.draft!))"><i class="mdi mdi-trash-can-outline" /> Remove</button>
+                    <button type="button" class="pill dark" @click="closeMoment">Done</button>
+                  </div>
                 </li>
               </ol>
             </section>
 
             <div class="pf-side">
-              <Files v-if="person" ref="files" :key="person.id" :person-id="person.id" :can-edit="canEdit" :photo-id="person.photo_id ? String(person.photo_id) : ''" :moments="moments" :links="fileLinks" @photo="setPhoto" @link="linkFile" />
-              <div v-if="editing && person" class="pf-delete">
+              <Files v-if="person" ref="files" data-glide="files" data-glide-width :key="person.id" :person-id="person.id" :can-edit="canEdit" :photo-id="person.photo_id ? String(person.photo_id) : ''" :moments="moments" :links="fileLinks" @photo="setPhoto" @link="linkFile" />
+              <div v-if="editing && person" class="pf-delete" data-glide="delete">
                 <button type="button" class="pill danger" :class="{ sure }" :disabled="saving" @click="sure ? remove() : (sure = true)"><i class="mdi mdi-trash-can-outline" /> {{ sure ? 'Yes, delete ' + name(person) + (lost ? ` and ${lost === 1 ? 'a story' : lost + ' stories'}` : '') : 'Delete person' }}</button>
               </div>
             </div>
           </div>
 
           <Teleport v-if="person" defer to="#pf-rail" :disabled="!wide">
-            <div class="pf-family" @keydown.enter.stop="enter">
+            <div class="pf-family" :data-glide="wide ? undefined : 'family'" @keydown.enter.stop="enter">
               <section v-for="group in groups" :key="group.title" :class="{ bare: !group.rows.length }">
                 <h3>{{ group.title }}<button v-if="editing && !group.full" type="button" :aria-label="'Add to ' + group.title.toLowerCase()" :title="'Add to ' + group.title.toLowerCase()"
                   @click="emit('add', { kind: group.kind, anchor: person, x: ($event as MouseEvent).clientX, y: ($event as MouseEvent).clientY })"><i class="mdi mdi-plus" /></button></h3>
                 <template v-for="row in group.rows" :key="row.who.id">
-                  <div v-if="editing && row.kind && activeKin === row.who.id" class="kin-main open">
+                  <div v-if="editing && row.kind && activeKin === row.who.id" :data-glide="'~' + group.title + row.who.id" class="kin-main open">
                     <Avatar :person="row.who" />
                     <span>
                       <strong>{{ name(row.who) }}</strong>
@@ -704,7 +729,7 @@ watch(relatedFiles, list => {
                     </span>
                     <button type="button" class="circle" :aria-label="'Remove this relationship with ' + name(row.who)" title="Remove this relationship" @click="unlink(row)"><i class="mdi mdi-link-variant-off" /></button>
                   </div>
-                  <button v-else type="button" class="kin-main" :disabled="editing && !row.kind" :title="editing ? (row.kind ? 'Edit this relationship' : 'Siblings come from shared parents') : undefined" @click="openKin(row)">
+                  <button v-else type="button" :data-glide="'~' + group.title + row.who.id" class="kin-main" :disabled="editing && !row.kind" :title="editing ? (row.kind ? 'Edit this relationship' : 'Siblings come from shared parents') : undefined" @click="openKin(row)">
                     <Avatar :person="row.who" /><span><strong>{{ name(row.who) }}</strong><small v-if="row.detail">{{ row.detail }}</small></span><i v-if="editing && row.kind" class="mdi mdi-pencil-outline" aria-hidden="true" />
                   </button>
                 </template>
