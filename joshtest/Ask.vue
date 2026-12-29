@@ -5,25 +5,26 @@ import { useDataStore } from '../src/stores/data'
 import type { Person } from '../src/types/models'
 import { addAsk, addInvite, asksFor, dropAsk, first, ideas, inviteText, invitesFor, learnCall, message, opening, tidy, titleFrom, type Ask } from './asks'
 import { testFamily } from './mode'
-import { canInvite, canInviteFull, linkUrl, linksWork, type Scope } from './links'
+import { canInvite, linkUrl, linksWork, type Scope } from './links'
 import { toldAbout } from './stories'
 
-/** What can be picked first: any of the three, or only the two kinds of account. */
+/** What can be picked first: a question or an invite, or only an invite. */
 type Choice = 'all' | 'invite'
 const props = defineProps<{ person: Person, me?: string, again?: Ask, choose?: Choice, first?: string }>()
 const emit = defineEmits<{ done: [] }>()
 const data = useDataStore()
 const who = computed(() => first(props.person))
 
-const kind = ref<Scope>('answer')
+/** There is one kind of invite, so with none sent yet there is nothing to choose. */
+const straight = props.choose === 'invite' && canInvite && !invitesFor(props.person.id).length
+const kind = ref<Scope>(straight ? 'simple' : 'answer')
 const kinds: { scope: Scope, title: string, note: string }[] = [
   { scope: 'answer', title: 'A question', note: 'They answer that one question. No account.' },
-  { scope: 'simple', title: 'A simple account', note: 'Opens the simple page as them. They can add stories, pictures and people, but can’t change what’s there. You can turn it off.' },
-  { scope: 'full', title: 'A full account', note: 'Their own sign-in to the whole tree. They can add to it, but not change what’s there.' },
+  { scope: 'simple', title: 'An invite to Gene', note: 'Opens Gene as them, with no password. They can see the whole family and add stories, pictures and people, but can’t change what’s there. You can turn it off.' },
 ]
 /** An invite is only a link, so until links exist it can be read but not sent. */
 const sendable = computed(() => kind.value === 'answer' || linksWork)
-const offered = computed(() => kinds.filter(k => k.scope === 'answer' ? props.choose === 'all' : k.scope === 'simple' ? canInvite : canInviteFull))
+const offered = computed(() => kinds.filter(k => k.scope === 'answer' ? props.choose === 'all' : canInvite))
 const invites = computed(() => invitesFor(props.person.id))
 const turning = ref('')
 async function turnOff(id: string) {
@@ -44,7 +45,7 @@ const own = ref<string>()
 const text = computed({ get: () => own.value ?? (kind.value !== 'answer' ? inviteText(props.person, kind.value) : props.again && !linksWork ? `No rush, but I’d still love to hear the story of ${ask.value}.` : message(props.person, ask.value, linksWork)), set: t => { own.value = t } })
 function pick(idea: string) { typed.value = idea; own.value = undefined }
 
-const step = ref<'choose' | 'write' | 'sent'>(props.choose ? 'choose' : 'write')
+const step = ref<'choose' | 'write' | 'sent'>(props.choose && !straight ? 'choose' : 'write')
 const problem = ref('')
 const busy = ref(false)
 const link = ref('')
@@ -99,7 +100,7 @@ const heading = ref<HTMLElement>()
 onMounted(() => heading.value?.focus({ preventScroll: true }))
 /** Steps back one thing. False means leaving is the next step. */
 function escape() {
-  if (step.value === 'write' && props.choose) step.value = 'choose'
+  if (step.value === 'write' && props.choose && !straight) step.value = 'choose'
   else return false
   problem.value = ''
   return true
@@ -121,7 +122,7 @@ defineExpose({ escape })
         </button>
       </div>
       <ul v-if="invites.length" class="as-invites" :aria-label="'Invites to ' + who">
-        <li v-for="i in invites" :key="i.id"><span>{{ i.scope === 'simple' ? 'Simple account' : 'Full account' }}, {{ i.status === 'joined' ? 'in use' : 'not opened yet' }}</span><button type="button" class="pill" @click="turnOff(i.id)">{{ turning === i.id ? 'Yes, turn it off' : 'Turn off' }}</button></li>
+        <li v-for="i in invites" :key="i.id"><span>{{ i.scope === 'simple' ? 'Invite' : 'Full account' }}, {{ i.status === 'joined' ? 'in use' : 'not opened yet' }}</span><button type="button" class="pill" @click="turnOff(i.id)">{{ turning === i.id ? 'Yes, turn it off' : 'Turn off' }}</button></li>
       </ul>
       <p v-if="problem" class="as-problem" role="alert">{{ problem }}</p>
     </div>

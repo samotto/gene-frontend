@@ -406,7 +406,7 @@ defineExpose({ escape, leave, readStory, showFiles, show: (to: typeof tabs[numbe
 /** Opens the texting screen: straight to a question, or with the choice of what to send. */
 function text(how: { choose?: 'all' | 'invite', first?: string } = {}) { tab.value = 'Stories'; void nextTick(() => stories.value?.ask(how)) }
 /** The account someone already has from a texted invite, shown in place of "Invite". */
-const access = computed(() => { const i = person.value && invitesFor(person.value.id).find(i => i.status === 'joined'); return i ? (i.scope === 'simple' ? 'Simple account' : 'Full account') : 'Invite' })
+const access = computed(() => { const i = person.value && invitesFor(person.value.id).find(i => i.status === 'joined'); return i ? (i.scope === 'simple' ? 'Joined' : 'Full account') : 'Invite' })
 onMounted(loadAsks)
 const okDate = (text: string, original?: string) => stored(text, original) !== null
 const DATES = 'Check the date or choose between the two interpretations.'
