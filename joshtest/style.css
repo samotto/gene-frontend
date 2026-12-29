@@ -1553,22 +1553,23 @@ button.nw-add:hover { background: #d3dff8; }
 /* It keeps its place on a phone while the list gets shorter or the keyboard comes and goes. */
 @media (max-width: 740px) { .sheet-dialog:has(.people) { align-items: flex-start; } }
 
-/* Trying out bigger, square pictures on the tree's cards (portraits.ts). Only shown with ?cards in the address. */
-.board.square { --inset: 8px; }
-.board.square .cover { padding: var(--inset) 8px var(--inset) var(--inset); gap: 12px; }
-.board.square .avatar, .board.square .focus .avatar { width: auto; height: 100%; aspect-ratio: 1; border-radius: 10px; font-size: 24px; }
-.board.square .avatar img { object-position: 50% 25%; }
-.board.square.big .avatar, .board.square.big .focus .avatar { font-size: 32px; }
-/* The folder button sits beside the dates, so names get the full width; "adopted" goes on the picture. */
-.board.square .open-folder { top: auto; bottom: 4px; right: 4px; }
-.board.square .identity .tag { position: absolute; left: calc(var(--inset) + 5px); bottom: calc(var(--inset) + 5px); margin: 0; background: var(--ink); color: white; }
+/* Trying out bigger pictures on the tree's cards (portraits.ts). Only shown with ?cards in the address. The card keeps its size. */
+.board.faces .cover { padding-left: 10px; gap: 10px; }
+.board.bigger .avatar { width: 58px; height: 58px; font-size: 20px; }
+.board.bigger .focus .avatar { width: 70px; height: 70px; font-size: 25px; }
+.board.biggest .cover { padding-left: 8px; }
+.board.biggest .avatar { width: 68px; height: 68px; margin-block: -4px; font-size: 23px; }
+.board.biggest .focus .avatar { width: 80px; height: 80px; margin-block: -4px; font-size: 28px; }
 .try-cards { position: absolute; bottom: 14px; left: 50%; translate: -50% 0; z-index: 20; display: flex; gap: 2px; padding: 4px; border-radius: 50px; background: var(--ink); color: white; box-shadow: 0 6px 24px #24262440; }
 .try-cards button { height: 38px; padding: 0 14px; border-radius: 50px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .try-cards button[aria-pressed=true] { background: var(--blue); }
 @media (max-width: 740px) {
-  .board.square { --inset: 7px; }
-  .board.square .cover { padding-right: 6px; gap: 9px; }
-  .board.square .open-folder { bottom: -5px; right: -3px; }
+  .board.faces .cover { padding-left: 8px; gap: 8px; }
+  .board.bigger .avatar { width: 52px; height: 52px; font-size: 18px; }
+  .board.bigger .focus .avatar { width: 62px; height: 62px; font-size: 22px; }
+  .board.biggest .cover { padding-left: 7px; }
+  .board.biggest .avatar { width: 60px; height: 60px; font-size: 21px; }
+  .board.biggest .focus .avatar { width: 72px; height: 72px; font-size: 25px; }
   /* Clear of the button for people who aren't connected. */
   .try-cards { bottom: 62px; }
 }
