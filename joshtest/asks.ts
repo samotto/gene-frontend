@@ -77,7 +77,7 @@ export async function addInvite(p: Person, scope: Exclude<Scope, 'answer'>) {
   await loadAsks()
   return token
 }
-export const inviteText = (p: Person, scope: Scope) => `${opening(p)}, ` + (scope === 'simple' ? 'I made you a page for our family’s stories. Tap this. There’s no password.' : 'come see our family tree on Gene. Tap this to set up your account.')
+export const inviteText = (p: Person, scope: Scope) => `${opening(p)}, ` + (scope === 'simple' ? 'I added you to our family on Gene. Tap this to come in and add your stories and pictures. There’s no password.' : 'come see our family tree on Gene. Tap this to set up your account.')
 /** Records a question as sent. With links, `token` is what the relative's link needs. */
 export async function addAsk(p: Person, idea: Idea): Promise<{ token?: string }> {
   if (linksWork) {

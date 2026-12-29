@@ -637,7 +637,7 @@ function settled() { state.hi = myName(); save(); go(settingUp ? 'hello-help' : 
 function signedOut() {
   msg = ''
   const { hi, help } = state, helping = '<p style="margin-top:26px"><button class="plain" data-do="helping">I’m helping set this up</button></p>'
-  if (!hi) return wait('This page is set up by someone in your family.', `<div class="many">${btn('helping', 'I’m here to set it up', 'blue')}</div>`, 'If that’s not you, ask them to help.')
+  if (!hi) return wait('Ask your family to text you a link.', '<p style="margin-top:26px"><button class="plain" data-do="helping">I already have an account</button></p>', 'Gene is a private story book for one family. Someone already in it can invite you from their phone.')
   const text = encodeURIComponent(`Hi ${help?.name ?? ''}, Gene needs you to sign me in again.`)
   wait(`Hello, ${esc(hi)}. Gene needs ${help ? esc(help.name) : 'someone in your family'} for a minute.`, (help ? `<div class="many"><a class="b blue" href="sms:${esc(help.phone.replace(/[^+\d]/g, ''))}?&body=${text}">Text ${esc(help.name)}</a>${btn('reload', 'Try again')}</div>` : `<div class="many">${btn('reload', 'Try again', 'blue')}</div>`) + helping, 'Nothing you told us is lost. This device has to be signed in again.')
 }
@@ -701,7 +701,7 @@ async function arrive() {
     if (state.key && isAxiosError(err) && err.response) { history.replaceState(null, '', location.pathname + location.search + '#home'); return void load() }
     return failed(err)
   }
-  wait(`Hello. Is this ${who}?`, `<div class="many">${btn('claim', `Yes, I’m ${who}`, 'blue')}${btn('notMe', 'No')}</div>`)
+  wait(`Hi, ${who}. Your family added you to Gene.`, `<div class="many">${btn('claim', `Yes, I’m ${who}`, 'blue')}${btn('notMe', `I’m not ${who}`)}</div>`, 'You can read the family’s stories and add your own. This device will remember you, so there is nothing to sign in to.')
   acts.notMe = () => wait(`This page is for ${who}.`, `<div class="many">${btn('arrive', 'Go back')}</div>`, 'Ask the person who sent it to text you one of your own.')
   acts.claim = async () => {
     wait('One moment…')
