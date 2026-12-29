@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { deleteObject, fetchAllData, saveEvent as saveEventApi, saveLocation as saveLocationApi, savePerson as savePersonApi } from '../api/data'
+import type { Story } from '../../joshtest/stories'
+import { writeStory, deleteObject, fetchAllData, saveEvent as saveEventApi, saveLocation as saveLocationApi, savePerson as savePersonApi } from '../api/data'
 import type { Event, Location, Person, Versions } from '../types/models'
 
 const defaultVersions: Versions = {
@@ -51,8 +52,18 @@ export const useDataStore = defineStore('data', () => {
     return person
   }
 
-  async function deletePerson(id: string): Promise<void> {
-    const nextVersions = await deleteObject('person', id, versions.value.persons)
+  async function saveStory(owner: string, id: string, story: Story | null, creating = false) {
+    const result = await writeStory(owner, id, story, creating, versions.value.persons)
+    const person = persons.value.find(p => p.id === owner)
+    if (person) {
+      const stories = Array.isArray(person.stories) ? person.stories.filter(s => s.id !== id) : []
+      person.stories = result.story ? [...stories, result.story] : stories
+    }
+    versions.value = { ...versions.value, persons: result.version }
+  }
+
+  async function deletePerson(id: string, confirmStories = false): Promise<void> {
+    const nextVersions = await deleteObject('person', id, versions.value.persons, confirmStories)
     persons.value = persons.value
       .filter((item) => item.id !== id)
       .map((item) => {
@@ -157,6 +168,7 @@ export const useDataStore = defineStore('data', () => {
     loadAllData,
     setSelectedPersonId,
     savePerson,
+    saveStory,
     deletePerson,
     saveEvent,
     deleteEvent,

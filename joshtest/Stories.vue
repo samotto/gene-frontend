@@ -5,7 +5,6 @@ import type { Person } from '../src/types/models'
 import Avatar from './Avatar.vue'
 import Ask from './Ask.vue'
 import { asksFor, canAsk, dropAsk, loadAsks, question, type Ask as Asked } from './asks'
-import http from '../src/api/http'
 import { linksWork } from './links'
 import Inline from './Inline.vue'
 import PersonPick from './PersonPick.vue'
@@ -129,16 +128,11 @@ function edit() {
   const s = current.value?.story
   if (s) begin({ ...s, by: s.by ?? '', with: [...(s.with ?? [])], photos: [...(s.photos ?? [])] })
 }
-async function keep(stories: Story[]) {
+async function keep(id: string, story: Story | null, creating = false) {
   saving.value = true
   problem.value = ''
   try {
-    if (props.contributor) {
-      const story = stories.find(s => s.id === draft.value?.id)
-      if (!story) return false
-      await http.post('/family/person/' + owner.value.id + '/stories', story)
-      await data.loadAllData()
-    } else await data.savePerson({ ...owner.value, stories })
+    await data.saveStory(owner.value.id, id, story, creating)
     return true
   } catch { problem.value = 'Couldn’t save. Check your connection and try again.'; return false } finally { saving.value = false }
 }
@@ -152,8 +146,7 @@ async function save() {
   // A new story is dated when it's saved, not when it was started, so nobody misses one that took a week to write.
   const known = storiesOn(owner.value).some(s => s.id === d.id)
   const story: Story = { id: d.id, title, date: known ? d.date : new Date().toISOString(), text, ...(d.asked ? { asked: d.asked } : {}), ...(d.by.trim() ? { by: d.by.trim() } : {}), ...(d.with.length ? { with: d.with } : {}), ...(d.photos.length ? { photos: d.photos } : {}), ...(d.quiet ? { quiet: true } : {}), ...(d.event ? { event: d.event } : {}) }
-  const list = storiesOn(owner.value)
-  if (!await keep(list.some(s => s.id === d.id) ? list.map(s => s.id === d.id ? story : s) : [...list, story])) return
+  if (!await keep(d.id, story, !known)) return
   if (answering) await dropAsk(answering).catch(() => {})
   answering = ''
   fresh.value = ''
@@ -164,7 +157,7 @@ async function save() {
 }
 async function remove() {
   if (!sure.value) return void (sure.value = true)
-  if (await keep(storiesOn(owner.value).filter(s => s.id !== openId.value))) shut()
+  if (await keep(openId.value, null)) shut()
 }
 function cancel() {
   if (dirty.value && !asking.value) return void (asking.value = true)

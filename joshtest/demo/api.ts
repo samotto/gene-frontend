@@ -4,6 +4,7 @@
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import http from '../../src/api/http'
 import type { DataResponse } from '../../src/types/models'
+import { storiesOn } from '../stories'
 import { buildFamily, demoAccount } from './family'
 import { addNews, demoPhotos } from './stories'
 import { keyWorks, links } from './links'
@@ -92,6 +93,26 @@ export function installTestFamily() {
     if (path === '/auth/logout') return reply({ message: 'Logged out' })
     if (path === '/family' && method === 'get') return reply(family)
 
+    const storyRoute = path.match(/^\/family\/person\/([^/]+)\/stories(?:\/([^/]+))?$/)
+    if (storyRoute && ['post', 'put', 'delete'].includes(method)) {
+      const owner = family.persons.find(p => p.id === storyRoute[1]) ?? fail(404, 'Person not found')
+      const version = config.params?.version
+      if (version !== undefined && version !== family.versions.persons) fail(409, 'Family changed')
+      const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
+      const id = storyRoute[2] ?? body?.id
+      const stories = storiesOn(owner), old = stories.find(s => s.id === id)
+      if (method === 'post' && old) fail(409, 'Already added')
+      if (method !== 'post' && !old) fail(404, 'Story not found')
+      if (method !== 'delete' && body.id !== id) fail(422, 'Mismatched story')
+      const story = method === 'delete' ? null : { ...old, ...body, date: old?.date ?? body.date ?? new Date().toISOString() }
+      const next = stories.filter(s => s.id !== id)
+      if (story) next.push(story)
+      family = { ...family, persons: family.persons.map(p => p === owner ? { ...p, stories: next } : p),
+        versions: { ...family.versions, persons: family.versions.persons + 1 } }
+      save()
+      return reply({ version: family.versions.persons, story }, method === 'post' ? 201 : 200)
+    }
+
     const edit = path.match(/^\/family\/(person|event|location)$/)
     if (edit && (method === 'post' || method === 'put')) {
       const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
@@ -100,6 +121,10 @@ export function installTestFamily() {
       if (family.versions[name] !== body.version) fail(409, { message: 'The ' + name + ' collection has changed', version: family.versions[name] })
       const index = family[name].findIndex(current => current.id === item.id)
       if (method === 'post' ? index >= 0 : index < 0) fail(method === 'post' ? 409 : 404, 'Object mismatch')
+      if (name === 'persons') {
+        delete item.stories
+        if (index >= 0) item.stories = family.persons[index].stories
+      }
       if (name === 'persons' && method === 'post' && body.child_id) {
         const child = family.persons.find(p => p.id === body.child_id)
         const slot = body.slot as 'dadId' | 'momId'
@@ -116,6 +141,7 @@ export function installTestFamily() {
       const name = (remove[1] + 's') as Collection, target = remove[2]
       if (family.versions[name] !== Number(config.params?.version)) fail(409, 'The ' + name + ' collection has changed')
       if (!family[name].some(item => item.id === target)) fail(404, 'Object not found')
+      if (name === 'persons' && !config.params?.confirm_story_delete && storiesOn(family.persons.find(p => p.id === target)!).length) fail(409, 'Confirm deletion of stories')
       const next = { ...family, [name]: family[name].filter(item => item.id !== target), versions: { ...family.versions } }
       next.versions[name]++
       // Same clean-up of references as the real API.
