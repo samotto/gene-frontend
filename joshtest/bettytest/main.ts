@@ -47,6 +47,7 @@ const icon = {
   mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'), ear: svg('<path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/>'),
   story: svg('<path d="M4 5h16v11H11l-5 4v-4H4z"/>'), photo: svg('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/><circle cx="15.5" cy="9.500" r="1"/>'),
   read: svg('<path d="M12 6c-2-1.500-5-2-9-2v14c4 0 7 .5 9 2 2-1.500 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14"/>'), person: svg('<circle cx="12" cy="8" r="4"/><path d="M4.500 20c.6-4 3.500-6 7.500-6s6.900 2 7.500 6"/>'),
+  faces: svg('<circle cx="8" cy="9" r="3.200"/><circle cx="17" cy="10" r="2.600"/><path d="M2.500 19c.5-3.200 2.600-4.800 5.500-4.800s5 1.600 5.500 4.800M15 15c3-.6 5.500.8 6 3.800"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'), minus: svg('<path d="M5 12h14"/>'),
   tree: svg('<rect x="8.5" y="3" width="7" height="5.500" rx="1.2"/><rect x="2.500" y="15.500" width="7" height="5.500" rx="1.2"/><rect x="14.500" y="15.500" width="7" height="5.500" rx="1.2"/><path d="M12 8.500V12M6 15.500V12h12v3.500"/>'),
   cam: svg('<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.500"/>'),
@@ -203,11 +204,10 @@ const unfinished = () => state.drafts.filter(d => d.kind === 'story' && !d.over 
 
 const screens: Record<string, (d: Draft) => string> = {
   home() {
-    const none = !shelf().length
-    return `<main class="home"><div class="hi"><div><p>Hello, ${esc(myName())}.</p><h1 tabindex="-1">Your family</h1></div><button class="tree-link" data-do="go:tree">${icon.tree}Family tree</button></div><div class="stack">${(['story', 'photo', 'person', 'see', 'read'] as const).map(k => {
-      const t = tasks[k], note = k === 'read' && none ? 'Nobody has told one yet.' : t.note
-      return `<button class="f" data-do="${k === 'see' ? 'go:see' : 'start:' + k}" aria-label="${t.label}. ${note}"><span class="tab">${t.icon}${t.tab}${swoop}</span><span class="face"><span><b>${t.label}</b><small>${note}</small></span><span class="go">${icon.right}</span></span></button>`
-    }).join('')}</div><p class="mock">${test ? 'A made-up family. Nothing here is real.' : `What you add is saved for the family, from ${esc(myName())}.`}${state.key ? '' : ` <button data-do="go:hello-who">Not ${esc(myName())}?</button>`}</p></main>`
+    // Six equal tiles, one word or two each. The colours only tell them apart; blue marks the one most people come for.
+    const tiles: [string, string, string, string][] = [['start:story', icon.mic, 'Tell a story', 'blue'], ['start:photo', icon.photo, 'Add a picture', 'white'], ['start:person', icon.person, 'Add a person', 'grey'],
+      ['go:see', icon.faces, 'See faces', 'grey'], ['go:tree', icon.tree, 'Family tree', 'white'], ['start:read', icon.read, 'Read a story', 'dark']]
+    return `<main class="home"><div class="hi"><p>Hello, ${esc(myName())}.</p><h1 tabindex="-1">Your family</h1></div><div class="six">${tiles.map(([act, pic, label, tone]) => `<button class="${tone}" data-do="${act}">${pic}<b>${label}</b></button>`).join('')}</div><p class="mock">${test ? 'A made-up family. Nothing here is real.' : `What you add is saved for the family, from ${esc(myName())}.`}${state.key ? '' : ` <button data-do="go:hello-who">Not ${esc(myName())}?</button>`}</p></main>`
   },
   hello: () => alone({ h: `Hello. Is this ${esc(myName())}?`, body: `<div class="many">${btn('yes', `Yes, I’m ${esc(myName())}`, 'blue')}${btn('go:hello-who', 'No')}</div>` }),
   'hello-who': () => alone({ h: settingUp ? 'Who is this page for?' : 'Who is using this page?', lead: settingUp ? 'Type their name.' : 'Type your name.', body: `<label for="who">Name<input type="text" id="who" value="${esc(find)}" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><ul class="ppl" id="mes" style="margin-top:18px">${mes()}</ul>${settingUp || test ? '' : '<p style="margin-top:26px"><button class="plain" data-do="go:hello-out">Sign this device out</button></p>'}` }),
