@@ -970,8 +970,6 @@ html:has(.pf), body:has(.pf) { overflow: clip; overscroll-behavior: none; }
 .moment { display: grid; grid-template-columns: 44px 30px minmax(0, 1fr); align-items: start; gap: 12px; width: 100%; padding: 6px 8px 12px; border-radius: 10px; text-align: left; }
 button.moment { cursor: text; }
 button.moment:hover { background: #205de50f; }
-.moment.open { position: relative; }
-.moment .circle { right: 4px; top: 2px; }
 .pf .timeline time { padding-top: 4px; font-size: 16.5px; font-weight: 640; letter-spacing: -.02em; text-align: left; }
 .moment > i { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #eeeee8; color: var(--blue); font-size: 17px; }
 .moment > span { padding-top: 4px; line-height: 1.3; }
@@ -979,8 +977,6 @@ button.moment:hover { background: #205de50f; }
 .pf .timeline .why { color: #3d403a; }
 .pf-more { padding: 3px 0; color: var(--blue); font-size: 15px; font-weight: 600; }
 .pf-more:hover { text-decoration: underline; }
-.moment .circle { position: absolute; right: 0; top: 0; width: 28px; height: 28px; background: var(--white); color: var(--muted); }
-.moment .circle:hover { background: #eeeee8; color: #a52d23; transform: none; }
 .pf-delete { margin-top: auto; }
 .pf .drawer .pill.danger { padding-inline: 6px; }
 .pf .drawer .pill.danger.sure { padding-inline: 13px; }
@@ -1002,6 +998,63 @@ button.moment:hover { background: #205de50f; }
 .pf .moment { padding: 6px 8px 12px; font: inherit; letter-spacing: inherit; }
 .pf-timeline h3 .pill { margin-block: -4px; }
 .keep { white-space: nowrap; }
+
+/* Editing is the same page with more room. The page scrolls as one, so nothing is squeezed to fit, and glide.ts animates between the two. */
+.glide-ghost { position: absolute !important; z-index: 1; margin: 0 !important; pointer-events: none; }
+.pf.editing .pf-page { display: block; overflow-y: auto; padding: 40px 0 48px; scrollbar-width: thin; }
+/* The page puts itself back where it was after Edit and Save, so the browser shouldn't also adjust it. */
+.pf-page { overflow-anchor: none; }
+.pf.editing .hero { align-items: flex-start; padding-right: var(--pad); }
+.pf.editing .pf-who { flex: 1; }
+.pf.editing .hero h2 { padding-right: 210px; line-height: 1.12; }
+.pf.editing .pf-two { grid-template: auto / minmax(0, 1.5fr) minmax(0, 1fr); gap: 0 44px; margin-top: 48px; }
+.pf.editing .timeline, .pf.editing .pf-side { overflow: visible; }
+.pf.editing .pf-side { gap: 44px; }
+.pf.editing .drawer .pf-timeline h3 { margin-bottom: 16px; }
+.pf.editing .moment { padding-block: 12px 18px; }
+.pf.editing .timeline li:not(:last-child)::before { top: 44px; bottom: -10px; }
+.pf.editing .ev-with { margin-bottom: 18px; }
+.pf.editing .kin-main { min-height: 60px; }
+/* Once the page has scrolled, the buttons get a bar of their own to sit on. */
+.pf.editing .pf-bar { left: 0; right: 0; top: 0; justify-content: flex-end; padding: 22px 22px 12px; pointer-events: none; }
+.pf.editing .pf-bar > * { pointer-events: auto; }
+.pf.editing.scrolled .pf-bar { padding-block: 12px; background: var(--white); box-shadow: 0 1px #2426241a; }
+.pf.editing.scrolled .pf-bar > p { display: block; flex: 1; min-width: 0; padding-left: calc(var(--pad) - 22px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+
+/* The facts under a name, each with a line and a label of its own. */
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 18px 28px; margin-top: 24px; }
+.facts > div { min-width: 0; }
+.facts small { display: block; color: var(--muted); font-size: 14px; font-weight: 500; }
+.facts .ed { display: block; padding: 5px 0 7px; font-size: 18px; font-weight: 540; line-height: 1.3; overflow-wrap: anywhere; }
+.facts .ed:empty { box-shadow: none; }
+.facts .ed:empty::before, .ev-edit .ed:empty::before { text-decoration: underline 1px #24262440; text-underline-offset: .2em; }
+.facts .ed:empty:focus::before, .ev-edit .ed:empty:focus::before { text-decoration: underline 2px var(--blue); }
+
+/* An event being edited opens up into a sheet with one thing on each line. The whole line can be pressed. */
+.pf .timeline li.open { margin: 6px -8px 22px 0; padding: 10px 20px 14px; border-radius: 4px 18px 18px 18px; background: #f0f0ea; outline: 0; }
+.pf .timeline li.open::before { display: none; }
+.pf .timeline .ev-edit { padding: 0; }
+.ev-edit > *, .open > .ev-with { display: flex; align-items: flex-start; gap: 14px; min-height: 54px; border-bottom: 1px solid #2426241a; font-size: 17px; line-height: 1.35; }
+.ev-edit > * > i { display: grid; flex: none; place-items: center; width: 34px; height: 54px; color: var(--muted); font-size: 21px; }
+.ev-edit > * > span { flex: 1; min-width: 0; }
+.pf .ev-edit .ed { display: block; flex: 1; min-width: 0; padding: 15px 0 16px; text-align: left; overflow-wrap: anywhere; }
+.pf .ev-edit .ed:empty { box-shadow: none; }
+.pf .ev-edit .why .ed:focus { text-decoration-thickness: 1px; }
+.pf .ev-edit button.ed:focus-visible { outline: 0; background: #205de512; }
+.pf .timeline .ev-what { margin: 0; color: var(--ink); font-size: 21px; font-weight: 600; letter-spacing: -.03em; }
+.ev-edit .ev-what > i { width: 34px; height: 34px; margin-top: 13px; border-radius: 50%; background: var(--blue); color: white; font-size: 19px; }
+.ev-edit .ev-what > i.emoji { background: var(--white); }
+.pf .timeline .open > .ev-with { flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 8px 0; }
+.pf .timeline .ev-with > i { width: 34px; margin-right: 6px; color: var(--muted); font-size: 21px; text-align: center; }
+.pf .open > .ev-with > small { flex: 1; min-width: 190px; font-size: 17px; }
+.pf .open > .ev-with > small .ed { display: block; padding: 7px 0; }
+.pf .timeline .ev-end { display: flex; justify-content: space-between; padding: 14px 0 0; }
+.pf .drawer .ev-end .pill { height: 40px; }
+.pf .drawer .ev-end .pill.dark { padding-inline: 22px; background: var(--ink); color: white; }
+.pf .drawer .ev-end .pill.danger { padding-inline: 0; }
+/* A relative being edited gets the same room. */
+.pf .kin-main.open { align-items: flex-start; padding-block: 12px 14px; }
+.pf .kin-main.open small { margin-top: 5px; font-size: 15px; line-height: 1.8; }
 
 .pf-ask { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 18px; border-top: 1px solid #2426241a; background: #eeeee8; }
 .pf-ask p { margin-right: auto; font-weight: 600; }
@@ -1100,7 +1153,7 @@ p.pf-ask { justify-content: flex-start; }
 /* iPhones zoom in on any field with text smaller than 16px. */
 @media (pointer: coarse), (max-width: 740px) {
   .pf .drawer input, .pf .drawer select, .pf .drawer textarea { font-size: 16px; }
-  .pf .life, .pf .aka, .moment.open small, .kin-main.open small { font-size: 16px !important; }
+  .pf .life, .pf .aka, .kin-main.open small { font-size: 16px !important; }
   .pf .drawer .pill, .pf-bar .circle { height: 38px; }
   .pf-bar .circle { width: 38px; }
   .pf .kin-main > i { opacity: 1; }
@@ -1473,4 +1526,18 @@ button.nw-add:hover { background: #d3dff8; }
   .toolbar nav:has(.timebar) .view-switch { width: 134px; }
   .toolbar nav:has(.timebar) .pill.search small { display: none; }
   .toolbar .timebar input { width: 65px; }
+}
+
+/* Editing on a small screen: the facts run the full width under the photo and name. */
+@media (max-width: 740px), (max-height: 560px) {
+  .pf.editing .pf-page { padding: 24px 0 40px; }
+  .pf.editing .hero { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 26px 18px; }
+  .pf.editing .pf-who { display: contents; }
+  .pf.editing .hero h2 { padding-right: 0; }
+  .pf.editing .facts { grid-column: 1 / -1; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); margin-top: 0; }
+  .pf.editing .pf-two { gap: 44px; margin-top: 44px; }
+  .pf.editing .pf-bar, .pf.editing.scrolled .pf-bar { padding: 9px 10px 9px var(--pad); }
+  .pf.editing .pf-bar > p { padding-left: 0 !important; }
+  .pf.editing .pf-family { margin-top: 44px; }
+  .pf .timeline li.open { padding-inline: 14px; }
 }
