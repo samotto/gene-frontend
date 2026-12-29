@@ -451,12 +451,11 @@ async function save() {
       moves.value = moves.value.filter(m => m.child !== id)
     }
   })) return
-  // A story kept with someone else saves to them; this person's own go with the save below.
-  const moved = told.value.filter(t => t.owner.id !== props.id && draftStories.value[t.story.id] !== undefined)
+  const moved = told.value.filter(t => draftStories.value[t.story.id] !== undefined)
   if (!await attempt(async () => {
     for (const { owner, story } of moved) {
-      const p = find(owner.id)
-      if (p) await data.savePerson({ ...p, stories: storiesOn(p).map(s => s.id === story.id ? { ...s, event: draftStories.value[s.id] || undefined } : s) })
+      await data.saveStory(owner.id, story.id, { ...story, event: draftStories.value[story.id] || undefined })
+      delete draftStories.value[story.id]
     }
   })) return
   if (props.id && !personChanged.value && !moves.value.length) return finish()
@@ -465,7 +464,6 @@ async function save() {
   const id = props.id ?? crypto.randomUUID()
   const next: Person = { ...(person.value ?? { id, ...stamp(id) }), ...typed, dob, dod, ...(person.value && moves.value.length ? slotsOf(person.value) : {}) }
   if (Object.keys(draftFiles.value).length || next.file_events) next.file_events = Object.keys(draftFiles.value).length ? { ...draftFiles.value } : undefined
-  if (person.value && storiesOn(person.value).length) next.stories = storiesOn(person.value).map(s => draftStories.value[s.id] === undefined ? s : { ...s, event: draftStories.value[s.id] || undefined })
   // An untouched autofill, or one that matches the last name, isn't written to the record.
   const maiden = form.maiden_name.trim()
   if (!maiden || maiden === filled || maiden.toLowerCase() === form.last_name.trim().toLowerCase()) { if (!person.value?.maiden_name || !maiden) next.maiden_name = undefined }
@@ -523,7 +521,12 @@ async function pickPhoto() {
 const lost = computed(() => person.value ? storiesOn(person.value).filter(s => !heir(s, person.value!.id, data.persons)).length : 0)
 async function remove() {
   const p = person.value
-  if (p && await attempt(async () => { await handOn(p, data); await data.deletePerson(p.id) })) emit('gone')
+  const confirmed = lost.value
+  if (p && await attempt(async () => {
+    await handOn(p, data)
+    if (storiesOn(p).length !== confirmed) throw new Error('Stories changed. Review them before deleting.')
+    await data.deletePerson(p.id, confirmed > 0)
+  })) emit('gone')
 }
 function cancel() { if (props.id) finish(); else emit('close') }
 
