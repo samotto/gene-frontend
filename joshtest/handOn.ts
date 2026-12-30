@@ -3,7 +3,7 @@ import type { Person } from '../src/types/models'
 import { contentUrl, listFiles, uploadFile } from './files'
 import { heir, storiesOn, type Story } from './stories'
 
-interface Family { persons: Person[], savePerson(p: Person): Promise<unknown> }
+interface Family { persons: Person[], saveStory(owner: string, id: string, story: Story | null, creating?: boolean): Promise<unknown> }
 
 export async function handOn(owner: Person, family: Family) {
   const moving = storiesOn(owner).flatMap(story => { const to = heir(story, owner.id, family.persons); return to ? [{ story, to: to.id }] : [] })
@@ -13,10 +13,12 @@ export async function handOn(owner: Person, family: Family) {
   const copies = new Map<string, string>()
   const copy = async (to: string, id: string) => {
     const file = files.find(f => f.id === id)
-    if (!file) return id
+    if (!file) throw new Error('Missing story photo')
     const key = to + '/' + id
     if (!copies.has(key)) {
-      const blob = await (await fetch(await contentUrl(owner.id, id))).blob()
+      const response = await fetch(await contentUrl(owner.id, id))
+      if (!response.ok) throw new Error('Could not copy story photo')
+      const blob = await response.blob()
       copies.set(key, (await uploadFile(to, new File([blob], file.filename, { type: file.content_type }), file.date ?? '', file.comment)).id)
     }
     return copies.get(key)!
@@ -25,6 +27,8 @@ export async function handOn(owner: Person, family: Family) {
     const kept: Story = { ...story, with: story.with?.filter(id => id !== to && id !== owner.id) }
     if (story.photos) { kept.photos = []; for (const id of story.photos) kept.photos.push(await copy(to, id)) }
     const p = family.persons.find(x => x.id === to)!
-    await family.savePerson({ ...p, stories: [...storiesOn(p).filter(s => s.id !== kept.id), kept] })
+    if (storiesOn(p).some(s => s.id === kept.id)) throw new Error('Story already exists on the destination')
+    await family.saveStory(to, kept.id, kept, true)
+    await family.saveStory(owner.id, story.id, null)
   }
 }

@@ -2,10 +2,10 @@
 // only what it added itself. Everything goes in under the signed-in account, named as told by whoever uses the page.
 import { isAxiosError } from 'axios'
 import http from '../../src/api/http'
-import { deleteObject, fetchAllData, saveEvent, savePerson } from '../../src/api/data'
+import { writeStory, deleteObject, fetchAllData, saveEvent, savePerson } from '../../src/api/data'
 import type { DataResponse, Person } from '../../src/types/models'
 import { deleteFile, updateFile, uploadFile } from '../files'
-import { storiesOn, type Story } from '../stories'
+import { storiesOn } from '../stories'
 import type { Plan } from './join'
 
 /** Files, people and events this page added, the only ones it may delete. */
@@ -34,10 +34,6 @@ async function changePerson(ownerId: string, change: (owner: Person) => Partial<
   }
 }
 
-const changeStories = (ownerId: string, change: (stories: Story[]) => Story[]) => changePerson(ownerId, owner => {
-  const stories = change(storiesOn(owner))
-  return { stories }
-})
 /** Who added a picture and when, kept on the person as `files_added`, so the family's New page can show it. */
 const stampFile = (ownerId: string, file: string, by?: string) => changePerson(ownerId, owner => {
   const { [file]: old, ...rest } = (owner.files_added && typeof owner.files_added === 'object' ? owner.files_added : {}) as Record<string, { by: string, at: string }>
@@ -70,22 +66,16 @@ export async function saveStory(work: Work, owner: string, story: { title: strin
   note()
   const photo = work.img ? await sendPicture(work, owner, story.title.slice(0, 80) + '.jpg', '') : undefined
   note()
-  if (limited) {
-    const body = { id, title: story.title, text: (work.text ?? '').trim(), with: story.with, photos: photo ? [photo] : [] }
-    const route = '/family/person/' + owner + '/stories'
-    if (work.kept?.owner === owner) await http.put(route + '/' + id, body)
-    else await http.post(route, body)
-  } else await changeStories(owner, list => {
-    const old = list.find(s => s.id === id)
-    const next: Story = { ...old, id, title: story.title, by: story.by, date: old?.date ?? new Date().toISOString(), text: (work.text ?? '').trim(), with: story.with.length ? story.with : undefined, photos: photo ? [photo] : undefined }
-    return old ? list.map(s => s.id === id ? next : s) : [...list, next]
-  })
+  const data = await fetchAllData()
+  const existing = data.persons.find(p => p.id === owner)
+  if (!existing) throw new Error('That person is gone')
+  const old = storiesOn(existing).find(s => s.id === id)
+  await writeStory(owner, id, { ...old, id, title: story.title, by: story.by, text: (work.text ?? '').trim(), with: story.with, photos: photo ? [photo] : [] }, !old, data.versions.persons)
   // The story moved to someone else, so take it off the first person, now that it is safe on the second.
   const from = work.kept?.owner
   work.kept = { owner }
   note()
-  if (limited && from && from !== owner) await http.delete(`/family/person/${from}/stories/${id}`)
-  else if (from && from !== owner) await changeStories(from, list => list.filter(s => s.id !== id))
+  if (from && from !== owner) await writeStory(from, id, null, false)
   await tidy(work)
   note()
   return fetchAllData()
