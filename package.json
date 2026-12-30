@@ -10,7 +10,9 @@
     "build:site": "vue-tsc -p joshtest/tsconfig.json && VITE_SITE=root vite build joshtest --base=/ --config vite.config.ts --outDir ../dist/site && mkdir -p dist/site/joshtest/family && cp dist/site/index.html dist/site/joshtest/index.html && cp dist/site/index.html dist/site/joshtest/family/index.html",
     "build:branch": "vue-tsc -p joshtest/tsconfig.json && VITE_SITE=root vite build joshtest --base=/${BRANCH:?set BRANCH to sam or josh}/ --config vite.config.ts --outDir ../dist/$BRANCH && mkdir -p dist/$BRANCH/test && cp dist/$BRANCH/index.html dist/$BRANCH/test/index.html",
     "preview": "vite preview --outDir dist/site",
-    "type-check": "vue-tsc -p joshtest/tsconfig.json"
+    "type-check": "vue-tsc -p joshtest/tsconfig.json",
+    "build:test": "vue-tsc -p joshtest/tsconfig.json && VITE_SITE=root VITE_TRY_LINKS=1 vite build joshtest --base=/ --config vite.config.ts --outDir ../dist/test && mkdir -p dist/test/joshtest && cp dist/test/index.html dist/test/joshtest/index.html",
+    "test": "playwright test"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.2.0",
@@ -23,6 +25,7 @@
   },
   "devDependencies": {
     "@mdi/font": "^7.4.47",
+    "@playwright/test": "1.63.0",
     "@types/node": "^22.13.10",
     "@vitejs/plugin-vue": "^5.2.1",
     "typescript": "~5.7.2",
