@@ -80,3 +80,24 @@ export function personScreen({ p, me, kin, events, places, told, pictures, quest
 
 export const familyBody = (p: Someone, me: string, kin: Someone[], events: Event[], parts: Parts) => nearest(p.person!, kin, events)
   .map(g => `<h2>${g.title}</h2><ul class="ppl">${g.people.map(k => `<li><button data-do="see:${parts.esc(k.id)}">${photo(k, parts, 'pf')}<span><b>${parts.esc(label(k, me))}</b><small>${k.kind === 'self' ? 'This is you' : parts.esc(k.rel)}</small></span>${parts.icon.right}</button></li>`).join('')}</ul>`).join('')
+
+/** Living people whose birth month and day are known, soonest birthday first. A year alone isn't a birthday. */
+export function birthdays(kin: Someone[], now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return kin.flatMap(k => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(k.person?.dob ?? '')
+    if (!m || k.person?.dod || !+m[2] || !+m[3]) return []
+    let on = new Date(today.getFullYear(), +m[2] - 1, +m[3])
+    if (on < today) on = new Date(today.getFullYear() + 1, +m[2] - 1, +m[3])
+    const days = Math.round((on.getTime() - today.getTime()) / 864e5), age = on.getFullYear() - +m[1]
+    return [{ k, on, days, age }]
+  }).sort((a, b) => a.days - b.days)
+}
+export function birthdayBody(kin: Someone[], me: string, parts: Parts) {
+  const all = birthdays(kin).slice(0, 12)
+  const day = (d: Date) => d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+  const when = (b: typeof all[0]) => b.days === 0 ? 'Today' : b.days === 1 ? 'Tomorrow, ' + day(b.on) : b.days < 7 ? day(b.on) : b.on.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
+  const turns = (b: typeof all[0]) => b.age > 0 && b.age < 120 ? `Turns ${b.age} · ` : ''
+  if (!all.length) return ''
+  return `<ul class="ppl days">${all.map(b => `<li><button data-do="see:${parts.esc(b.k.id)}"${b.days === 0 ? ' class="today"' : ''}>${photo(b.k, parts, 'pf')}<span><b>${parts.esc(label(b.k, me))}</b><small>${turns(b)}${parts.esc(when(b))}</small></span>${parts.icon.right}</button></li>`).join('')}</ul>`
+}

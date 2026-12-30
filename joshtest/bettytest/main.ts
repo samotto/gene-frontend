@@ -20,7 +20,7 @@ import { around, questions, search, short, type Someone } from './family'
 import { canListen, listen } from './listen'
 import { branches, branchName, branchQuestion, relation, relations, sharedParents } from './relations'
 import { asksLiving, birthday, partnersOf, plan, sideOf, unclear, type Answers, type Living, type Slot } from './join'
-import { faceTile, familyBody, personScreen, whose } from './see'
+import { birthdayBody, faceTile, familyBody, personScreen, whose } from './see'
 import { addPerson, removePerson, savePicture, saveStory, type Added, type Work } from './save'
 
 const test = new URLSearchParams(location.search).has('test')
@@ -47,6 +47,7 @@ const icon = {
   mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'), ear: svg('<path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/>'),
   story: svg('<path d="M4 5h16v11H11l-5 4v-4H4z"/>'), photo: svg('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/><circle cx="15.5" cy="9.500" r="1"/>'),
   read: svg('<path d="M12 6c-2-1.500-5-2-9-2v14c4 0 7 .5 9 2 2-1.500 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14"/>'), person: svg('<circle cx="12" cy="8" r="4"/><path d="M4.500 20c.6-4 3.500-6 7.500-6s6.900 2 7.500 6"/>'),
+  cake: svg('<path d="M4 20v-7.500a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2V20M2.500 20h19M4 15.500c1.600 1.300 3.200 1.300 4.800 0 1.600 1.300 3.200 1.300 4.800 0 1.600 1.300 3.200 1.300 4.800 0M12 10.500V7.500M12 4.800c-.9-1-.5-2 0-2.600.5.600.9 1.600 0 2.600z"/>'),
   faces: svg('<circle cx="8" cy="9" r="3.200"/><circle cx="17" cy="10" r="2.600"/><path d="M2.500 19c.5-3.200 2.600-4.800 5.500-4.800s5 1.600 5.500 4.800M15 15c3-.6 5.500.8 6 3.800"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'), minus: svg('<path d="M5 12h14"/>'),
   tree: svg('<rect x="8.5" y="3" width="7" height="5.500" rx="1.2"/><rect x="2.500" y="15.500" width="7" height="5.500" rx="1.2"/><rect x="14.500" y="15.500" width="7" height="5.500" rx="1.2"/><path d="M12 8.500V12M6 15.500V12h12v3.500"/>'),
@@ -208,7 +209,7 @@ const screens: Record<string, (d: Draft) => string> = {
   home() {
     // Six equal tiles, one word or two each. The colours only tell them apart; blue marks the one most people come for.
     const tiles: [string, string, string, string][] = [['start:story', icon.mic, 'Tell a story', 'blue'], ['start:photo', icon.photo, 'Add a picture', 'white'], ['start:person', icon.person, 'Add a person', 'grey'],
-      ['go:see', icon.faces, 'See faces', 'grey'], ['go:tree', icon.tree, 'Family tree', 'white'], ['start:read', icon.read, 'Read a story', 'dark']]
+      ['go:days', icon.cake, 'Birthdays', 'grey'], ['go:tree', icon.tree, 'Family tree', 'white'], ['start:read', icon.read, 'Read a story', 'dark']]
     return `<main class="home"><div class="hi"><div><p>Hello, ${esc(myName())}.</p><h1 tabindex="-1">Your family</h1></div><button type="button" class="tree-link" data-do="full">Go to the full site</button></div><div class="six">${tiles.map(([act, pic, label, tone]) => `<button class="${tone}" data-do="${act}">${pic}<b>${label}</b></button>`).join('')}</div><p class="mock">${test ? 'A made-up family. Nothing here is real.' : `What you add is saved for the family, from ${esc(myName())}.`}${state.key ? '' : ` <button data-do="go:hello-who">Not ${esc(myName())}?</button>`}</p></main>`
   },
   hello: () => alone({ h: `Hello. Is this ${esc(myName())}?`, body: `<div class="many">${btn('yes', `Yes, I’m ${esc(myName())}`, 'blue')}${btn('go:hello-who', 'No')}</div>` }),
@@ -553,7 +554,7 @@ function draw(still = false) {
     if (!state.me) s = 'hello'
     else if (kind === 'tree') return void tree(s, still)
     else if (s === 'full' && state.key) { shown = s; return fullSiteSignIn() }
-    else if (s === 'again' && unfinished() || kind === 'see' || kind === 'kin' || kind === 'pics') return look(s, still)
+    else if (s === 'again' && unfinished() || kind === 'see' || kind === 'kin' || kind === 'pics' || kind === 'days') return look(s, still)
     else if (!screens[s] || kind === 'hello') s = 'home'
     else if (s !== 'home' && kind !== 'hello') {
       const first = ['story-who', 'photo-get', 'read-list', 'person-name'].includes(s)
@@ -588,10 +589,15 @@ function look(s: string, still: boolean) {
     if (!still) app.querySelector('h1')!.focus({ preventScroll: true })
     return
   }
-  const [, kind, at, id] = /^(see|kin|pics)(?:-(\d+)(?=-.*-.*-.*-.*-))?-?(.*)$/.exec(s)!, p = kin.find(k => k.id === id)
+  const [, kind, at, id] = /^(see|kin|pics|days)(?:-(\d+)(?=-.*-.*-.*-.*-))?-?(.*)$/.exec(s)!, p = kin.find(k => k.id === id)
   const screen = (h: string, body: string, bar: string, cls: string) => `<div class="step see ${cls}"><div class="top"><div class="tab">${icon.person}Family${swoop}</div><button class="stop" data-do="go:home">Close</button></div><main class="sheet"><div class="q"><h1 tabindex="-1">${h}</h1>${body}</div><div class="bar">${bar}</div></main></div>`
   shown = s
-  if (!p?.person) app.innerHTML = screen('Who would you like to see?', `<ul class="tiles" id="seen">${seen()}</ul><label for="seek">Looking for someone else?<input type="text" id="seek" value="${esc(find)}" placeholder="Type their name" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><div class="or" style="margin-top:26px">${btn('go:tree', 'See the family tree', '', icon.tree)}${btn('start:person', 'Add someone who’s missing', '', icon.plus)}</div>`, back('home'), 'all')
+  if (kind === 'days') {
+    const body = birthdayBody(kin, myName(), parts)
+    app.innerHTML = body ? screen('Birthdays coming up', `<p class="lead">Tap someone to see them.</p>${body}`, back('home'), 'days')
+      : screen('No birthdays are written down yet.', '<p class="lead">When the family adds the day someone was born, their birthday shows up here.</p>', back('home'), 'days')
+  }
+  else if (!p?.person) app.innerHTML = screen('Who would you like to see?', `<ul class="tiles" id="seen">${seen()}</ul><label for="seek">Looking for someone else?<input type="text" id="seek" value="${esc(find)}" placeholder="Type their name" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><div class="or" style="margin-top:26px">${btn('go:tree', 'See the family tree', '', icon.tree)}${btn('start:person', 'Add someone who’s missing', '', icon.plus)}</div>`, back('home'), 'all')
   else if (kind === 'kin') app.innerHTML = screen(mine(p.id) ? 'Your family' : esc(whose(p.name)) + ' family', familyBody(p, myName(), kin, events, parts) + `<div class="or" style="margin-top:30px">${btn('go:tree-' + p.id, mine(p.id) ? 'See yourself on the tree' : 'See ' + esc(p.name) + ' on the tree', '', icon.tree)}${btn('join:' + p.id, mine(p.id) ? 'Add someone to your family' : 'Add someone to this family', '', icon.plus)}</div>`, btn('back', 'Back', '', icon.left), 'kin')
   else {
     const pics = pictures(p), i = Number(at ?? 0) % (pics.length || 1), f = pics[i]

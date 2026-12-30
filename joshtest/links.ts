@@ -15,7 +15,7 @@ export function enableLinks(enabled: boolean, role: string) {
   linksWork = tryable || (enabled && !testFamily)
 }
 /** The made-up family has working links only where the page they open is published. */
-const tryable = testFamily && (branch === 'josh' || import.meta.env.DEV)
+const tryable = testFamily && (branch === 'josh' || import.meta.env.DEV || import.meta.env.VITE_TRY_LINKS === '1')
 /** The buttons for texting someone: always for a real family, but not for made-up people nobody can text. */
 export const canText = !testFamily || tryable
 export let linksWork = linksLive && !testFamily || tryable
