@@ -25,6 +25,8 @@ const own = `:host{display:flex;flex:1;min-width:0;min-height:0}
 .avatar{pointer-events:none}
 .open-folder{display:none}
 .cover{padding-right:14px}
+/* People not linked to anyone are for whoever keeps the tree, not for someone reading it. */
+.lists-toggle,.side{display:none}
 `
 let css: CSSStyleSheet | undefined
 function styles() {
