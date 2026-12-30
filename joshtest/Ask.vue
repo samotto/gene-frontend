@@ -5,26 +5,27 @@ import { useDataStore } from '../src/stores/data'
 import type { Person } from '../src/types/models'
 import { addAsk, addInvite, asksFor, dropAsk, first, ideas, inviteText, invitesFor, learnCall, message, opening, tidy, titleFrom, type Ask } from './asks'
 import { testFamily } from './mode'
-import { canInvite, linkUrl, linksWork, type Scope } from './links'
+import { canInvite, canInviteFull, linkUrl, linksWork, type Scope } from './links'
 import { toldAbout } from './stories'
 
-/** What can be picked first: a question or an invite, or only an invite. */
+/** What can be picked first: a question or an invite, or only the kinds of invite. */
 type Choice = 'all' | 'invite'
 const props = defineProps<{ person: Person, me?: string, again?: Ask, choose?: Choice, first?: string }>()
 const emit = defineEmits<{ done: [] }>()
 const data = useDataStore()
 const who = computed(() => first(props.person))
 
-/** There is one kind of invite, so with none sent yet there is nothing to choose. */
-const straight = props.choose === 'invite' && canInvite && !invitesFor(props.person.id).length
+/** Only an Owner can give account access, so anyone else with no invite sent yet has nothing to choose. */
+const straight = props.choose === 'invite' && canInvite && !canInviteFull && !invitesFor(props.person.id).length
 const kind = ref<Scope>(straight ? 'simple' : 'answer')
 const kinds: { scope: Scope, title: string, note: string }[] = [
   { scope: 'answer', title: 'A question', note: 'They answer that one question. No account.' },
-  { scope: 'simple', title: 'An invite to Gene', note: 'Opens Gene as them, with no password. They can see the whole family and add stories, pictures and people, but can’t change what’s there. You can turn it off.' },
+  { scope: 'simple', title: 'Simplified access', note: 'Opens the simple page on their device. No password.' },
+  { scope: 'full', title: 'Account access', note: 'They make an email and password for the full site.' },
 ]
 /** An invite is only a link, so until links exist it can be read but not sent. */
 const sendable = computed(() => kind.value === 'answer' || linksWork)
-const offered = computed(() => kinds.filter(k => k.scope === 'answer' ? props.choose === 'all' : canInvite))
+const offered = computed(() => kinds.filter(k => k.scope === 'answer' ? props.choose === 'all' : k.scope === 'simple' ? canInvite : canInviteFull))
 const invites = computed(() => invitesFor(props.person.id))
 const turning = ref('')
 async function turnOff(id: string) {
@@ -122,7 +123,7 @@ defineExpose({ escape })
         </button>
       </div>
       <ul v-if="invites.length" class="as-invites" :aria-label="'Invites to ' + who">
-        <li v-for="i in invites" :key="i.id"><span>{{ i.scope === 'simple' ? 'Invite' : 'Full account' }}, {{ i.status === 'joined' ? 'in use' : 'not opened yet' }}</span><button type="button" class="pill" @click="turnOff(i.id)">{{ turning === i.id ? 'Yes, turn it off' : 'Turn off' }}</button></li>
+        <li v-for="i in invites" :key="i.id"><span>{{ i.scope === 'simple' ? 'Simplified access' : 'Account access' }}, {{ i.status === 'joined' ? 'in use' : 'not opened yet' }}</span><button type="button" class="pill" @click="turnOff(i.id)">{{ turning === i.id ? 'Yes, turn it off' : 'Turn off' }}</button></li>
       </ul>
       <p v-if="problem" class="as-problem" role="alert">{{ problem }}</p>
     </div>
@@ -154,8 +155,8 @@ defineExpose({ escape })
       <div class="as-go">
         <button v-if="!testFamily && canShare" type="button" class="pill accent" @click="share">Share</button>
         <button v-if="!testFamily" type="button" class="pill" @click="copy">{{ copied ? 'Copied' : 'Copy message' }}</button>
-        <a v-if="testFamily && link && kind !== 'full'" class="pill accent" :href="link" target="_blank">Open {{ who }}’s link <i class="mdi mdi-arrow-right" /></a>
-        <button type="button" class="pill" :class="{ accent: !link || kind === 'full' }" @click="emit('done')">Done</button>
+        <a v-if="testFamily && link" class="pill accent" :href="link" target="_blank">Open {{ who }}’s link <i class="mdi mdi-arrow-right" /></a>
+        <button type="button" class="pill" :class="{ accent: !link }" @click="emit('done')">Done</button>
       </div>
     </div>
   </div>
