@@ -11,6 +11,7 @@ import { ACCEPT, asPhoto, contentUrl, isImage, listFiles, shrink, uploadFile, fa
 import Avatar from './Avatar.vue'
 import { canAsk, invitesFor, loadAsks } from './asks'
 import Stories from './Stories.vue'
+import Ask from './Ask.vue'
 import { canInvite } from './links'
 import StoryPhoto from './StoryPhoto.vue'
 import EventFile from './EventFile.vue'
@@ -199,7 +200,7 @@ async function readStory(id: string, source: 'details' | 'news' = 'details') {
   stories.value?.open(id, source)
 }
 
-watch(() => props.id, () => { tab.value = 'Details'; leaving.value = '' })
+watch(() => props.id, () => { tab.value = 'Details'; leaving.value = ''; inviting.value = '' })
 
 // ---- Editing: the same page, where the words themselves can be typed over ----
 const editing = ref(false)
@@ -391,6 +392,7 @@ function discard() {
 /** Escape steps back one thing at a time: a question, a menu, editing, then the folder. */
 function escape() {
   if (leaving.value) leaving.value = ''
+  else if (inviting.value) { if (!inviteView.value?.escape()) inviting.value = '' }
   else if (tab.value === 'Stories' && stories.value?.escape()) return
   else if (document.querySelector('.place-list')) (document.activeElement as HTMLElement | null)?.blur()
   else if (choosing.value) choosing.value = false
@@ -404,7 +406,14 @@ async function showFiles() {
 }
 defineExpose({ escape, leave, readStory, showFiles, show: (to: typeof tabs[number]) => { tab.value = to }, text })
 /** Opens the texting screen: straight to a question, or with the choice of what to send. */
-function text(how: { choose?: 'all' | 'invite', first?: string } = {}) { tab.value = 'Stories'; void nextTick(() => stories.value?.ask(how)) }
+function text(how: { choose?: 'all' | 'invite', first?: string } = {}) {
+  if (how.choose) { tab.value = 'Details'; inviting.value = how.choose; return }
+  tab.value = 'Stories'
+  void nextTick(() => stories.value?.ask(how))
+}
+/** Inviting someone has a screen of its own, opened from their page. It isn't one of their stories. */
+const inviting = ref<'' | 'all' | 'invite'>('')
+const inviteView = ref<InstanceType<typeof Ask>>()
 /** The account someone already has from a texted invite, shown in place of "Invite". */
 const access = computed(() => { const i = person.value && invitesFor(person.value.id).find(i => i.status === 'joined'); return i ? 'Joined' : 'Invite' })
 onMounted(loadAsks)
@@ -577,21 +586,21 @@ watch(relatedFiles, list => {
   <Teleport defer to="#folder-tabs">
     <div class="pf-tabs" role="group" aria-label="Sections">
       <template v-if="person">
-        <button v-for="item in tabs" :key="item" type="button" :class="{ on: tab === item }" :aria-pressed="tab === item" @click="tab = item">{{ item }}<svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg></button>
+        <button v-for="item in tabs" :key="item" type="button" :class="{ on: tab === item }" :aria-pressed="tab === item" @click="tab = item; inviting = ''">{{ item }}<svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg></button>
       </template>
       <span v-else class="on">New person<svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg></span>
     </div>
   </Teleport>
-  <section class="pf" :class="{ dense, editing, scrolled, closing, fresh: !person, solo: tab === 'Stories' }" :aria-label="person ? name(person) : 'New person'">
+  <section class="pf" :class="{ dense, editing, scrolled, closing, fresh: !person, solo: tab === 'Stories' || !!inviting }" :aria-label="person ? name(person) : 'New person'">
     <div ref="sheet" class="pf-in">
       <aside class="drawer">
         <header v-show="!(tab === 'Stories' && reading)" class="pf-bar">
-          <p>{{ !person ? 'New person' : scrolled || tab !== 'Details' ? name(person) : editing ? 'Editing' : '' }}</p>
+          <p>{{ !person ? 'New person' : scrolled || inviting || tab !== 'Details' ? name(person) : editing ? 'Editing' : '' }}</p>
           <template v-if="editing">
             <button type="button" class="pill" :disabled="saving" @click="cancel">Cancel</button>
             <button type="button" class="pill accent" :disabled="saving" @click="save">{{ saving ? 'Saving…' : person ? 'Save' : 'Add person' }}</button>
           </template>
-          <template v-else-if="person && tab === 'Details'">
+          <template v-else-if="person && tab === 'Details' && !inviting">
             <button v-if="person.id !== focusId" type="button" class="circle" aria-label="Show on tree" title="Show on tree" @click="showOnTree"><i class="mdi mdi-crosshairs-gps" /></button>
             <button v-if="canEdit && canInvite && canAsk(person) && name(person) !== me" type="button" class="pill" @click="text({ choose: 'invite' })"><i class="mdi mdi-message-outline" />{{ access }}</button>
             <button v-if="canEdit" type="button" class="pill" @click="glide(sheet, begin, holdPlace())"><i class="mdi mdi-pencil-outline" />Edit</button>
@@ -599,7 +608,7 @@ watch(relatedFiles, list => {
           <button type="button" class="circle close" aria-label="Close" title="Close" @click="leave('close')"><i class="mdi mdi-close" /></button>
         </header>
 
-        <div v-show="tab === 'Details'" ref="page" class="pf-page" @scroll.passive="scrolled = page!.scrollTop > 90" @keydown.enter="enter">
+        <div v-show="tab === 'Details' && !inviting" ref="page" class="pf-page" @scroll.passive="scrolled = page!.scrollTop > 90" @keydown.enter="enter">
           <div class="hero">
             <div class="portrait" data-glide="portrait">
               <button v-if="!editing && person?.photo_id" type="button" class="pf-photo" aria-label="Open this photo" @click="files?.open(String(person.photo_id))"><Avatar :person="person" /></button>
@@ -740,6 +749,10 @@ watch(relatedFiles, list => {
               <p v-if="!groups.length" class="empty">No family connections recorded yet.</p>
             </div>
           </Teleport>
+        </div>
+
+        <div v-if="person && inviting" class="pf-stories">
+          <Ask ref="inviteView" :key="person.id" :person="person" :me="me" :choose="inviting" @done="inviting = ''" />
         </div>
 
         <div v-if="person" v-show="tab === 'Stories'" class="pf-stories">
