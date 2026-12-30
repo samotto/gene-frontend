@@ -4,7 +4,7 @@ import { isAxiosError } from 'axios'
 import type { AuthUser } from '../src/api/auth'
 import http from '../src/api/http'
 const props = defineProps<{ account: AuthUser, demo: boolean, profile: boolean }>()
-const emit = defineEmits<{ close: [], start: [] }>()
+const emit = defineEmits<{ close: [], start: [], hq: [] }>()
 const admin = ref(props.account.role === 'Admin')
 const roles = computed(() => admin.value ? ['Admin', 'Owner'] : ['Editor', 'Viewer', 'Contributor'])
 const role = ref(admin.value ? 'Owner' : 'Viewer')
@@ -75,7 +75,7 @@ async function reset(row: typeof rows.value[number]) {
 </script>
 <template>
   <section class="accounts">
-    <header><h1>{{ title }}</h1><button class="pill" @click="emit('close')">{{ admin && !demo ? 'Back' : 'Back to tree' }}</button></header>
+    <header><h1>{{ title }}</h1><button v-if="admin && !profile" class="pill accent" @click="emit('hq')">Gene HQ</button><button class="pill" @click="emit('close')">{{ admin && !demo ? 'Back' : 'Back to tree' }}</button></header>
     <template v-if="demo">
       <p>Preview only · No real accounts or emails</p>
       <button class="pill" @click="admin = !admin">Preview {{ admin ? 'Owner' : 'Admin' }}</button>
