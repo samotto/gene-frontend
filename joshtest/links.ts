@@ -46,5 +46,9 @@ export function answerLink(token: string, text: string, photo?: File) {
 export const whoseLink = async (token: string) => (await http.post<{ name: string }>('/links/open', { token }, open)).data.name
 /** Swaps the link for a key that keeps this one device signed in until someone turns it off. */
 export const claimLink = async (token: string) => (await http.post<{ key: string, person_id: string }>('/links/claim', { token }, open)).data
+/** Makes an account in the family the link came from, as the person it is for. It can't sign in until its email is confirmed. */
+export const joinFamily = (account: { token: string, name: string, email: string, password: string }) => http.post('/links/join', account, open)
+/** For an account still waiting on its email, this sends the confirmation again. */
+export const askAgain = (email: string) => http.post('/auth/forgot-password', { email }, open)
 /** The token goes after the #, which browsers don't send to the server. */
-export const linkUrl = (scope: Scope, token: string) => new URL((testFamily ? import.meta.env.BASE_URL : '/') + (scope === 'answer' ? 'answer/' : scope === 'simple' ? 'hello/' : '') + (testFamily ? '?test' : '') + (scope === 'full' ? '#account=' : scope === 'simple' ? '#join=' : '#') + token, location.href).href
+export const linkUrl = (scope: Scope, token: string) => new URL((testFamily ? scope === 'full' ? location.pathname : import.meta.env.BASE_URL : '/') + (scope === 'answer' ? 'answer/' : scope === 'simple' ? 'hello/' : '') + (testFamily ? '?test' : '') + (scope === 'full' ? '#account=' : scope === 'simple' ? '#join=' : '#') + token, location.href).href

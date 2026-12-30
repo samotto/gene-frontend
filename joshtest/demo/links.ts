@@ -40,6 +40,10 @@ export async function links(key: string, method: string, path: string, data: unk
     if (path === '/links/open') return [{ name: shortName(person) }, 200]
     if (path === '/links/claim') { link.status = 'joined'; link.key = crypto.randomUUID(); save(); return [{ key: link.key, person_id: person.id }, 200] }
   }
+  if (link && person && link.scope === 'full') {
+    if (path === '/links/open') return [{ name: shortName(person) }, 200]
+    if (path === '/links/join') { link.status = 'joined'; save(); return [{ message: 'Verify your email to finish joining' }, 201] }
+  }
   if (!link || !person || link.scope !== 'answer') return [{ detail: 'This link isn’t open' }, 404]
   if (path === '/links/open') return [{ question: link.question ?? '', title: link.title ?? '', asked_by: link.asked_by.split(' ')[0] }, 200]
   if (path === '/links/decline') { link.status = 'declined'; save(); return [null, 204] }
