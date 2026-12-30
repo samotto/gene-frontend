@@ -56,6 +56,8 @@ export const tap = (page: Page, words: string | RegExp) => page.locator('button:
 export async function invite(page: Page, name: string) {
   await openPerson(page, name)
   await bar(page, 'Invite').click()
+  // An Owner chooses between the two kinds of invite first.
+  await page.locator('.as-kinds button', { hasText: 'Simplified access' }).click()
   await page.locator('.as button[type=submit]').click()
   await expect(page.getByRole('heading', { name: 'Test link ready' })).toBeVisible()
   return (await page.locator('.as a.pill').getAttribute('href'))!
