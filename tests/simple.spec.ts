@@ -2,7 +2,7 @@ import { bar, expect, join, openPerson, person, SIMPLE, tap, test } from './gene
 
 test('an invite link opens the simple page as that person, and the device stays joined', async ({ page }) => {
   const simple = await join(page, 'Peter Lindqvist')
-  for (const tile of ['Tell a story', 'Add a picture', 'Add a person', 'See faces', 'Family tree', 'Read a story'])
+  for (const tile of ['Tell a story', 'Add a picture', 'Add a person', 'Birthdays', 'Family tree', 'Read a story'])
     await expect(simple.locator('.home button', { hasText: tile })).toBeVisible()
   // The link is gone from the address, so it can't be read off the screen or shared by mistake.
   expect(simple.url()).not.toContain('join=')

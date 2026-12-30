@@ -219,3 +219,5 @@ a.b{color:inherit;text-decoration:none}a.b.blue{color:#fff}
 .say:empty{display:none}
 .or.pair{flex-direction:row;flex-wrap:nowrap}.or.pair .b{flex:1 1 0;min-width:0}
 .or.pair .b{white-space:nowrap}
+.days .today{background:var(--blue);color:#fff}.days .today small{color:#fff}
+.see.days .ppl{margin-top:18px}
