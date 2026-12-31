@@ -165,7 +165,7 @@ const attached = computed(() => new Map(timeline.value.map(m => [m.key, {
     ...relatedFiles.value.filter(f => m.links.includes(f.key)).flatMap(f => { const item = theirFiles[f.owner]?.find(x => x.id === f.id); return item ? [{ item, owner: f.owner, theirs: true }] : [] }),
   ],
 }])))
-const attachOptions = (m: Moment): [string, string][] => [['', 'Choose a story or file'],
+const attachOptions = (m: Moment): [string, string][] => [['', 'Choose a story or attachment'],
   ...told.value.filter(t => !m.links.includes(storyEvent(t))).map(t => ['s:' + t.story.id, heading(t.story)] as [string, string]),
   ...ownFiles.value.filter(f => !m.links.includes(fileLinks.value[f.id])).map(f => ['f:' + f.id, f.filename] as [string, string])]
 /** Attaches while editing. An empty `key` takes it off the timeline. */
@@ -482,6 +482,26 @@ async function save() {
 }
 // Profile photo: a small copy goes into the person's files, and the record points at it.
 const files = ref<InstanceType<typeof Files>>()
+const storyPhotos = computed(() => person.value ? storiesOn(person.value).flatMap(s => s.photos ?? []) : [])
+async function removedAttachment(id: string) {
+  const p = person.value
+  if (!p) return
+  delete draftFiles.value[id]
+  delete thumbs[id]
+  theirs.value = theirs.value.filter(item => item.id !== id)
+  const links = fileEvents(p)
+  const marks = { ...p.files_added as Record<string, unknown> }
+  const needsSave = p.photo_id === id || id in links || id in marks
+  delete links[id]
+  delete marks[id]
+  const cleaned = await attempt(async () => {
+    if (needsSave) await data.savePerson({ ...p, photo_id: p.photo_id === id ? undefined : p.photo_id, file_events: links, files_added: marks })
+    for (const story of storiesOn(p)) {
+      if (story.photos?.includes(id)) await data.saveStory(p.id, story.id, { ...story, photos: story.photos.filter(photo => photo !== id) })
+    }
+  })
+  if (!cleaned) problem.value = 'The attachment was deleted, but its references could not be updated. Reload and check the person’s details.'
+}
 const photoPicker = ref<HTMLInputElement>()
 async function setPhoto(id: string) {
   const p = person.value
@@ -713,7 +733,7 @@ watch(relatedFiles, list => {
             </section>
 
             <div class="pf-side">
-              <Files v-if="person" ref="files" data-glide="files" data-glide-width :key="person.id" :person-id="person.id" :can-edit="canEdit" :photo-id="person.photo_id ? String(person.photo_id) : ''" :moments="moments" :links="fileLinks" @photo="setPhoto" @link="linkFile" />
+              <Files v-if="person" ref="files" data-glide="files" data-glide-width :key="person.id" :person-id="person.id" :can-edit="canEdit" :editing="editing" :story-photos="storyPhotos" :photo-id="person.photo_id ? String(person.photo_id) : ''" :moments="moments" :links="fileLinks" @photo="setPhoto" @link="linkFile" @removed="removedAttachment" />
               <div v-if="editing && person" class="pf-delete" data-glide="delete">
                 <button type="button" class="pill danger" :class="{ sure }" :disabled="saving" @click="sure ? remove() : (sure = true)"><i class="mdi mdi-trash-can-outline" /> {{ sure ? 'Yes, delete ' + name(person) + (lost ? ` and ${lost === 1 ? 'a story' : lost + ' stories'}` : '') : 'Delete person' }}</button>
               </div>

@@ -7,10 +7,10 @@ import { storage } from './mode'
 import { noteFiles } from './added'
 import { hideNote, showNote } from './hover'
 
-const props = defineProps<{ personId: string, canEdit: boolean, photoId?: string,
+const props = defineProps<{ personId: string, canEdit: boolean, editing?: boolean, photoId?: string, storyPhotos?: string[],
   /** Timeline events a file can go with, and which one each file goes with now. */
   moments?: [key: string, label: string][], links?: Record<string, string> }>()
-const emit = defineEmits<{ photo: [id: string], link: [id: string, moment: string] }>()
+const emit = defineEmits<{ photo: [id: string], link: [id: string, moment: string], removed: [id: string] }>()
 
 const items = ref<FileItem[]>([])
 const loading = ref(true)
@@ -24,7 +24,7 @@ async function load() {
   try {
     const list = await listFiles(id)
     if (id === props.personId) items.value = list
-  } catch { if (id === props.personId) problem.value = 'Couldn’t load files.' } finally { if (id === props.personId) loading.value = false }
+  } catch { if (id === props.personId) problem.value = 'Couldn’t load attachments.' } finally { if (id === props.personId) loading.value = false }
 }
 onMounted(load)
 
@@ -87,7 +87,6 @@ const current = computed(() => sorted.value.find(f => f.id === openId.value))
 const big = ref('')
 const meta = reactive({ date: '', comment: '' })
 const busy = ref(false)
-const sure = ref(false)
 let dropping = false
 const note = ref('')
 watch(current, async (item, before) => {
@@ -100,7 +99,6 @@ watch(current, async (item, before) => {
       .catch(err => { problem.value = `Couldn’t save the note on ${before.filename}. ` + failure(err, '') })
   }
   big.value = note.value = ''
-  sure.value = false
   if (!item) return
   meta.date = item.date ?? ''
   meta.comment = item.comment
@@ -139,18 +137,19 @@ async function saveMeta() {
     items.value = items.value.map(f => f.id === item.id ? next : f)
   } catch (err) { note.value = failure(err, 'Couldn’t save.') } finally { busy.value = false }
 }
-async function remove() {
-  const item = current.value
-  if (!item) return
-  if (!sure.value) return void (sure.value = true)
+async function remove(item: FileItem) {
+  if (!props.canEdit || busy.value) return
+  const warning = props.storyPhotos?.includes(item.id) ? '\nThis photo will also disappear from stories that use it.' : ''
+  if (!window.confirm(`Permanently delete “${item.filename}” from the server? This cannot be undone.${warning}`)) return
+  problem.value = note.value = ''
   busy.value = dropping = true
   try {
     await deleteFile(props.personId, item.id)
-    if (item.id === props.photoId) emit('photo', '')
-    const list = sorted.value, i = list.indexOf(item)
-    openId.value = list[i + 1]?.id ?? list[i - 1]?.id ?? ''
+    if (openId.value === item.id) openId.value = ''
+    delete thumbs[item.id]
     items.value = items.value.filter(f => f.id !== item.id)
-  } catch (err) { note.value = failure(err, 'Couldn’t delete.') } finally { busy.value = false; setTimeout(() => { dropping = false }) }
+    emit('removed', item.id)
+  } catch (err) { problem.value = note.value = failure(err, 'Couldn’t delete the attachment.') } finally { busy.value = false; setTimeout(() => { dropping = false }) }
 }
 // A big picture is copied down to a small one first, so cards across the tree stay quick.
 async function useAsPhoto() {
@@ -169,15 +168,15 @@ defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => {
 <template>
   <section class="files" :class="{ over }" @dragover.prevent="over = canEdit" @dragleave="over = false" @drop.prevent="drop">
     <header class="files-bar">
-      <h3>Files <span v-if="items.length">{{ items.length }}</span></h3>
+      <h3>Attachments <span v-if="items.length">{{ items.length }}</span></h3>
       <template v-if="items.length">
-        <select v-if="items.length > 1" v-model="sort" aria-label="Sort files"><option value="new">Newest added</option><option value="name">Name</option><option value="date">Date</option></select>
-        <div class="files-view" role="group" aria-label="File layout">
+        <select v-if="items.length > 1" v-model="sort" aria-label="Sort attachments"><option value="new">Newest added</option><option value="name">Name</option><option value="date">Date</option></select>
+        <div class="files-view" role="group" aria-label="Attachment layout">
           <button type="button" :aria-pressed="view === 'grid'" aria-label="Grid" title="Grid" @click="view = 'grid'"><i class="mdi mdi-view-grid-outline" /></button>
           <button type="button" :aria-pressed="view === 'list'" aria-label="List" title="List" @click="view = 'list'"><i class="mdi mdi-format-list-bulleted" /></button>
         </div>
       </template>
-      <button v-if="canEdit" type="button" class="pill files-add" @click="picker?.click()"><i class="mdi mdi-plus" /> Add files</button>
+      <button v-if="canEdit" type="button" class="pill files-add" @click="picker?.click()"><i class="mdi mdi-plus" /> Add attachments</button>
       <input ref="picker" class="files-input" type="file" multiple :accept="ACCEPT" @change="add(picker?.files)" />
     </header>
     <p v-if="problem" role="alert">{{ problem }}</p>
@@ -193,7 +192,7 @@ defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => {
     <button v-else-if="!items.length && canEdit" type="button" class="files-drop" @click="picker?.click()">
       <i class="mdi mdi-tray-arrow-up" /><span>Drop photos or PDFs here, or click to choose</span>
     </button>
-    <p v-else-if="!items.length" class="files-empty">No files yet.</p>
+    <p v-else-if="!items.length" class="files-empty">No attachments yet.</p>
 
     <div v-for="shelf in shelves" :key="shelf.key" class="shelf">
       <button type="button" class="shelf-head" :aria-expanded="!shut[shelf.key]" @click="shut[shelf.key] = !shut[shelf.key]">
@@ -201,7 +200,9 @@ defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => {
         {{ shelf.title }} <small>{{ shelf.files.length }}</small>
       </button>
       <ul v-if="!shut[shelf.key]" class="file-list" :class="view">
-        <li v-for="item in shelf.files" :key="item.id">
+        <li v-for="item in shelf.files" :key="item.id" :class="{ 'can-remove': editing && canEdit }">
+          <button v-if="editing && canEdit" type="button" class="circle attachment-delete" :disabled="busy"
+            :aria-label="'Delete attachment ' + item.filename" title="Delete attachment" @click="remove(item)"><i class="mdi mdi-trash-can-outline" /></button>
           <button type="button" class="file" :title="noteOn(item) ? undefined : item.filename" @click="openId = item.id"
             @pointerenter="showNote($event, () => noteOn(item))" @pointerleave="hideNote" @pointerdown="hideNote">
             <span class="thumb" :ref="isImage(item) ? watchThumb : undefined" :data-id="item.id">
@@ -246,7 +247,7 @@ defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => {
             <template v-if="canEdit">
               <button v-if="isImage(current) && current.id !== photoId" type="button" class="pill" :disabled="busy || !big" @click="useAsPhoto"><i class="mdi mdi-account-circle-outline" /> Use as profile photo</button>
               <span v-else-if="current.id === photoId" class="viewer-is"><i class="mdi mdi-check" /> Profile photo</span>
-              <button type="button" class="pill danger" :class="{ sure }" :disabled="busy" @click="remove"><i class="mdi mdi-delete-outline" /> {{ sure ? 'Delete for good?' : 'Delete' }}</button>
+              <button type="button" class="pill danger" :disabled="busy" @click="remove(current)"><i class="mdi mdi-delete-outline" /> Delete attachment</button>
             </template>
           </div>
         </aside>

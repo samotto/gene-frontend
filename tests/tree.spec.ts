@@ -1,5 +1,29 @@
 import { bar, expect, family, openPerson, openTree, person, test } from './gene'
 
+test('attachments require confirmation before permanent deletion', async ({ page }) => {
+  await openPerson(page, 'Dorothy Ashgrove')
+  await expect(page.getByRole('heading', { name: /Attachments/ })).toBeVisible()
+  await expect(page.locator('.attachment-delete')).toHaveCount(0)
+  await bar(page, 'Edit').click()
+  await page.locator('.files input[type=file]').setInputFiles({ name: 'record.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\nexample') })
+  const remove = page.getByRole('button', { name: 'Delete attachment record.pdf' })
+  await expect(remove).toBeVisible()
+  const confirmDelete = async (accept: boolean) => {
+    const prompt = page.waitForEvent('dialog').then(async dialog => {
+      expect(dialog.message()).toContain('Permanently delete “record.pdf” from the server')
+      await (accept ? dialog.accept() : dialog.dismiss())
+    })
+    await Promise.all([prompt, remove.click()])
+  }
+  await confirmDelete(false)
+  await expect(remove).toBeVisible()
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  await confirmDelete(true)
+  await expect(remove).toHaveCount(0)
+  await openPerson(page, 'Dorothy Ashgrove')
+  await expect(page.locator('.file-name', { hasText: 'record.pdf' })).toHaveCount(0)
+})
+
 test('the tree draws the made-up family', async ({ page }) => {
   await openTree(page)
   await expect(page.getByRole('heading', { name: 'Family tree' })).toBeAttached()
