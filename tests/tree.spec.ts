@@ -1,5 +1,18 @@
 import { bar, expect, family, openPerson, openTree, person, test } from './gene'
 
+test('person deletion opens a separate modal and defaults to cancel', async ({ page }) => {
+  await openPerson(page, 'Dorothy Ashgrove')
+  await bar(page, 'Edit').click()
+  const trigger = page.getByRole('button', { name: 'Delete person' })
+  await trigger.click()
+  const modal = page.locator('dialog[open]')
+  await expect(modal).toBeVisible()
+  await expect(modal.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(modal).toHaveCount(0)
+  await expect(trigger).toBeVisible()
+})
+
 test('a parent’s timeline shows their child’s birth once', async ({ page }) => {
   await openPerson(page, 'Peter Lindqvist')
   const birth = page.locator('.pf-timeline .moment', { hasText: 'Birth of Amara Lindqvist' })

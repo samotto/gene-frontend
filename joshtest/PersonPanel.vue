@@ -224,7 +224,7 @@ watch(() => props.id, () => { tab.value = 'Details'; leaving.value = ''; invitin
 const editing = ref(false)
 const saving = ref(false)
 const problem = ref('')
-const sure = ref(false)
+const deleteDialog = ref<HTMLDialogElement>()
 const form = reactive({ first_name: '', middle_name: '', last_name: '', maiden_name: '', nickname: '', dob: '', dod: '', pic: '' })
 const fields = Object.keys(form) as (keyof typeof form)[]
 const page = ref<HTMLElement>()
@@ -364,7 +364,7 @@ function begin() {
   before.value = snapshot()
   problem.value = ''
   leaving.value = ''
-  sure.value = false
+  deleteDialog.value?.close()
   tab.value = 'Details'
   editing.value = true
   arrived.value = false
@@ -409,6 +409,10 @@ function discard() {
 }
 /** Escape steps back one thing at a time: a question, a menu, editing, then the folder. */
 function escape() {
+  if (deleteDialog.value?.open) {
+    if (!saving.value) deleteDialog.value.close()
+    return
+  }
   if (leaving.value) leaving.value = ''
   else if (inviting.value) { if (!inviteView.value?.escape()) inviting.value = '' }
   else if (tab.value === 'Stories' && stories.value?.escape()) return
@@ -567,6 +571,8 @@ async function pickPhoto() {
 /** Stories about nobody else go with them. The rest are kept by someone who's in them. */
 const lost = computed(() => person.value ? storiesOn(person.value).filter(s => !heir(s, person.value!.id, data.persons)).length : 0)
 async function remove() {
+  if (saving.value || !deleteDialog.value?.open) return
+  deleteDialog.value.close()
   const p = person.value
   const confirmed = lost.value
   if (p && await attempt(async () => {
@@ -753,7 +759,16 @@ watch(relatedFiles, list => {
             <div class="pf-side">
               <Files v-if="person" ref="files" data-glide="files" data-glide-width :key="person.id" :person-id="person.id" :can-edit="canEdit" :editing="editing" :story-photos="storyPhotos" :photo-id="person.photo_id ? String(person.photo_id) : ''" :moments="moments" :links="fileLinks" @photo="setPhoto" @link="linkFile" @removed="removedAttachment" />
               <div v-if="editing && person" class="pf-delete" data-glide="delete">
-                <button type="button" class="pill danger" :class="{ sure }" :disabled="saving" @click="sure ? remove() : (sure = true)"><i class="mdi mdi-trash-can-outline" /> {{ sure ? 'Yes, delete ' + name(person) + (lost ? ` and ${lost === 1 ? 'a story' : lost + ' stories'}` : '') : 'Delete person' }}</button>
+                <button type="button" class="pill danger" :disabled="saving" @click="deleteDialog?.showModal()"><i class="mdi mdi-trash-can-outline" /> Delete person</button>
+                <dialog ref="deleteDialog" class="person-delete-dialog" aria-labelledby="delete-heading" @keydown.esc.stop>
+                  <h2 id="delete-heading">Delete {{ name(person) }}?</h2>
+                  <p>This permanently deletes this person and their attachments. It cannot be undone.</p>
+                  <p v-if="lost">{{ lost }} {{ lost === 1 ? 'story will' : 'stories will' }} also be permanently deleted.</p>
+                  <div>
+                    <button type="button" class="pill dark" autofocus @click="deleteDialog?.close()">Cancel</button>
+                    <button type="button" class="pill danger sure" @click="remove">Delete permanently</button>
+                  </div>
+                </dialog>
               </div>
             </div>
           </div>
