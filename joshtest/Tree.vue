@@ -197,15 +197,45 @@ watch(() => props.focus.id, () => {
   cancelAnimationFrame(frame)
   clearTimeout(settle)
   zooming.value = false
-  hot.value = null
+  // The cards now slide to new places under the mouse. Lighting each one that passes would make the tree flash, so
+  // wait until they have arrived and then light whoever the mouse is resting on.
+  clearTimeout(pointing)
+  hot.value = wish = null
+  quiet = true
+  pointing = window.setTimeout(() => {
+    quiet = false
+    wish = viewport.value?.querySelector<HTMLElement>('.folder:hover')?.dataset.id ?? null
+    hot.value = wish
+  }, 450)
   aim = pinned = hold = null
   drag = null
 }, { flush: 'sync' })
-onUnmounted(() => { cancelAnimationFrame(frame); clearTimeout(settle) })
-const point = (folder: Folder | null, event: PointerEvent) => { if (event.pointerType === 'mouse') hot.value = folder?.person.id ?? null }
-const lit = (a: Folder, b: Folder) => a.person.id === hot.value || b.person.id === hot.value
-// Lit lines are drawn last so they sit on top of the faded ones.
-const drawn = computed(() => hot.value ? [...tree.value.edges].sort((a, b) => +lit(a.from, a.to) - +lit(b.from, b.to)) : tree.value.edges)
+onUnmounted(() => { cancelAnimationFrame(frame); clearTimeout(settle); clearTimeout(pointing) })
+// A fast mouse crosses many cards and the gaps between them. Following every one of those would fade the whole tree
+// in and out many times a second, which the browser cannot keep up with. So the light stays on while the mouse
+// crosses a gap, and it moves to another card only once the mouse has been on it for a moment.
+let wish: string | null = null, pointing = 0, quiet = false
+function point(folder: Folder | null, event: PointerEvent) {
+  if (event.pointerType !== 'mouse') return
+  wish = folder?.person.id ?? null
+  if (quiet) return
+  clearTimeout(pointing)
+  if (wish === hot.value) return
+  if (wish && !hot.value) hot.value = wish
+  else pointing = window.setTimeout(() => { hot.value = wish }, wish ? 50 : 160)
+}
+// Nobody is lit while a line is being dragged out of a card. Whoever a lit line reaches is lit as well (an adoptive
+// parent, say), or the line would cross their faded card.
+const spot = computed(() => {
+  if (wire.value || !near.value) return null
+  const ids = new Set(near.value)
+  for (const { from, to } of tree.value.edges) if (from.person.id === hot.value || to.person.id === hot.value) ids.add(from.person.id).add(to.person.id)
+  return ids
+})
+const lit = (a: Folder, b: Folder) => !!spot.value && (a.person.id === hot.value || b.person.id === hot.value)
+// Everyone else is faded by one sheet laid over the whole tree (`.veil`), with the lit cards and a second copy of
+// their lines above it. Fading a hundred cards and two hundred lines one by one made a large tree stutter.
+const top = computed(() => spot.value ? tree.value.edges.filter(e => lit(e.from, e.to)) : [])
 const apart = (from: Folder, to: Folder) => to.x - from.x >= 1.4
 // In edit mode a relationship can be clicked to change or remove it.
 const over = ref('')
@@ -385,12 +415,12 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
           <i v-if="level < 0" class="mdi mdi-menu-up" />{{ String(Math.abs(level) + 1).padStart(2, '0') }}<i v-if="level > 0" class="mdi mdi-menu-down" />
         </div>
       </div>
-      <div ref="board" class="board" :class="{ linking: wire, editing, zooming, spot: near && !wire }" :style="{ width: 2 * half + 'px', height: boardH + 'px', transform: 'translate(' + padX + 'px,' + padY + 'px) scale(' + scale + ')' }">
+      <div ref="board" class="board" :class="{ linking: wire, editing, zooming }" :style="{ width: 2 * half + 'px', height: boardH + 'px', transform: 'translate(' + padX + 'px,' + padY + 'px) scale(' + scale + ')' }">
         <div v-for="level in tree.levels.slice(1)" :key="level" class="gen-line" :style="{ top: posY(level) - row / 2 + 'px' }" />
         <svg class="wires" width="100%" height="100%" aria-hidden="true">
           <g :key="focus.id" class="paths">
-            <path v-for="{ from, to, marriage, lane, ended, adoptive } in drawn" :key="from.person.id + '/' + to.person.id"
-              :class="[{ marriage, ended, adoptive, lit: lit(from, to), over: over === from.person.id + '/' + to.person.id }, marriage && 't' + lane % 3]" :d="curve(from, to, marriage, lane)" />
+            <path v-for="{ from, to, marriage, lane, ended, adoptive } in tree.edges" :key="from.person.id + '/' + to.person.id"
+              :class="[{ marriage, ended, adoptive, over: over === from.person.id + '/' + to.person.id }, marriage && 't' + lane % 3]" :d="curve(from, to, marriage, lane)" />
           </g>
           <g v-if="editing && !wire">
             <path v-for="{ from, to, marriage, lane } in tree.edges" :key="from.person.id + '/' + to.person.id" class="hit" :d="curve(from, to, marriage, lane)"
@@ -399,6 +429,12 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
             </path>
           </g>
           <path v-if="rubber" class="rubber" :class="[wire!.kind, { blocked: wire!.reason }]" :d="rubber" />
+        </svg>
+        <svg class="wires above" width="100%" height="100%" aria-hidden="true">
+          <g class="paths top">
+            <path v-for="{ from, to, marriage, lane, ended, adoptive } in top" :key="from.person.id + '/' + to.person.id"
+              :class="[{ marriage, ended, adoptive }, marriage && 't' + lane % 3, 'lit']" :d="curve(from, to, marriage, lane)" />
+          </g>
         </svg>
         <template v-for="{from, to, marriage, ended, year, endYear, lane} in tree.edges" :key="from.person.id + '/' + to.person.id">
           <template v-if="marriage && apart(from, to)">
@@ -423,7 +459,7 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
             :data-id="folder.person.id"
             @pointerenter="point(folder, $event)" @pointerleave="point(null, $event)"
             :class="[{ focus: isFocus(folder), connected: tree.parents.has(folder.person.id), source: wire?.from === folder,
-              lit: near?.has(folder.person.id), hot: hot === folder.person.id,
+              lit: spot?.has(folder.person.id), hot: !!spot && hot === folder.person.id,
               gone: asOf != null && folder.person.dod,
               aim: wire?.target === folder && !wire.reason, refuse: wire?.target === folder && wire.reason },
               wire?.target === folder && !wire.from ? 'zone-' + wire.kind : '']"
@@ -451,6 +487,7 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
             </template>
           </article>
         </TransitionGroup>
+        <div class="veil" :class="{ on: spot }" />
         <div v-if="ghost" class="ghost" :style="ghost"><i class="mdi mdi-account-plus-outline" /> New person</div>
         <div v-if="wire" class="link-hint" :class="{ blocked: wire.reason }" :style="{ left: wire.x + 'px', top: wire.y + 'px' }">{{ hint }}</div>
       </div>

@@ -347,17 +347,21 @@ input[aria-invalid=true] { border-color: #a52d23 !important; }
 .when.on .clock:hover { color: var(--ink); }
 .when input[type=range] { width: min(300px, 26vw); accent-color: var(--sky); cursor: pointer; }
 .when output { min-width: 40px; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
-/* Spotlight: the person under the pointer and their immediate family. */
-.folder { transition: filter .25s, opacity .18s; }
-.paths path, .union { transition: opacity .18s; }
-.board.spot .folder:not(.lit) { opacity: .22; }
-.board.spot .folder.lit { z-index: 3; filter: drop-shadow(0 3px 2px #24262414) drop-shadow(0 10px 22px #24262426); }
-.board.spot .folder.hot { z-index: 4; }
-.board.spot .folder.hot:not(.focus) .cover { outline: 2.5px solid var(--blue); outline-offset: 2px; }
-.board.spot .paths path:not(.lit), .board.spot .union:not(.lit), .board.spot .union-note:not(.lit), .board.spot .wed-note:not(.lit) { opacity: .1; }
-.board.spot .paths path.lit { stroke-width: 2.6; }
-.board.spot .paths path.lit:not(.marriage) { stroke: #39424e; }
-.board.spot .wed-note.lit { z-index: 5; }
+/* Spotlight: the person under the pointer and their immediate family. One sheet over the tree fades everyone else,
+   and the lit cards, hearts and lines sit above it. Only the sheet animates, however large the family is. */
+.veil { position: absolute; inset: -30000px; z-index: 2; background: var(--paper); opacity: 0; pointer-events: none; transition: opacity .18s; }
+.veil.on { opacity: .78; }
+.folder { transition: filter .25s; }
+.board .folder.lit { z-index: 3; filter: drop-shadow(0 3px 2px #24262414) drop-shadow(0 10px 22px #24262426); }
+.board .folder.hot { z-index: 4; }
+.board .folder.hot:not(.focus) .cover { outline: 2.5px solid var(--blue); outline-offset: 2px; }
+.wires.above, .union.lit, .union-note.lit { z-index: 3; }
+.paths path.lit { stroke-width: 2.6; }
+.paths path.lit:not(.marriage) { stroke: #39424e; }
+.paths.top { animation: none; }
+.paths.top path { animation: lit-in .18s; }
+@keyframes lit-in { from { opacity: 0; } }
+.wed-note.lit { z-index: 5; }
 .test-chip { margin-left: 4px; padding: 3px 9px; border-radius: 50px; background: var(--ink); color: white; font-size: 11.5px; font-weight: 600; letter-spacing: 0; white-space: nowrap; }
 .sheet a.pill { text-decoration: none; color: var(--ink); background: var(--paper); align-self: flex-start; }
 .sheet .pill { align-self: flex-start; }
