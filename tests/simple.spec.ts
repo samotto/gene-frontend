@@ -63,7 +63,7 @@ test('a story told on the simple page shows up on that person in the tree', asyn
 
   await page.reload()
   await openPerson(page, 'Grace Okonkwo')
-  await page.locator('.pf-tabs button', { hasText: 'Stories' }).click()
+  await page.locator('.person-switch button', { hasText: 'Stories' }).click()
   await expect(page.locator('.st-cover', { hasText: 'Told by Peter Lindqvist' })).toBeVisible()
 })
 
