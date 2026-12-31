@@ -116,7 +116,7 @@ const place = (e: Event) => placeLabel(data.locations.find(l => l.id === e.locId
 const mine = computed(() => data.events.filter(e => e.pId === props.id || e.oId === props.id))
 /** An event being edited. `at` is its recorded date; `when` and `place` are the words typed; `spot` holds its row still while it is open. */
 interface Draft { id: string, base: string, at: string, spot: string, e: Event, when: string, place: string }
-interface Moment { key: string, links: string[], date: string, sort: string, icon: string, emoji: string, title: string, where: string, note: string, draft?: Draft }
+interface Moment { key: string, links: string[], date: string, sort: string, icon: string, emoji: string, title: string, where: string, note: string, draft?: Draft, childBirth?: boolean }
 // A birth or death event also answers to the name its plain date had before the event was added.
 const linkKeys = (e: Event) => [e.id, ...(e.type === 'Birth' && e.pId ? [bornKey(e.pId)] : []), ...(e.type === 'Death' && e.pId ? [diedKey(e.pId)] : [])]
 const timeline = computed<Moment[]>(() => {
@@ -130,6 +130,24 @@ const timeline = computed<Moment[]>(() => {
   const [dob, dod] = editing.value ? [stored(form.dob, p.dob), stored(form.dod, p.dod)] : [p.dob, p.dod]
   if (dob && !has('Birth')) items.push({ key: 'born', links: [bornKey(p.id)], date: dob, sort: dob, icon: iconOf({ id: '', type: 'Birth' }), emoji: '', title: 'Born', where: '', note: '' })
   if (dod && !has('Death')) items.push({ key: 'died', links: [diedKey(p.id)], date: dod, sort: dod, icon: iconOf({ id: '', type: 'Death' }), emoji: '', title: 'Died', where: '', note: '' })
+  // A child's birth belongs to the child. Show it on the parent's timeline without creating a second event.
+  const events = editing.value ? drafts.value.map(d => d.e) : mine.value
+  for (const child of data.persons) {
+    const { dadId, momId } = slotsOf(child)
+    if (dadId !== p.id && momId !== p.id) continue
+    const title = 'Birth of ' + name(child)
+    const recorded = events.find(e => e.type === 'Birth' && e.pId === child.id)
+    if (recorded) {
+      const row = items.find(item => item.key === recorded.id)
+      if (row) row.title = title
+      continue
+    }
+    const birth = data.events.find(e => e.type === 'Birth' && e.pId === child.id)
+    const date = child.dob || birth?.date || ''
+    if (!date && !birth) continue
+    items.push({ key: 'child-birth:' + child.id, links: [], date, sort: date, title, childBirth: true,
+      icon: iconOf({ id: '', type: 'Birth' }), emoji: '', where: birth ? place(birth) : '', note: '' })
+  }
   return items.sort((a, b) => (a.sort || '9999').localeCompare(b.sort || '9999'))
 })
 
@@ -704,7 +722,7 @@ watch(relatedFiles, list => {
                     <div><i class="mdi mdi-map-marker-outline" aria-hidden="true" /><PlaceField v-model="item.draft.place" :places="data.locations" /></div>
                     <div class="why"><i class="mdi mdi-text" aria-hidden="true" /><Inline v-model="item.draft.e.note!" name="event-note" multiline placeholder="add a note" label="Note" /></div>
                   </div>
-                  <component v-else :is="editing ? 'button' : 'div'" :type="editing ? 'button' : undefined" class="moment" @click="editing && openMoment(item.key, partOf($event))">
+                  <component v-else :is="editing && !item.childBirth ? 'button' : 'div'" :type="editing && !item.childBirth ? 'button' : undefined" class="moment" @click="editing && !item.childBirth && openMoment(item.key, partOf($event))">
                     <time data-part="date">{{ year(item.date) || '—' }}</time>
                     <i v-if="item.emoji" class="emoji" aria-hidden="true">{{ item.emoji }}</i><i v-else class="mdi" :class="item.icon" aria-hidden="true" />
                     <span><strong>{{ item.title }}</strong>

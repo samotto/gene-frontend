@@ -1,5 +1,15 @@
 import { bar, expect, family, openPerson, openTree, person, test } from './gene'
 
+test('a parent’s timeline shows their child’s birth once', async ({ page }) => {
+  await openPerson(page, 'Peter Lindqvist')
+  const birth = page.locator('.pf-timeline .moment', { hasText: 'Birth of Amara Lindqvist' })
+  await expect(birth).toHaveCount(1)
+  await expect(birth).toContainText('19 Jul 1975')
+  await bar(page, 'Edit').click()
+  await expect(birth).toHaveCount(1)
+  await expect(birth).not.toHaveRole('button')
+})
+
 test('attachments require confirmation before permanent deletion', async ({ page }) => {
   await openPerson(page, 'Dorothy Ashgrove')
   await expect(page.getByRole('heading', { name: /Attachments/ })).toBeVisible()
