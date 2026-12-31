@@ -409,6 +409,7 @@ function escape() {
   if (leaving.value) leaving.value = ''
   else if (inviting.value) { if (!inviteView.value?.escape()) inviting.value = '' }
   else if (tab.value === 'Stories' && stories.value?.escape()) return
+  else if (tab.value === 'Stories') tab.value = 'Details'
   else if (document.querySelector('.place-list')) (document.activeElement as HTMLElement | null)?.blur()
   else if (choosing.value) choosing.value = false
   else if (active.value) void closeMoment()

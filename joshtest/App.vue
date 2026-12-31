@@ -45,7 +45,7 @@ const accountDemo = computed(() => testFamily || !account.value?.site_roles)
 const tree = ref<InstanceType<typeof Tree>>()
 const zoom = ref(80)
 const focus = computed(() => data.persons.find(p => p.id === data.selectedPersonId))
-const panel = ref<'people' | 'account' | null>(null)
+const panel = ref<'people' | null>(null)
 const drawer = ref<{ id: string | null, editing: boolean } | null>(null)
 const folder = ref<InstanceType<typeof PersonPanel>>()
 const relink = ref<Relink>()
@@ -339,11 +339,6 @@ watch(() => data.selectedPersonId, id => {
           </button>
         </template>
         <nav v-if="state === 'ready' && account">
-          <template v-if="focus && !managing && !demoStart">
-            <button class="pill focus-name" title="Choose a person" @click="browse()" aria-live="polite">
-              <b>{{ name(focus) }}</b><i class="mdi mdi-chevron-down" />
-            </button>
-          </template>
           <span class="spacer" />
           <div class="more" :class="{ open: menu }" @click="menu = false">
             <template v-if="focus && !managing && !demoStart">
@@ -373,11 +368,11 @@ watch(() => data.selectedPersonId, id => {
               </button>
             </template>
             <button v-if="canEdit && focus && !managing && !demoStart" class="pill accent" aria-label="Add person" title="Add a person" @click="addPerson()"><i class="mdi mdi-account-plus-outline" aria-hidden="true" /><span class="menu-only">Add person</span></button>
-            <button class="pill account" :aria-label="'Account: ' + account.name" :title="account.email" @click="panel = 'account'">
+            <button class="pill account" :aria-label="'Account: ' + account.name" :title="account.email" @click="managing = true; profileOnly = !['Owner', 'Admin'].includes(account.role); demoStart = false">
               <i v-if="testFamily" class="mdi mdi-test-tube" /><template v-else>{{ initials(account.name || account.email) }}</template><span class="menu-only">Account</span>
             </button>
           </div>
-          <button class="pill search" aria-label="Search people" title="Search people" @click="browse()">
+          <button v-if="!managing && !siteAdmin" class="pill search" aria-label="Search people" title="Search people" @click="browse()">
             <i class="mdi mdi-magnify" />
           </button>
           <button class="pill menu-toggle" :class="{ lit: menu }" aria-label="More" :aria-expanded="menu" @click="menu = !menu"><i class="mdi mdi-dots-horizontal" /></button>
@@ -385,7 +380,14 @@ watch(() => data.selectedPersonId, id => {
       </header>
       <div class="workspace" :inert="folderOpen || news">
         <Hq v-if="state === 'ready' && account && hq" :account="account" :demo="testFamily" @close="closeHq" />
-        <Accounts v-else-if="state === 'ready' && account && (managing || siteAdmin)" :account="account" :profile="profileOnly" :demo="!profileOnly && accountDemo" @close="managing = false; profileOnly = false" @start="demoStart = true; managing = false" @hq="hq = true" />
+        <Accounts v-else-if="state === 'ready' && account && (managing || siteAdmin)" :account="account" :profile="profileOnly" :demo="!profileOnly && accountDemo" @close="managing = false; profileOnly = false" @start="demoStart = true; managing = false" @hq="hq = true">
+          <button v-if="canEdit && canText && focus" class="pill" @click="managing = false; browse('all')">Text someone</button>
+          <button v-if="testFamily" class="pill dark" @click="resetTest">Reset test family</button>
+          <template v-else>
+            <button class="pill dark" @click="signOut">Sign out</button>
+            <a class="pill" :href="otherTree">Open the test family</a>
+          </template>
+        </Accounts>
         <StartTree v-else-if="state === 'ready' && (demoStart || (!focus && account?.role === 'Owner'))" :demo="demoStart" @done="demoStart ? demoStart = false : load()" />
         <template v-else-if="state === 'ready' && focus">
           <h1 class="sr-only">Family tree</h1>
@@ -442,25 +444,6 @@ watch(() => data.selectedPersonId, id => {
             </button>
             <p v-if="!listed.length">No matching people.</p>
           </div>
-        </template>
-        <template v-else-if="panel === 'account' && account">
-          <button v-if="account.role === 'Owner' || account.role === 'Admin'" class="pill" @click="panel = null; profileOnly = false; managing = true; demoStart = false">{{ account.role === 'Admin' ? 'Administration' : 'Manage family users' }}</button>
-          <button v-if="canEdit && canText && focus && !managing && !demoStart" class="pill" @click="browse('all')">Text someone</button>
-          <template v-if="testFamily">
-            <h3>Test family</h3>
-            <p>Everyone here is made up. Changes are kept only in this browser and never reach a real family.</p>
-            <button class="pill" @click="panel = null; demoStart = true">Try Start Family Tree</button>
-            <button class="pill dark" @click="resetTest"><i class="mdi mdi-restore" /> Reset test family</button>
-          </template>
-          <template v-else>
-            <h3>{{ account.name }}</h3>
-            <button v-if="accountDemo && !testFamily" class="pill" @click="panel = null; demoStart = true">Try Start Family Tree</button>
-            <button class="pill" @click="panel = null; profileOnly = true; managing = true"><i class="mdi mdi-account-edit-outline" /> Profile and password</button>
-            <p>{{ account.email }} · {{ account.role }}</p>
-            <p v-if="message" role="alert">{{ message }}</p>
-            <button class="pill dark" @click="signOut"><i class="mdi mdi-logout" /> Sign out</button>
-            <a class="pill" :href="otherTree"><i class="mdi mdi-test-tube" /> Open the test family</a>
-          </template>
         </template>
       </section>
     </v-dialog>

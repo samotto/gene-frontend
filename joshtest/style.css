@@ -1592,6 +1592,14 @@ button.nw-add:hover { background: #d3dff8; }
 
 .profile-stories { margin-top:12px; color:#174dbb; font-weight:600; padding:6px 0; }
 .profile-stories:hover,.ev-story:hover { text-decoration:underline; }
+@keyframes profile-reveal {
+  from { opacity: .55; translate: 0 5px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pf-page > .pf-two, .profile-library > .st-shelf, .profile-library > .st-one,
+  .pf-page > .hero { animation: profile-reveal 180ms var(--ease); }
+}
 .pf .gallery .file-name,.pf .gallery .file small,.pf .gallery .badge,.pf .gallery .shelf:only-child .shelf-head { display:none; }
 .pf .gallery .shelf:only-child .file-list { margin-top:0; }
 .pf .gallery .file-list.grid { grid-template-columns:repeat(auto-fill,minmax(min(125px,100%),1fr)); }
