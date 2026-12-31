@@ -1,7 +1,7 @@
 import { expect, openTree, test } from './gene'
 import type { Page } from '@playwright/test'
 
-// Gene HQ is the administrators' list of tasks, features and questions. On the made-up family it is a preview
+// Gene HQ is the administrators' one list, where every item is tagged Task, Feature or Question. On the made-up family it is a preview
 // that lives in the browser, reached through the Admin preview of the accounts screen.
 async function openHq(page: Page) {
   await openTree(page)
@@ -10,16 +10,22 @@ async function openHq(page: Page) {
   await page.getByRole('button', { name: 'Manage family users' }).click()
   await page.getByRole('button', { name: 'Preview Admin' }).click()
   await page.getByRole('button', { name: 'Gene HQ' }).click()
-  await expect(page.getByRole('heading', { name: 'Tasks' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Gene HQ' })).toBeVisible()
 }
 const stored = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => k.endsWith(':hq'))!) || '[]') as Record<string, any>[])
-const add = async (page: Page, text: string) => { await page.getByLabel('What to add').last().fill(text); await page.locator('.hq-add button').click() }
-const row = (page: Page, text: string) => page.locator('.hq-row', { hasText: text })
+const add = async (page: Page, text: string, tag?: string) => {
+  if (tag) await page.getByLabel('Tag for the new item').selectOption({ label: tag })
+  await page.getByLabel('What to add').fill(text); await page.locator('.hq-add button').click()
+}
+const show = (page: Page, tag: string) => page.locator('.hq-filter.tags button', { hasText: tag }).click()
+// Found by its own words: a row also holds the names of the features it could belong to.
+const row = (page: Page, text: string) => page.locator('.hq-row', { has: page.locator('.hq-words', { hasText: text }) })
 
 test('HQ starts empty, and a task can be added, given to someone, changed, checked off and brought back', async ({ page }) => {
   await openHq(page)
-  await expect(page.locator('.hq-empty')).toHaveText('No tasks yet. Add the first one above.')
+  await expect(page.locator('.hq-empty')).toHaveText('Nothing here yet. Add the first thing above.')
   await add(page, 'Try an invite on a phone')
+  await expect(row(page, 'Try an invite').locator('.hq-tag')).toHaveText('Task')
   await row(page, 'Try an invite').locator('.hq-chip').first().click()
   await expect(row(page, 'Try an invite').locator('.hq-chip').first()).toHaveText('Amara')
   await row(page, 'Try an invite').locator('.hq-words').click()
@@ -35,13 +41,11 @@ test('HQ starts empty, and a task can be added, given to someone, changed, check
 test('a feature opens like a small project, and deleting it keeps what was inside', async ({ page }) => {
   await openHq(page)
   await add(page, 'Loose task')
-  await page.locator('.hq-tabs button', { hasText: 'Features' }).click()
-  await add(page, 'Answer a question tile')
+  await add(page, 'Answer a question tile', 'Feature')
   await row(page, 'Answer a question tile').locator('.hq-words').click()
   await expect(page.locator('.hq-prog')).toContainText('Nothing in it yet')
   await add(page, 'Design the tile')
-  await page.locator('.hq-add select').selectOption('question')
-  await add(page, 'Which question shows first?')
+  await add(page, 'Which question shows first?', 'Question')
   await row(page, 'Design the tile').getByRole('checkbox').click()
   await expect(page.locator('.hq-prog')).toContainText('1 of 2 done')
 
@@ -52,9 +56,8 @@ test('a feature opens like a small project, and deleting it keeps what was insid
   await expect(page.locator('.hq-prog')).toContainText('2 of 2 done')
 
   // A task made on its own can be put in the feature afterwards.
-  await page.locator('.hq-tabs button', { hasText: 'Tasks' }).click()
+  await page.locator('.hq-back').click()
   await row(page, 'Loose task').locator('select.hq-chip').selectOption({ label: 'Answer a question tile' })
-  await page.locator('.hq-tabs button', { hasText: 'Features' }).click()
   await expect(row(page, 'Answer a question tile').locator('.hq-count')).toHaveText('2 of 3 done')
 
   await row(page, 'Answer a question tile').locator('.hq-chip.quiet').click()
@@ -65,6 +68,30 @@ test('a feature opens like a small project, and deleting it keeps what was insid
   expect(left.every(i => i.feature_id === null)).toBe(true)
   await page.locator('.hq-toast button').click()
   await expect(row(page, 'Answer a question tile').locator('.hq-count')).toHaveText('2 of 3 done')
+})
+
+test('everything is in one list, and a tag shows only its own items', async ({ page }) => {
+  await openHq(page)
+  await add(page, 'Fix the invite text')
+  await add(page, 'Birthday reminders', 'Feature')
+  await add(page, 'Who gets reminders?', 'Question')
+  await expect(page.locator('.hq-sec .hq-row')).toHaveCount(3)
+  await expect(page.locator('.hq-filter.tags button').first()).toContainText('All 3')
+
+  await show(page, 'Features')
+  await expect(page.locator('.hq-sec .hq-row')).toHaveCount(1)
+  await expect(row(page, 'Birthday reminders')).toBeVisible()
+  // Tapping the tag on an item does the same as the buttons at the top.
+  await show(page, 'All')
+  await row(page, 'Who gets reminders?').locator('.hq-tag').click()
+  await expect(page.locator('.hq-sec .hq-row')).toHaveCount(1)
+  // What is added while one tag is showing gets that tag.
+  await add(page, 'Should it text or email?')
+  expect((await stored(page)).at(-1)).toMatchObject({ kind: 'question', text: 'Should it text or email?' })
+
+  await show(page, 'All')
+  await page.locator('.hq-sort').click()
+  await expect(page.locator('.hq-sec .hq-row .hq-tag')).toHaveText(['Task', 'Feature', 'Question', 'Question'])
 })
 
 test('an address ending in #hq opens HQ directly, and Back returns to the tree', async ({ page }) => {
