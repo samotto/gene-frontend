@@ -320,6 +320,10 @@ function curve(a: Folder, b: Folder, marriage: boolean, lane: number) {
   const radius = Math.min(20, Math.abs(tx - x) / 2, Math.abs(mid - y) - cardH.value / 2 - 2, Math.abs(ty - mid) - cardH.value / 2 - 2)
   const dx = Math.sign(tx - x) * radius
   if (!dx) return 'M' + x + ' ' + y + 'V' + ty
+  // A child almost straight below its parent: one soft S in place of two cramped corners. It ends
+  // where the other parent's full-size corner ends, so the two meet as a single line.
+  const bend = Math.sign(ty - y) * Math.min(20, Math.abs(mid - y) - cardH.value / 2 - 2, Math.abs(ty - mid) - cardH.value / 2 - 2)
+  if (!marriage && Math.abs(tx - x) < 60 && Math.abs(bend) >= 8) return `M${x} ${y} V${mid-bend} C${x} ${mid+bend/2} ${tx} ${mid-bend/2} ${tx} ${mid+bend} V${ty}`
   const dy = Math.sign(mid - y) * radius
   const end = Math.sign(ty - mid) * radius
   return `M${x} ${y} V${mid-dy} q0 ${dy} ${dx} ${dy} H${tx-dx} q${dx} 0 ${dx} ${end} V${ty}`
