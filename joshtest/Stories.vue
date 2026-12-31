@@ -224,7 +224,10 @@ function escape() {
   if (asking.value) asking.value = false
   else if (choosing.value) choosing.value = false
   else if (draft.value) cancel()
-  else shut()
+  else {
+    if (from.value === 'details') from.value = 'shelf'
+    shut()
+  }
   return true
 }
 defineExpose({ open, escape, ask })

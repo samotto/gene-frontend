@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 // that lives in the browser, reached through the Admin preview of the accounts screen.
 async function openHq(page: Page) {
   await openAccount(page)
-  await page.getByRole('button', { name: 'Manage family users' }).click()
+  await expect(page.getByRole('heading', { name: 'Family users' }).first()).toBeVisible()
   await page.getByRole('button', { name: 'Preview Admin' }).click()
   await page.getByRole('button', { name: 'Gene HQ' }).click()
   await expect(page.getByRole('heading', { name: 'Gene HQ' })).toBeVisible()

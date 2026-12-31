@@ -8,8 +8,10 @@ const emit = defineEmits<{ close: [], start: [], hq: [] }>()
 const admin = ref(props.account.role === 'Admin')
 const roles = computed(() => admin.value ? ['Admin', 'Owner'] : ['Editor', 'Viewer', 'Contributor'])
 const role = ref(admin.value ? 'Owner' : 'Viewer')
-const email = ref(props.profile ? props.account.email : '')
-const name = ref(props.profile ? props.account.name : '')
+const profileName = ref(props.account.name)
+const profileEmail = ref(props.account.email)
+const email = ref('')
+const name = ref('')
 const password = ref('')
 const confirm = ref('')
 const message = ref('')
@@ -41,8 +43,9 @@ async function load() {
   } catch { message.value = 'Could not load accounts. Please sign in again.' }
 }
 watch(admin, load, { immediate: true })
-async function submit() {
-  if (props.profile && password.value !== confirm.value) return void (message.value = 'Passwords do not match.')
+async function submit(self = false) {
+  if (self && password.value !== confirm.value) return void (message.value = 'Passwords do not match.')
+  if (props.demo && self) return void (message.value = 'Preview only. No changes saved.')
   if (props.demo) {
     if (rows.value.some(row => row.email.toLowerCase() === email.value.toLowerCase())) return void (message.value = 'This email already has an account.')
     rows.value.push({ id: Date.now(), name: name.value || email.value.split('@')[0], email: email.value, role: role.value as AuthUser['role'], owner: admin.value ? null : props.account.email, needs_setup: true })
@@ -53,8 +56,8 @@ async function submit() {
   }
   busy.value = true
   try {
-    if (props.profile) {
-      await http.put('/users/me', { email: email.value, name: name.value })
+    if (self) {
+      await http.put('/users/me', { email: profileEmail.value, name: profileName.value })
       if (password.value) await http.post('/users/me/password', { new_password: password.value })
       location.reload()
     } else {
@@ -84,9 +87,24 @@ async function reset(row: typeof rows.value[number]) {
   <section class="accounts">
     <div class="ac-wrap">
       <header>
-        <h1>{{ title }}</h1>
+        <h1>{{ profile ? 'Account' : title }}</h1>
         <button class="pill" @click="emit('close')">{{ admin && !demo ? 'Back' : 'Back to tree' }}</button>
       </header>
+      <section class="ac-card">
+        <div class="ac-head"><div><h2>{{ account.name }}</h2><p>{{ account.email }} · {{ account.role }}</p></div></div>
+        <div class="ac-demo"><slot /></div>
+        <details v-if="!demo">
+          <summary>Profile and password</summary>
+          <form @submit.prevent="submit(true)">
+            <label>Name<input v-model.trim="profileName" required maxlength="120" /></label>
+            <label>Email<input v-model.trim="profileEmail" type="email" required /></label>
+            <label>New password (optional, 8+ characters)<input v-model="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" /></label>
+            <label>Confirm password<input v-model="confirm" type="password" autocomplete="new-password" /></label>
+            <button class="pill accent" :disabled="busy">Save</button>
+          </form>
+        </details>
+        <p v-if="message" class="ac-msg" role="status">{{ message }}</p>
+      </section>
       <div v-if="demo" class="ac-demo">
         <span>Preview only · No real accounts or emails</span>
         <button class="pill" @click="admin = !admin">Preview {{ admin ? 'Owner' : 'Admin' }}</button>
@@ -104,7 +122,7 @@ async function reset(row: typeof rows.value[number]) {
         </div>
       </template>
 
-      <section class="ac-card">
+      <section v-if="!profile" class="ac-card">
         <div v-if="!profile" class="ac-head">
           <div>
             <h2>{{ admin ? 'Accounts' : 'Family users' }}</h2>
@@ -112,17 +130,12 @@ async function reset(row: typeof rows.value[number]) {
           </div>
           <button class="pill" :class="{ accent: !adding }" @click="adding = !adding">{{ adding ? 'Close' : admin ? 'New account' : 'Invite someone' }}</button>
         </div>
-        <form v-if="profile || adding" :class="{ 'ac-new': !profile }" @submit.prevent="submit">
+        <form v-if="adding" :class="{ 'ac-new': !profile }" @submit.prevent="submit()">
           <label v-if="admin || profile">Name<input v-model.trim="name" required maxlength="120" /></label>
           <label>Email<input v-model.trim="email" type="email" required /></label>
-          <template v-if="profile">
-            <label>New password (optional, 8+ characters)<input v-model="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" /></label>
-            <label>Confirm password<input v-model="confirm" type="password" autocomplete="new-password" /></label>
-          </template>
-          <label v-else>Role<select v-model="role"><option v-for="r in roles" :key="r">{{ r }}</option></select></label>
+          <label>Role<select v-model="role"><option v-for="r in roles" :key="r">{{ r }}</option></select></label>
           <button class="pill accent" :disabled="busy">{{ profile ? 'Save' : admin ? 'Create user' : 'Invite' }}</button>
         </form>
-        <p v-if="message" class="ac-msg" role="status">{{ message }}</p>
         <ul v-if="!profile" class="ac-list">
           <li v-for="row in rows" :key="row.id">
             <span class="ac-av" :class="row.role" aria-hidden="true">{{ initials(row.name || row.email) }}</span>
