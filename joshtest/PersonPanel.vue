@@ -628,11 +628,8 @@ watch(relatedFiles, list => {
 <template>
   <!-- The person's tabs sit in the toolbar, right beside the Gene tab. -->
   <Teleport defer to="#folder-tabs">
-    <div class="pf-tabs" role="group" aria-label="Sections">
-      <template v-if="person">
-        <button v-for="item in tabs" :key="item" type="button" :class="{ on: tab === item }" :aria-pressed="tab === item" @click="tab = item; inviting = ''">{{ item }}<svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg></button>
-      </template>
-      <span v-else class="on">New person<svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg></span>
+    <div v-if="!person" class="pf-tabs">
+      <span class="on">New person<svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg></span>
     </div>
   </Teleport>
   <section class="pf" :class="{ dense, editing, scrolled, closing, fresh: !person, solo: tab === 'Stories' || !!inviting }" :aria-label="person ? name(person) : 'New person'">
@@ -640,6 +637,9 @@ watch(relatedFiles, list => {
       <aside class="drawer">
         <header v-show="!(tab === 'Stories' && reading)" class="pf-bar">
           <p>{{ !person ? 'New person' : scrolled || inviting || tab !== 'Details' ? name(person) : editing ? 'Editing' : '' }}</p>
+          <div v-if="person && !editing && !inviting" class="person-switch" role="group" aria-label="Sections">
+            <button v-for="item in tabs" :key="item" type="button" :aria-pressed="tab === item" @click="tab = item">{{ item }}</button>
+          </div>
           <template v-if="editing">
             <button type="button" class="pill" :disabled="saving" @click="cancel">Cancel</button>
             <button type="button" class="pill accent" :disabled="saving" @click="save">{{ saving ? 'Saving…' : person ? 'Save' : 'Add person' }}</button>

@@ -170,13 +170,13 @@ defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => {
     <header class="files-bar">
       <h3>Attachments <span v-if="items.length">{{ items.length }}</span></h3>
       <template v-if="items.length">
-        <select v-if="items.length > 1" v-model="sort" aria-label="Sort attachments"><option value="new">Newest added</option><option value="name">Name</option><option value="date">Date</option></select>
+        <select v-if="items.length > 1" v-model="sort" aria-label="Sort attachments"><option value="new">Newest</option><option value="name">Name</option><option value="date">Date</option></select>
         <div class="files-view" role="group" aria-label="Attachment layout">
           <button type="button" :aria-pressed="view === 'grid'" aria-label="Grid" title="Grid" @click="view = 'grid'"><i class="mdi mdi-view-grid-outline" /></button>
           <button type="button" :aria-pressed="view === 'list'" aria-label="List" title="List" @click="view = 'list'"><i class="mdi mdi-format-list-bulleted" /></button>
         </div>
       </template>
-      <button v-if="canEdit" type="button" class="pill files-add" @click="picker?.click()"><i class="mdi mdi-plus" /> Add attachments</button>
+      <button v-if="canEdit" type="button" class="pill files-add" aria-label="Add attachments" title="Add attachments" @click="picker?.click()"><i class="mdi mdi-plus" /></button>
       <input ref="picker" class="files-input" type="file" multiple :accept="ACCEPT" @change="add(picker?.files)" />
     </header>
     <p v-if="problem" role="alert">{{ problem }}</p>

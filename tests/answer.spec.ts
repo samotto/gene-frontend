@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test'
 /** Asks someone for a story from their page in the tree and returns the link they would be texted. */
 async function ask(page: Page, name: string, question: string) {
   await openPerson(page, name)
-  await page.locator('.pf-tabs button', { hasText: 'Stories' }).click()
+  await page.locator('.person-switch button', { hasText: 'Stories' }).click()
   await page.locator('.as-card').click()
   await page.locator('textarea[name=ask]').fill(question)
   await page.locator('.as button[type=submit]').click()
@@ -40,7 +40,7 @@ test('a texted question can be answered without signing in, and the answer becom
   await expect(answer.locator('h1')).toHaveText('This question isn’t open any more.')
 
   await openPerson(page, 'Peter Lindqvist')
-  await page.locator('.pf-tabs button', { hasText: 'Stories' }).click()
+  await page.locator('.person-switch button', { hasText: 'Stories' }).click()
   await page.locator('.st-cover', { hasText: 'first car' }).click()
   await expect(page.locator('.st-text')).toHaveText('A green Volvo that never started in winter.')
   await expect(page.locator('.st-asked')).toContainText('asked')
@@ -57,7 +57,7 @@ test('a relative can decline a question, and nothing is added', async ({ page })
   expect((await person(answer, 'Peter', 'Lindqvist'))?.stories ?? []).toEqual(before)
 
   await openPerson(page, 'Peter Lindqvist')
-  await page.locator('.pf-tabs button', { hasText: 'Stories' }).click()
+  await page.locator('.person-switch button', { hasText: 'Stories' }).click()
   await expect(page.locator('.as-waiting')).toContainText('Peter would rather not tell this one')
 })
 
