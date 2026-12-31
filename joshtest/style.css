@@ -1072,6 +1072,10 @@ p.pf-ask { justify-content: flex-start; }
 .pf .file-list.list .can-remove { padding-right: 44px; }
 .pf .attachment-delete { position: absolute; top: 4px; right: 4px; z-index: 1; width: 40px; height: 40px; background: var(--white); color: #a32727; box-shadow: 0 1px 5px #24262433; }
 .pf .attachment-delete:hover { background: #ffe8e8; }
+.person-delete-dialog { margin:auto; width:min(420px,90vw); border:0; border-radius:20px; padding:24px; background:var(--white); color:var(--ink); text-align:left; overflow-wrap:anywhere; }
+.person-delete-dialog::backdrop { background:#17191699; }
+.person-delete-dialog p { margin:14px 0; }
+.person-delete-dialog div { display:flex; gap:12px; flex-wrap:wrap; justify-content:flex-end; }
 .pf .files-bar .files-add { white-space: nowrap; }
 .pf .files-bar h3 { flex: none; justify-content: flex-start; gap: 6px; margin: 0 auto 0 0; font-size: 20px; }
 
