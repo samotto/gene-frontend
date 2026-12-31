@@ -116,7 +116,7 @@ const place = (e: Event) => placeLabel(data.locations.find(l => l.id === e.locId
 const mine = computed(() => data.events.filter(e => e.pId === props.id || e.oId === props.id))
 /** An event being edited. `at` is its recorded date; `when` and `place` are the words typed; `spot` holds its row still while it is open. */
 interface Draft { id: string, base: string, at: string, spot: string, e: Event, when: string, place: string }
-interface Moment { key: string, links: string[], date: string, sort: string, icon: string, emoji: string, title: string, where: string, note: string, draft?: Draft }
+interface Moment { key: string, links: string[], date: string, sort: string, icon: string, emoji: string, title: string, where: string, note: string, draft?: Draft, childBirth?: boolean }
 // A birth or death event also answers to the name its plain date had before the event was added.
 const linkKeys = (e: Event) => [e.id, ...(e.type === 'Birth' && e.pId ? [bornKey(e.pId)] : []), ...(e.type === 'Death' && e.pId ? [diedKey(e.pId)] : [])]
 const timeline = computed<Moment[]>(() => {
@@ -130,6 +130,24 @@ const timeline = computed<Moment[]>(() => {
   const [dob, dod] = editing.value ? [stored(form.dob, p.dob), stored(form.dod, p.dod)] : [p.dob, p.dod]
   if (dob && !has('Birth')) items.push({ key: 'born', links: [bornKey(p.id)], date: dob, sort: dob, icon: iconOf({ id: '', type: 'Birth' }), emoji: '', title: 'Born', where: '', note: '' })
   if (dod && !has('Death')) items.push({ key: 'died', links: [diedKey(p.id)], date: dod, sort: dod, icon: iconOf({ id: '', type: 'Death' }), emoji: '', title: 'Died', where: '', note: '' })
+  // A child's birth belongs to the child. Show it on the parent's timeline without creating a second event.
+  const events = editing.value ? drafts.value.map(d => d.e) : mine.value
+  for (const child of data.persons) {
+    const { dadId, momId } = slotsOf(child)
+    if (dadId !== p.id && momId !== p.id) continue
+    const title = 'Birth of ' + name(child)
+    const recorded = events.find(e => e.type === 'Birth' && e.pId === child.id)
+    if (recorded) {
+      const row = items.find(item => item.key === recorded.id)
+      if (row) row.title = title
+      continue
+    }
+    const birth = data.events.find(e => e.type === 'Birth' && e.pId === child.id)
+    const date = child.dob || birth?.date || ''
+    if (!date && !birth) continue
+    items.push({ key: 'child-birth:' + child.id, links: [], date, sort: date, title, childBirth: true,
+      icon: iconOf({ id: '', type: 'Birth' }), emoji: '', where: birth ? place(birth) : '', note: '' })
+  }
   return items.sort((a, b) => (a.sort || '9999').localeCompare(b.sort || '9999'))
 })
 
@@ -165,7 +183,7 @@ const attached = computed(() => new Map(timeline.value.map(m => [m.key, {
     ...relatedFiles.value.filter(f => m.links.includes(f.key)).flatMap(f => { const item = theirFiles[f.owner]?.find(x => x.id === f.id); return item ? [{ item, owner: f.owner, theirs: true }] : [] }),
   ],
 }])))
-const attachOptions = (m: Moment): [string, string][] => [['', 'Choose a story or file'],
+const attachOptions = (m: Moment): [string, string][] => [['', 'Choose a story or attachment'],
   ...told.value.filter(t => !m.links.includes(storyEvent(t))).map(t => ['s:' + t.story.id, heading(t.story)] as [string, string]),
   ...ownFiles.value.filter(f => !m.links.includes(fileLinks.value[f.id])).map(f => ['f:' + f.id, f.filename] as [string, string])]
 /** Attaches while editing. An empty `key` takes it off the timeline. */
@@ -482,6 +500,26 @@ async function save() {
 }
 // Profile photo: a small copy goes into the person's files, and the record points at it.
 const files = ref<InstanceType<typeof Files>>()
+const storyPhotos = computed(() => person.value ? storiesOn(person.value).flatMap(s => s.photos ?? []) : [])
+async function removedAttachment(id: string) {
+  const p = person.value
+  if (!p) return
+  delete draftFiles.value[id]
+  delete thumbs[id]
+  theirs.value = theirs.value.filter(item => item.id !== id)
+  const links = fileEvents(p)
+  const marks = { ...p.files_added as Record<string, unknown> }
+  const needsSave = p.photo_id === id || id in links || id in marks
+  delete links[id]
+  delete marks[id]
+  const cleaned = await attempt(async () => {
+    if (needsSave) await data.savePerson({ ...p, photo_id: p.photo_id === id ? undefined : p.photo_id, file_events: links, files_added: marks })
+    for (const story of storiesOn(p)) {
+      if (story.photos?.includes(id)) await data.saveStory(p.id, story.id, { ...story, photos: story.photos.filter(photo => photo !== id) })
+    }
+  })
+  if (!cleaned) problem.value = 'The attachment was deleted, but its references could not be updated. Reload and check the person’s details.'
+}
 const photoPicker = ref<HTMLInputElement>()
 async function setPhoto(id: string) {
   const p = person.value
@@ -684,7 +722,7 @@ watch(relatedFiles, list => {
                     <div><i class="mdi mdi-map-marker-outline" aria-hidden="true" /><PlaceField v-model="item.draft.place" :places="data.locations" /></div>
                     <div class="why"><i class="mdi mdi-text" aria-hidden="true" /><Inline v-model="item.draft.e.note!" name="event-note" multiline placeholder="add a note" label="Note" /></div>
                   </div>
-                  <component v-else :is="editing ? 'button' : 'div'" :type="editing ? 'button' : undefined" class="moment" @click="editing && openMoment(item.key, partOf($event))">
+                  <component v-else :is="editing && !item.childBirth ? 'button' : 'div'" :type="editing && !item.childBirth ? 'button' : undefined" class="moment" @click="editing && !item.childBirth && openMoment(item.key, partOf($event))">
                     <time data-part="date">{{ year(item.date) || '—' }}</time>
                     <i v-if="item.emoji" class="emoji" aria-hidden="true">{{ item.emoji }}</i><i v-else class="mdi" :class="item.icon" aria-hidden="true" />
                     <span><strong>{{ item.title }}</strong>
@@ -713,7 +751,7 @@ watch(relatedFiles, list => {
             </section>
 
             <div class="pf-side">
-              <Files v-if="person" ref="files" data-glide="files" data-glide-width :key="person.id" :person-id="person.id" :can-edit="canEdit" :photo-id="person.photo_id ? String(person.photo_id) : ''" :moments="moments" :links="fileLinks" @photo="setPhoto" @link="linkFile" />
+              <Files v-if="person" ref="files" data-glide="files" data-glide-width :key="person.id" :person-id="person.id" :can-edit="canEdit" :editing="editing" :story-photos="storyPhotos" :photo-id="person.photo_id ? String(person.photo_id) : ''" :moments="moments" :links="fileLinks" @photo="setPhoto" @link="linkFile" @removed="removedAttachment" />
               <div v-if="editing && person" class="pf-delete" data-glide="delete">
                 <button type="button" class="pill danger" :class="{ sure }" :disabled="saving" @click="sure ? remove() : (sure = true)"><i class="mdi mdi-trash-can-outline" /> {{ sure ? 'Yes, delete ' + name(person) + (lost ? ` and ${lost === 1 ? 'a story' : lost + ' stories'}` : '') : 'Delete person' }}</button>
               </div>
