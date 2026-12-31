@@ -342,9 +342,10 @@ watch(() => data.persons, list => {
     <main class="shell" :class="{ 'folder-open': folderOpen, 'news-open': news && !newsClosing }">
       <header class="toolbar">
         <button class="brand" type="button" :disabled="!folderOpen && !news" :title="folderOpen || news ? 'Back to the tree' : undefined" @click="toTree">
-          <svg class="mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-            <path d="M7 10v3q0 5 5 5h12q5 0 5-5v-3M18 18v9" stroke="currentColor" stroke-width="2.6" />
-            <g fill="currentColor"><circle cx="7" cy="8" r="5"/><circle cx="29" cy="8" r="5"/><circle cx="18" cy="28" r="5"/></g>
+          <svg class="mark" viewBox="0 0 48 48" aria-hidden="true">
+            <path class="mark-folder" d="M9 5H13C19 5 17 11 24 11H38A7 7 0 0 1 45 18V38A7 7 0 0 1 38 45H10A7 7 0 0 1 3 38V11A6 6 0 0 1 9 5Z" />
+            <path class="mark-line" d="M24 25v4M14 33v-4h20v4" />
+            <g class="mark-cards"><rect x="17.5" y="16.5" width="13" height="8.5" rx="2.5"/><rect x="7.5" y="32" width="13" height="8.5" rx="2.5"/><rect x="27.5" y="32" width="13" height="8.5" rx="2.5"/></g>
           </svg>
           Gene<span v-if="folderOpen" class="sr-only">, back to the tree</span><span v-if="testFamily" class="test-chip">Test family</span>
           <svg class="slope" viewBox="0 0 90 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C43 0 41 60 90 60H0Z" /></svg>

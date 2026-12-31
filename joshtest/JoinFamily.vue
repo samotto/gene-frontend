@@ -66,7 +66,7 @@ onMounted(open)
 <template>
   <v-app>
     <main class="jf">
-      <div class="jf-top"><i class="mark mdi mdi-family-tree" aria-hidden="true" /> Gene</div>
+      <div class="jf-top"><svg class="mark" viewBox="0 0 48 48" aria-hidden="true"><path class="mark-folder" d="M9 5H13C19 5 17 11 24 11H38A7 7 0 0 1 45 18V38A7 7 0 0 1 38 45H10A7 7 0 0 1 3 38V11A6 6 0 0 1 9 5Z" /><path class="mark-line" d="M24 25v4M14 33v-4h20v4" /><g class="mark-cards"><rect x="17.5" y="16.5" width="13" height="8.5" rx="2.5"/><rect x="7.5" y="32" width="13" height="8.5" rx="2.5"/><rect x="27.5" y="32" width="13" height="8.5" rx="2.5"/></g></svg> Gene</div>
 
       <section v-if="step === 'opening'" class="jf-card" role="status"><p>One moment…</p></section>
 
@@ -135,7 +135,6 @@ onMounted(open)
 <style scoped>
 .jf { min-height: 100dvh; padding: 8px; display: flex; flex-direction: column; background: var(--ink); }
 .jf-top { display: flex; align-items: center; gap: 10px; padding: 12px 18px 14px; color: white; font-size: 26px; font-weight: 620; letter-spacing: -.075em; }
-.jf-top .mark { display: grid; place-items: center; font-size: 17px; }
 .jf-card { flex: 1; display: flex; flex-direction: column; align-items: stretch; gap: 18px; padding: 36px max(20px, calc(50% - 230px)) 28px; border-radius: 6px 26px 26px 26px; background: var(--white); font-size: 18px; line-height: 1.45; }
 .jf-card h1 { margin: 0; font-size: clamp(32px, 8.4vw, 44px); font-weight: 620; line-height: 1.06; letter-spacing: -.045em; outline: none; overflow-wrap: anywhere; }
 .jf-card p { margin: 0; overflow-wrap: anywhere; }
