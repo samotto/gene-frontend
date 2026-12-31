@@ -7,6 +7,7 @@ import { useDataStore } from '../src/stores/data'
 import type { Person } from '../src/types/models'
 import { comparePeopleByListName } from '../src/utils/person'
 import Accounts from './Accounts.vue'
+import Hq from './Hq.vue'
 import StartTree from './StartTree.vue'
 import { canAsk } from './asks'
 import { canText, enableLinks } from './links'
@@ -36,6 +37,9 @@ const canEdit = computed(() => ['Owner', 'Editor'].includes(account.value?.role 
 const managing = ref(false)
 const profileOnly = ref(false)
 const demoStart = ref(false)
+// Gene HQ opens from the Administration screen, or straight from an address ending in #hq.
+const hq = ref(location.hash === '#hq')
+function closeHq() { hq.value = false; if (location.hash === '#hq') history.replaceState(null, '', location.pathname + location.search) }
 const siteAdmin = computed(() => account.value?.role === 'Admin' && account.value.site_roles)
 const accountDemo = computed(() => testFamily || !account.value?.site_roles)
 const tree = ref<InstanceType<typeof Tree>>()
@@ -406,7 +410,8 @@ watch(() => data.persons, list => {
         </nav>
       </header>
       <div class="workspace" :inert="folderOpen || news">
-        <Accounts v-if="state === 'ready' && account && (managing || siteAdmin)" :account="account" :profile="profileOnly" :demo="!profileOnly && accountDemo" @close="managing = false; profileOnly = false" @start="demoStart = true; managing = false" />
+        <Hq v-if="state === 'ready' && account && hq" :account="account" :demo="testFamily" @close="closeHq" />
+        <Accounts v-else-if="state === 'ready' && account && (managing || siteAdmin)" :account="account" :profile="profileOnly" :demo="!profileOnly && accountDemo" @close="managing = false; profileOnly = false" @start="demoStart = true; managing = false" @hq="hq = true" />
         <StartTree v-else-if="state === 'ready' && (demoStart || (!focus && account?.role === 'Owner'))" :demo="demoStart" @done="demoStart ? demoStart = false : load()" />
         <template v-else-if="state === 'ready' && focus">
           <h1 class="sr-only">Family tree</h1>
