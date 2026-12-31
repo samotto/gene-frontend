@@ -1560,12 +1560,16 @@ button.nw-add:hover { background: #d3dff8; }
 /* It keeps its place on a phone while the list gets shorter or the keyboard comes and goes. */
 @media (max-width: 740px) { .sheet-dialog:has(.people) { align-items: flex-start; } }
 
-/* The picture on a tree card: as large as the card allows without squeezing the name. */
-.folder .cover { padding-left: 10px; gap: 10px; }
-.folder .avatar { width: 58px; height: 58px; font-size: 20px; }
-.folder.focus .avatar { width: 70px; height: 70px; font-size: 25px; }
+/* The picture on a tree card: a rounded square as tall as the card allows. The card keeps its size. */
+.folder { --inset: 8px; }
+.folder .cover { padding: var(--inset) 8px var(--inset) var(--inset); gap: 12px; }
+.folder .avatar, .folder.focus .avatar { width: auto; height: 100%; aspect-ratio: 1; border-radius: 10px; font-size: 24px; }
+.folder .avatar img { object-position: 50% 25%; }
+/* The folder button sits beside the dates, so names get the full width; "adopted" goes on the picture. */
+.folder .open-folder { top: auto; bottom: 4px; right: 4px; }
+.folder .identity .tag { position: absolute; left: calc(var(--inset) + 5px); bottom: calc(var(--inset) + 5px); margin: 0; background: var(--ink); color: white; }
 @media (max-width: 740px) {
-  .folder .cover { padding-left: 8px; gap: 8px; }
-  .folder .avatar { width: 52px; height: 52px; font-size: 18px; }
-  .folder.focus .avatar { width: 62px; height: 62px; font-size: 22px; }
+  .folder { --inset: 7px; }
+  .folder .cover { padding-right: 6px; gap: 9px; }
+  .folder .open-folder { bottom: -5px; right: -3px; }
 }
