@@ -15,9 +15,10 @@ const emit = defineEmits<{ photo: [id: string], link: [id: string, moment: strin
 const items = ref<FileItem[]>([])
 const loading = ref(true)
 const problem = ref('')
-const view = ref<'grid' | 'list'>(localStorage.getItem(storage + ':files-view') === 'list' ? 'list' : 'grid')
+const layout = ref<'grid' | 'list'>(localStorage.getItem(storage + ':files-view') === 'list' ? 'list' : 'grid')
 const sort = ref<'new' | 'name' | 'date'>('new')
-watch(view, v => { try { localStorage.setItem(storage + ':files-view', v) } catch { /* fine */ } })
+const view = computed(() => props.editing ? layout.value : 'grid')
+watch(layout, v => { try { localStorage.setItem(storage + ':files-view', v) } catch { /* fine */ } })
 
 async function load() {
   const id = props.personId
@@ -37,7 +38,7 @@ const sorted = computed(() => {
 })
 // The API has no folders, so files are shelved by kind.
 const shelves = computed(() => [
-  { key: 'photos', title: 'Photos', icon: 'mdi-image-multiple-outline', files: sorted.value.filter(isImage) },
+  { key: 'photos', title: 'Photos', icon: 'mdi-image-multiple-outline', files: sorted.value.filter(f => isImage(f) && (props.editing || f.id !== props.photoId || !sorted.value.some(other => other.id !== f.id && other.filename === f.filename.replace(/ \(profile\)(?=\.)/, '')))) },
   { key: 'documents', title: 'Documents', icon: 'mdi-file-document-multiple-outline', files: sorted.value.filter(f => !isImage(f)) },
 ].filter(s => s.files.length))
 const shut = reactive<Record<string, boolean>>({})
@@ -79,7 +80,7 @@ async function add(files: FileList | File[] | null | undefined) {
   if (picker.value) picker.value.value = ''
   await noteFiles(to, sent)
 }
-function drop(event: DragEvent) { over.value = false; add(event.dataTransfer?.files) }
+function drop(event: DragEvent) { over.value = false; if (props.editing) add(event.dataTransfer?.files) }
 
 // Looking at one file.
 const openId = ref('')
@@ -118,6 +119,10 @@ function step(by: number) {
   if (i >= 0 && list.length > 1) openId.value = list[(i + by + list.length) % list.length].id
 }
 function keys(event: KeyboardEvent) {
+  if (confirmDialog.value?.open) {
+    if (event.key === 'Escape') { event.stopPropagation(); confirmDialog.value.close() }
+    return
+  }
   if (!openId.value) return
   const typing = ['INPUT', 'TEXTAREA'].includes((event.target as HTMLElement).tagName)
   if (event.key === 'Escape') { event.stopPropagation(); closeFile() }
@@ -137,10 +142,17 @@ async function saveMeta() {
     items.value = items.value.map(f => f.id === item.id ? next : f)
   } catch (err) { note.value = failure(err, 'Couldn’t save.') } finally { busy.value = false }
 }
-async function remove(item: FileItem) {
+const pending = ref<FileItem>()
+const confirmDialog = ref<HTMLDialogElement>()
+function remove(item: FileItem) {
   if (!props.canEdit || busy.value) return
-  const warning = props.storyPhotos?.includes(item.id) ? '\nThis photo will also disappear from stories that use it.' : ''
-  if (!window.confirm(`Permanently delete “${item.filename}” from the server? This cannot be undone.${warning}`)) return
+  pending.value = item
+  confirmDialog.value?.showModal()
+}
+async function confirmRemoval() {
+  const item = pending.value
+  if (!item || busy.value || !confirmDialog.value?.open) return
+  confirmDialog.value.close()
   problem.value = note.value = ''
   busy.value = dropping = true
   try {
@@ -166,17 +178,17 @@ defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => {
 </script>
 
 <template>
-  <section class="files" :class="{ over }" @dragover.prevent="over = canEdit" @dragleave="over = false" @drop.prevent="drop">
+  <section class="files" :class="{ over, gallery: !editing }" @dragover.prevent="over = canEdit && !!editing" @dragleave="over = false" @drop.prevent="drop">
     <header class="files-bar">
       <h3>Attachments <span v-if="items.length">{{ items.length }}</span></h3>
-      <template v-if="items.length">
+      <template v-if="items.length && editing">
         <select v-if="items.length > 1" v-model="sort" aria-label="Sort attachments"><option value="new">Newest</option><option value="name">Name</option><option value="date">Date</option></select>
         <div class="files-view" role="group" aria-label="Attachment layout">
-          <button type="button" :aria-pressed="view === 'grid'" aria-label="Grid" title="Grid" @click="view = 'grid'"><i class="mdi mdi-view-grid-outline" /></button>
-          <button type="button" :aria-pressed="view === 'list'" aria-label="List" title="List" @click="view = 'list'"><i class="mdi mdi-format-list-bulleted" /></button>
+          <button type="button" :aria-pressed="view === 'grid'" aria-label="Grid" title="Grid" @click="layout = 'grid'"><i class="mdi mdi-view-grid-outline" /></button>
+          <button type="button" :aria-pressed="view === 'list'" aria-label="List" title="List" @click="layout = 'list'"><i class="mdi mdi-format-list-bulleted" /></button>
         </div>
       </template>
-      <button v-if="canEdit" type="button" class="pill files-add" aria-label="Add attachments" title="Add attachments" @click="picker?.click()"><i class="mdi mdi-plus" /></button>
+      <button v-if="canEdit && editing" type="button" class="pill files-add" aria-label="Add attachments" title="Add attachments" @click="picker?.click()"><i class="mdi mdi-plus" /></button>
       <input ref="picker" class="files-input" type="file" multiple :accept="ACCEPT" @change="add(picker?.files)" />
     </header>
     <p v-if="problem" role="alert">{{ problem }}</p>
@@ -189,7 +201,7 @@ defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => {
     </ul>
 
     <p v-if="loading" class="files-empty">Loading…</p>
-    <button v-else-if="!items.length && canEdit" type="button" class="files-drop" @click="picker?.click()">
+    <button v-else-if="!items.length && canEdit && editing" type="button" class="files-drop" @click="picker?.click()">
       <i class="mdi mdi-tray-arrow-up" /><span>Drop photos or PDFs here, or click to choose</span>
     </button>
     <p v-else-if="!items.length" class="files-empty">No attachments yet.</p>
@@ -199,7 +211,7 @@ defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => {
         <i class="mdi" :class="shut[shelf.key] ? 'mdi-chevron-right' : 'mdi-chevron-down'" /><i class="mdi" :class="shut[shelf.key] ? 'mdi-folder-outline' : 'mdi-folder-open-outline'" />
         {{ shelf.title }} <small>{{ shelf.files.length }}</small>
       </button>
-      <ul v-if="!shut[shelf.key]" class="file-list" :class="view">
+      <ul v-if="!shut[shelf.key] || (!editing && shelves.length === 1)" class="file-list" :class="view">
         <li v-for="item in shelf.files" :key="item.id" :class="{ 'can-remove': editing && canEdit }">
           <button v-if="editing && canEdit" type="button" class="circle attachment-delete" :disabled="busy"
             :aria-label="'Delete attachment ' + item.filename" title="Delete attachment" @click="remove(item)"><i class="mdi mdi-trash-can-outline" /></button>
@@ -252,6 +264,15 @@ defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => {
           </div>
         </aside>
       </div>
+      <dialog ref="confirmDialog" class="person-delete-dialog" aria-labelledby="attachment-delete-heading" @keydown.esc.stop>
+        <h2 id="attachment-delete-heading">Delete attachment?</h2>
+        <p>“{{ pending?.filename }}” will be permanently deleted from the server. This cannot be undone.</p>
+        <p v-if="pending && storyPhotos?.includes(pending.id)">This photo will also disappear from stories that use it.</p>
+        <div>
+          <button type="button" class="pill dark" autofocus @click="confirmDialog?.close()">Cancel</button>
+          <button type="button" class="pill danger sure" @click="confirmRemoval">Delete permanently</button>
+        </div>
+      </dialog>
     </Teleport>
   </section>
 </template>
