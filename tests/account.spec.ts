@@ -1,8 +1,10 @@
-import { bar, expect, openPerson, tap, test } from './gene'
+import { openAccount, expect, openPerson, tap, test } from './gene'
 
 test('an account access link welcomes the person and walks them through making an account', async ({ page }) => {
-  await openPerson(page, 'Peter Lindqvist')
-  await bar(page, 'Invite').click()
+  await openAccount(page)
+  await page.getByRole('button', { name: 'Text someone' }).click()
+  await page.getByRole('searchbox', { name: 'Search by name' }).fill('Peter Lindqvist')
+  await page.locator('.sheet .list button', { hasText: 'Peter Lindqvist' }).first().click()
   await page.locator('.as-kinds button', { hasText: 'Account access' }).click()
   await page.locator('.as button[type=submit]').click()
   await expect(page.getByRole('heading', { name: 'Test link ready' })).toBeVisible()

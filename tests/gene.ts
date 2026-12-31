@@ -52,10 +52,19 @@ export const bar = (page: Page, words: string) => page.locator('.pf-bar button',
 /** A button on the simple page or the answer page, by the words on it. */
 export const tap = (page: Page, words: string | RegExp) => page.locator('button:visible', { hasText: words }).first().click()
 
+export async function openAccount(page: Page) {
+  await openTree(page)
+  const more = page.getByRole('button', { name: 'More' })
+  if (await more.isVisible()) await more.click()
+  await page.getByRole('button', { name: /^Account:/ }).click()
+}
+
 /** Makes an invite for someone from their page in the tree and returns its link. Nothing is sent anywhere. */
 export async function invite(page: Page, name: string) {
-  await openPerson(page, name)
-  await bar(page, 'Invite').click()
+  await openAccount(page)
+  await page.getByRole('button', { name: 'Text someone' }).click()
+  await page.getByRole('searchbox', { name: 'Search by name' }).fill(name)
+  await page.locator('.sheet .list button', { hasText: name }).first().click()
   // An Owner chooses between the two kinds of invite first.
   await page.locator('.as-kinds button', { hasText: 'Simplified access' }).click()
   await page.locator('.as button[type=submit]').click()

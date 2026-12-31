@@ -45,8 +45,6 @@ const accountDemo = computed(() => testFamily || !account.value?.site_roles)
 const tree = ref<InstanceType<typeof Tree>>()
 const zoom = ref(80)
 const focus = computed(() => data.persons.find(p => p.id === data.selectedPersonId))
-const past = ref<string[]>([])
-const future = ref<string[]>([])
 const panel = ref<'people' | 'account' | null>(null)
 const drawer = ref<{ id: string | null, editing: boolean } | null>(null)
 const folder = ref<InstanceType<typeof PersonPanel>>()
@@ -291,6 +289,7 @@ function closeFolder() {
 watch(drawer, () => { clearTimeout(closeTimer); closing.value = false }, { flush: 'sync' })
 // Escape works wherever the focus is, and closes only the topmost thing.
 function escape(event: KeyboardEvent) {
+  if (document.querySelector('dialog[open]')) return
   if (event.key !== 'Escape' || event.isComposing || panel.value || document.querySelector('.viewer, .who-panel')) return
   if (quick.value) quick.value = undefined
   else if (relink.value) relink.value = undefined
@@ -313,28 +312,10 @@ function select(p: Person) {
   if (p.id === focus.value?.id) return tree.value?.center()
   data.setSelectedPersonId(p.id)
 }
-let navigating = false
-watch(() => data.selectedPersonId, (id, old) => {
+watch(() => data.selectedPersonId, id => {
   if (!id || state.value !== 'ready') return
   sessionStorage.setItem(storageKey(), id)
-  if (old && !navigating) {
-    if (data.persons.some(p => p.id === old)) past.value.push(old)
-    future.value = []
-  }
 }, { flush: 'sync' })
-function travel(from: string[], to: string[]) {
-  const id = from.pop()
-  if (!id || !focus.value) return
-  to.push(focus.value.id)
-  navigating = true
-  data.setSelectedPersonId(id)
-  navigating = false
-}
-watch(() => data.persons, list => {
-  const valid = (id: string) => list.some(p => p.id === id)
-  past.value = past.value.filter(valid)
-  future.value = future.value.filter(valid)
-})
 </script>
 
 <template>
@@ -359,12 +340,8 @@ watch(() => data.persons, list => {
         </template>
         <nav v-if="state === 'ready' && account">
           <template v-if="focus && !managing && !demoStart">
-            <div class="travel">
-              <button aria-label="Previous person" title="Previous person" :disabled="!past.length" @click="travel(past, future)"><i class="mdi mdi-arrow-left" /></button>
-              <button aria-label="Next person" title="Next person" :disabled="!future.length" @click="travel(future, past)"><i class="mdi mdi-arrow-right" /></button>
-            </div>
-            <button class="pill focus-name" :title="'Open ' + name(focus) + '’s folder'" @click="open(focus)" aria-live="polite">
-              <i class="mdi mdi-folder-open-outline" /><b>{{ name(focus) }}</b>
+            <button class="pill focus-name" title="Choose a person" @click="browse()" aria-live="polite">
+              <b>{{ name(focus) }}</b><i class="mdi mdi-chevron-down" />
             </button>
           </template>
           <span class="spacer" />
@@ -395,17 +372,13 @@ watch(() => data.persons, list => {
                 <i class="mdi" :class="editing ? 'mdi-check' : 'mdi-vector-polyline-edit'" aria-hidden="true" /><span>{{ editing ? 'Done' : 'Edit tree' }}</span>
               </button>
             </template>
-            <button v-if="account.role === 'Owner' || account.role === 'Admin'" class="pill account" :aria-label="account.role === 'Admin' ? 'Administration' : 'Manage family users'" :title="account.role === 'Admin' ? 'Administration' : 'Manage family users'" @click="profileOnly = false; managing = !managing; demoStart = false">
-              <i class="mdi" :class="account.role === 'Admin' ? 'mdi-shield-account-outline' : 'mdi-account-group-outline'" /><span class="menu-only">{{ account.role === 'Admin' ? 'Administration' : 'Manage family users' }}</span>
-            </button>
-            <button v-if="canEdit && canText && focus && !managing && !demoStart" class="pill" aria-label="Text someone" title="Text someone" @click="browse('all')"><i class="mdi mdi-message-outline" aria-hidden="true" /><span class="menu-only">Text someone</span></button>
             <button v-if="canEdit && focus && !managing && !demoStart" class="pill accent" aria-label="Add person" title="Add a person" @click="addPerson()"><i class="mdi mdi-account-plus-outline" aria-hidden="true" /><span class="menu-only">Add person</span></button>
             <button class="pill account" :aria-label="'Account: ' + account.name" :title="account.email" @click="panel = 'account'">
               <i v-if="testFamily" class="mdi mdi-test-tube" /><template v-else>{{ initials(account.name || account.email) }}</template><span class="menu-only">Account</span>
             </button>
           </div>
           <button class="pill search" aria-label="Search people" title="Search people" @click="browse()">
-            <i class="mdi mdi-magnify" /><small>{{ data.persons.length }}</small>
+            <i class="mdi mdi-magnify" />
           </button>
           <button class="pill menu-toggle" :class="{ lit: menu }" aria-label="More" :aria-expanded="menu" @click="menu = !menu"><i class="mdi mdi-dots-horizontal" /></button>
         </nav>
@@ -458,7 +431,7 @@ watch(() => data.persons, list => {
     <v-dialog :model-value="Boolean(panel)" max-width="480" scrollable class="sheet-dialog" @update:model-value="panel = null">
       <section class="sheet" :class="{ people: panel === 'people' }" v-if="panel">
         <div class="sheet-heading">
-          <h2>{{ panel === 'people' ? (texting === 'question' ? 'Who do you want to ask?' : texting ? 'Who do you want to text?' : 'All people') : 'Account' }}</h2>
+          <h2>{{ panel === 'people' ? (texting === 'question' ? 'Who do you want to ask?' : texting ? 'Who do you want to text?' : 'All people · ' + data.persons.length) : 'Account' }}</h2>
           <button class="circle" aria-label="Close" @click="panel = null"><i class="mdi mdi-close" /></button>
         </div>
         <template v-if="panel === 'people'">
@@ -471,6 +444,8 @@ watch(() => data.persons, list => {
           </div>
         </template>
         <template v-else-if="panel === 'account' && account">
+          <button v-if="account.role === 'Owner' || account.role === 'Admin'" class="pill" @click="panel = null; profileOnly = false; managing = true; demoStart = false">{{ account.role === 'Admin' ? 'Administration' : 'Manage family users' }}</button>
+          <button v-if="canEdit && canText && focus && !managing && !demoStart" class="pill" @click="browse('all')">Text someone</button>
           <template v-if="testFamily">
             <h3>Test family</h3>
             <p>Everyone here is made up. Changes are kept only in this browser and never reach a real family.</p>

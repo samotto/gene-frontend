@@ -9,13 +9,11 @@ import type { Event, Person } from '../src/types/models'
 import Files from './Files.vue'
 import { ACCEPT, asPhoto, contentUrl, isImage, listFiles, shrink, uploadFile, failure, noteOn, type FileItem } from './files'
 import Avatar from './Avatar.vue'
-import { canAsk, invitesFor, loadAsks } from './asks'
+import { loadAsks } from './asks'
 import Stories from './Stories.vue'
 import Ask from './Ask.vue'
-import { canInvite } from './links'
-import StoryPhoto from './StoryPhoto.vue'
 import EventFile from './EventFile.vue'
-import { bornKey, cover, diedKey, fileEvents, heading, pickHook, storiesOn, toldAbout, heir, type Told } from './stories'
+import { bornKey, diedKey, fileEvents, heading, storiesOn, toldAbout, heir, type Told } from './stories'
 import { handOn } from './handOn'
 import Inline from './Inline.vue'
 import { glide } from './glide'
@@ -207,11 +205,6 @@ const stories = ref<InstanceType<typeof Stories>>()
 const reading = ref(false)
 const storyDirty = ref(false)
 const told = computed(() => props.id ? toldAbout(props.id, data.persons) : [])
-const hookId = ref('')
-const hook = computed(() => told.value.find(t => t.story.id === hookId.value && !t.story.quiet))
-const another = () => { hookId.value = props.id ? pickHook(props.id, told.value) : '' }
-watch([() => props.id, tab], ([, now]) => { if (now === 'Details') another() }, { immediate: true })
-watch(told, () => { if (!hook.value) another() })
 async function readStory(id: string, source: 'details' | 'news' = 'details') {
   tab.value = 'Stories'
   await nextTick()
@@ -436,8 +429,6 @@ function text(how: { choose?: 'all' | 'invite', first?: string } = {}) {
 /** Inviting someone has a screen of its own, opened from their page. It isn't one of their stories. */
 const inviting = ref<'' | 'all' | 'invite'>('')
 const inviteView = ref<InstanceType<typeof Ask>>()
-/** The account someone already has from a texted invite, shown in place of "Invite". */
-const access = computed(() => { const i = person.value && invitesFor(person.value.id).find(i => i.status === 'joined'); return i ? 'Joined' : 'Invite' })
 onMounted(loadAsks)
 const okDate = (text: string, original?: string) => stored(text, original) !== null
 const DATES = 'Check the date or choose between the two interpretations.'
@@ -632,28 +623,24 @@ watch(relatedFiles, list => {
       <span class="on">New person<svg viewBox="0 0 65.95 53.76" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C34.4 0 40 38.4 65.95 53.76H0Z" /></svg></span>
     </div>
   </Teleport>
-  <section class="pf" :class="{ dense, editing, scrolled, closing, fresh: !person, solo: tab === 'Stories' || !!inviting }" :aria-label="person ? name(person) : 'New person'">
+  <section class="pf" :class="{ dense, editing, scrolled, closing, fresh: !person, solo: !!inviting }" :aria-label="person ? name(person) : 'New person'">
     <div ref="sheet" class="pf-in">
       <aside class="drawer">
         <header v-show="!(tab === 'Stories' && reading)" class="pf-bar">
           <p>{{ !person ? 'New person' : scrolled || inviting || tab !== 'Details' ? name(person) : editing ? 'Editing' : '' }}</p>
-          <div v-if="person && !editing && !inviting" class="person-switch" role="group" aria-label="Sections">
-            <button v-for="item in tabs" :key="item" type="button" :aria-pressed="tab === item" @click="tab = item">{{ item }}</button>
-          </div>
           <template v-if="editing">
             <button type="button" class="pill" :disabled="saving" @click="cancel">Cancel</button>
             <button type="button" class="pill accent" :disabled="saving" @click="save">{{ saving ? 'Saving…' : person ? 'Save' : 'Add person' }}</button>
           </template>
           <template v-else-if="person && tab === 'Details' && !inviting">
             <button v-if="person.id !== focusId" type="button" class="circle" aria-label="Show on tree" title="Show on tree" @click="showOnTree"><i class="mdi mdi-crosshairs-gps" /></button>
-            <button v-if="canEdit && canInvite && canAsk(person) && name(person) !== me" type="button" class="pill" @click="text({ choose: 'invite' })"><i class="mdi mdi-message-outline" />{{ access }}</button>
             <button v-if="canEdit" type="button" class="pill" @click="glide(sheet, begin, holdPlace())"><i class="mdi mdi-pencil-outline" />Edit</button>
           </template>
           <button type="button" class="circle close" aria-label="Close" title="Close" @click="leave('close')"><i class="mdi mdi-close" /></button>
         </header>
 
-        <div v-show="tab === 'Details' && !inviting" ref="page" class="pf-page" @scroll.passive="scrolled = page!.scrollTop > 90" @keydown.enter="enter">
-          <div class="hero">
+        <div v-show="!inviting" ref="page" class="pf-page" @scroll.passive="scrolled = page!.scrollTop > 90" @keydown.enter="enter">
+          <div v-show="!reading" class="hero">
             <div class="portrait" data-glide="portrait">
               <button v-if="!editing && person?.photo_id" type="button" class="pf-photo" aria-label="Open this photo" @click="files?.open(String(person.photo_id))"><Avatar :person="person" /></button>
               <Avatar v-else :person="editing ? { ...person, ...form, id: person?.id ?? '' } : person!" />
@@ -695,24 +682,12 @@ watch(relatedFiles, list => {
               <h2 data-glide="name">{{ fullName(person) }}</h2>
               <p class="life" data-glide="life">{{ life }}</p>
               <p v-if="born || (person.nickname && person.first_name)" class="aka" data-glide="aka"><span v-if="born">née {{ born.surname }}</span>{{ born && person.nickname && person.first_name ? ' · ' : '' }}<template v-if="person.nickname && person.first_name">“{{ person.nickname }}”</template></p>
+              <button v-if="tab === 'Details'" class="profile-stories" @click="tab = 'Stories'"><i class="mdi mdi-book-open-page-variant-outline" /> {{ told.length ? told.length + (told.length === 1 ? ' story' : ' stories') : 'Stories' }} →</button>
+              <button v-else-if="!reading" class="profile-stories" @click="tab = 'Details'">← Back to profile</button>
             </div>
           </div>
 
-          <!-- The story steps aside while editing, since it can't be opened then. -->
-          <template v-if="person && !editing">
-            <div v-if="hook" class="st-hook" data-glide="hook">
-              <button type="button" class="st-lead" @click="readStory(hook.story.id)">
-                <StoryPhoto v-if="cover(hook.story)" :id="cover(hook.story)!" :owner="hook.owner.id" />
-                <strong>{{ heading(hook.story) }}</strong><i class="mdi mdi-arrow-right" />
-              </button>
-              <button v-if="told.filter(t => !t.story.quiet).length > 1" type="button" class="circle" aria-label="Show another story" title="Show another story" @click="another"><i class="mdi mdi-shuffle-variant" /></button>
-            </div>
-            <div v-else-if="(canEdit || contributor) && !told.length" class="st-hook none" data-glide="hook">
-              <button type="button" class="st-lead" @click="tab = 'Stories'"><strong>Tell the first story about {{ first(person) }}</strong><i class="mdi mdi-arrow-right" /></button>
-            </div>
-          </template>
-
-          <div class="pf-two">
+          <div v-show="tab === 'Details'" class="pf-two">
             <section v-if="person" class="pf-timeline">
               <h3 data-glide="timeline">Timeline <button v-if="editing" type="button" class="pill" @click="addEvent"><i class="mdi mdi-plus" /> Add event</button></h3>
               <p v-if="!timeline.length" class="empty">No dates or events recorded.</p>
@@ -739,7 +714,7 @@ watch(relatedFiles, list => {
                   <div v-if="attached.get(item.key)?.stories.length || attached.get(item.key)?.files.length || (editing && (active === item.key || item.key === 'born' || item.key === 'died'))" class="ev-with">
                     <i v-if="item.draft && active === item.key" class="mdi mdi-paperclip" aria-hidden="true" />
                     <span v-for="t in attached.get(item.key)?.stories" :key="t.story.id">
-                      <button type="button" class="ev-story" :disabled="editing" @click="readStory(t.story.id)"><i class="mdi mdi-book-open-page-variant-outline" />{{ heading(t.story) }}</button>
+                      <button type="button" class="ev-story" :disabled="editing" @click="readStory(t.story.id)"><i class="mdi mdi-book-open-page-variant-outline" />{{ t.story.title }}</button>
                       <button v-if="editing" type="button" class="circle" :aria-label="'Take off the timeline: ' + heading(t.story)" title="Take off the timeline" @click="attach('s:' + t.story.id, '')"><i class="mdi mdi-close" /></button>
                     </span>
                     <span v-for="f in attached.get(item.key)?.files" :key="f.item.id">
@@ -773,6 +748,10 @@ watch(relatedFiles, list => {
             </div>
           </div>
 
+        <div v-if="person" v-show="tab === 'Stories'" class="pf-stories profile-library">
+          <Stories :contributor="contributor" ref="stories" :key="person.id" v-model:reading="reading" v-model:dirty="storyDirty" :person="person" :can-edit="canEdit" :me="me" :shown="tab === 'Stories'" :moments="moments" :queue="queue"
+            @open="emit('open', $event)" @back="tab = 'Details'" @home="leave('close')" @turn="emit('turn', $event)" @added="files?.added($event)" />
+        </div>
           <Teleport v-if="person" defer to="#pf-rail" :disabled="!wide">
             <div class="pf-family" :data-glide="wide ? undefined : 'family'" @keydown.enter.stop="enter">
               <section v-for="group in groups" :key="group.title" :class="{ bare: !group.rows.length }">
@@ -808,10 +787,6 @@ watch(relatedFiles, list => {
           <Ask ref="inviteView" :key="person.id" :person="person" :me="me" :choose="inviting" @done="inviting = ''" />
         </div>
 
-        <div v-if="person" v-show="tab === 'Stories'" class="pf-stories">
-          <Stories :contributor="contributor" ref="stories" :key="person.id" v-model:reading="reading" v-model:dirty="storyDirty" :person="person" :can-edit="canEdit" :me="me" :shown="tab === 'Stories'" :moments="moments" :queue="queue"
-            @open="emit('open', $event)" @back="tab = 'Details'" @home="leave('close')" @turn="emit('turn', $event)" @added="files?.added($event)" />
-        </div>
 
         <div v-if="leaving" class="pf-ask" role="alertdialog" aria-label="Unsaved changes">
           <p>You have unsaved changes.</p>

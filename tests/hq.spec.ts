@@ -1,12 +1,10 @@
-import { expect, openTree, test } from './gene'
+import { expect, openAccount, test } from './gene'
 import type { Page } from '@playwright/test'
 
 // Gene HQ is the administrators' one list, where every item is tagged Task, Feature or Question. On the made-up family it is a preview
 // that lives in the browser, reached through the Admin preview of the accounts screen.
 async function openHq(page: Page) {
-  await openTree(page)
-  const more = page.getByRole('button', { name: 'More' })
-  if (await more.isVisible()) await more.click()
+  await openAccount(page)
   await page.getByRole('button', { name: 'Manage family users' }).click()
   await page.getByRole('button', { name: 'Preview Admin' }).click()
   await page.getByRole('button', { name: 'Gene HQ' }).click()

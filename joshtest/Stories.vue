@@ -233,9 +233,11 @@ defineExpose({ open, escape, ask })
 <template>
   <Ask v-if="query" ref="askView" :person="person" :me="me" :again="query.again" :choose="query.choose" :first="query.first" @done="query = undefined" />
   <div v-else-if="!view" class="st-shelf">
-    <h2>{{ first(person) }}’s stories</h2>
-    <p>{{ told.length ? told.length + (told.length === 1 ? ' story' : ' stories') + ' so far' : 'Nobody has told one yet' }}</p>
-    <button v-if="askable" type="button" class="as-card" @click="ask()"><b>Ask {{ first(person) }} for a story<small>Text a question. No account needed.</small></b><i class="mdi mdi-message-outline" /></button>
+    <h2>Stories</h2>
+    <div class="story-actions">
+      <button v-if="askable" type="button" class="as-card" @click="ask()">Ask for a story</button>
+      <button v-if="canEdit || contributor" type="button" class="pill accent" @click="start">Tell a story</button>
+    </div>
     <ul v-if="waiting.length" class="as-waiting" aria-label="Questions you sent">
       <li v-for="a in waiting" :key="a.id">
         <p><strong>You asked {{ first(person) }} for the story of {{ a.ask }}</strong><small>{{ a.status === 'declined' ? first(person) + ' would rather not tell this one' : 'Sent ' + days(a.at) + '. No answer yet.' }}</small></p>
@@ -250,14 +252,8 @@ defineExpose({ open, escape, ask })
       <li v-for="{ story, owner: o } in told" :key="story.id">
         <button type="button" class="st-cover" :class="{ pictured: cover(story) }" @click="open(story.id)">
           <StoryPhoto v-if="cover(story)" :id="cover(story)!" :owner="o.id" />
-          <span><strong>{{ heading(story) }}</strong><small v-if="story.by">Told by {{ story.by }}</small></span>
+          <span><strong>{{ story.title }}</strong><span v-if="story.text" class="story-excerpt">{{ story.text }}</span><small v-if="story.by">Told by {{ story.by }}</small></span>
         </button>
-      </li>
-      <li v-if="canEdit || contributor">
-        <form class="st-cover blank" @submit.prevent="start">
-          <label><strong>The story of</strong><textarea v-model="fresh" name="story-start" rows="3" placeholder="the time…" @keydown.enter.prevent="start" /></label>
-          <button type="submit" class="pill accent">Start it</button>
-        </form>
       </li>
     </ul>
   </div>

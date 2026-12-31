@@ -32,11 +32,11 @@ test('attachments require confirmation before permanent deletion', async ({ page
   const remove = page.getByRole('button', { name: 'Delete attachment record.pdf' })
   await expect(remove).toBeVisible()
   const confirmDelete = async (accept: boolean) => {
-    const prompt = page.waitForEvent('dialog').then(async dialog => {
-      expect(dialog.message()).toContain('Permanently delete “record.pdf” from the server')
-      await (accept ? dialog.accept() : dialog.dismiss())
-    })
-    await Promise.all([prompt, remove.click()])
+    await remove.click()
+    const modal = page.getByRole('dialog', { name: 'Delete attachment?' })
+    await expect(modal).toContainText('record.pdf')
+    await expect(modal.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await modal.getByRole('button', { name: accept ? 'Delete permanently' : 'Cancel' }).click()
   }
   await confirmDelete(false)
   await expect(remove).toBeVisible()

@@ -1,4 +1,4 @@
-import { bar, expect, join, openPerson, person, SIMPLE, tap, test } from './gene'
+import { openAccount, expect, join, openPerson, person, SIMPLE, tap, test } from './gene'
 
 test('an invite link opens the simple page as that person, and the device stays joined', async ({ page }) => {
   const simple = await join(page, 'Peter Lindqvist')
@@ -33,8 +33,10 @@ test('a used invite link does not let a second person in', async ({ page, browse
 test('turning an invite off shuts that device out', async ({ page }) => {
   const simple = await join(page, 'Peter Lindqvist')
   await page.reload()
-  await openPerson(page, 'Peter Lindqvist')
-  await bar(page, 'Joined').click()
+  await openAccount(page)
+  await page.getByRole('button', { name: 'Text someone' }).click()
+  await page.getByRole('searchbox', { name: 'Search by name' }).fill('Peter Lindqvist')
+  await page.locator('.sheet .list button', { hasText: 'Peter Lindqvist' }).first().click()
   await expect(page.locator('.as-invites li')).toContainText('in use')
   await page.locator('.as-invites button', { hasText: 'Turn off' }).click()
   await page.locator('.as-invites button', { hasText: 'Yes, turn it off' }).click()
@@ -63,7 +65,7 @@ test('a story told on the simple page shows up on that person in the tree', asyn
 
   await page.reload()
   await openPerson(page, 'Grace Okonkwo')
-  await page.locator('.person-switch button', { hasText: 'Stories' }).click()
+  await page.locator('.profile-stories').click()
   await expect(page.locator('.st-cover', { hasText: 'Told by Peter Lindqvist' })).toBeVisible()
 })
 
