@@ -56,6 +56,20 @@ test('the tree draws the made-up family', async ({ page }) => {
   await expect(page.locator('article')).not.toHaveCount(0)
 })
 
+test('pointing at someone lights their close family and fades the rest', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'there is no mouse on a phone')
+  await openTree(page)
+  await page.getByRole('button', { name: /^Parent .*Peter Lindqvist/ }).hover()
+  await expect(page.locator('article.hot')).toContainText('Peter Lindqvist')
+  await expect(page.locator('article.lit', { hasText: 'Amara Lindqvist' })).toBeVisible()
+  await expect(page.locator('.veil')).toHaveClass(/on/)
+  // The light stays on while the mouse crosses the gap to the next card, then moves to it.
+  await page.getByRole('button', { name: /^Parent .*Grace Okonkwo/ }).hover()
+  await expect(page.locator('article.hot')).toContainText('Grace Okonkwo')
+  await page.mouse.move(2, 400)
+  await expect(page.locator('.veil')).not.toHaveClass(/on/)
+})
+
 test('an edit to a person is saved, keeps everything else, and is there after reloading', async ({ page }) => {
   await openPerson(page, 'Dorothy Ashgrove')
   await bar(page, 'Edit').click()
