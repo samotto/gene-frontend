@@ -3,10 +3,12 @@
 import { reactive } from 'vue'
 import type { Person } from '../src/types/models'
 import { storage } from './mode'
+import { fullName, name } from './names'
 
 /** `title` is the words after "The story of". Photos are ids in the owner's files, the first being the cover. `quiet` keeps it off the New page and the top of Details.
+ * `by` is the teller's name as typed when it was saved, and `by_id` the teller's own page when that is known; bylines show that person's name as it is today.
  * `event` is the timeline event it goes with. `asked` is the question it answers, and who sent it. */
-export interface Story { id: string, title: string, by?: string, date?: string, with?: string[], text: string, photos?: string[], quiet?: boolean, event?: string, asked?: { by: string, question: string } }
+export interface Story { id: string, title: string, by?: string, by_id?: string, date?: string, with?: string[], text: string, photos?: string[], quiet?: boolean, event?: string, asked?: { by: string, question: string } }
 export interface Told { story: Story, owner: Person }
 
 /** Timeline rows without an event of their own (a birth or death date on the person) are named like this. */
@@ -17,6 +19,23 @@ export const fileEvents = (p: Person): Record<string, string> => {
   const kept = p.file_events
   return kept && typeof kept === 'object' && !Array.isArray(kept) ? Object.fromEntries(Object.entries(kept).filter((e): e is [string, string] => typeof e[1] === 'string')) : {}
 }
+
+/** The signed-in account: its name, and the person in the tree it belongs to, when Gene knows. */
+export const account = reactive({ name: '', person: '' })
+const plain = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase()
+/** The one person a typed name means: "Sam Otto" is Samuel "Sam" Otto. Two people who could both be meant are nobody, so a story is never put in the wrong mouth. */
+export function named(text: string | undefined, persons: Person[]): Person | undefined {
+  const wanted = plain(text ?? '')
+  if (!wanted) return undefined
+  const mine = wanted === plain(account.name) ? persons.find(p => p.id === account.person) : undefined
+  if (mine) return mine
+  const hits = persons.filter(p => [name(p), fullName(p), [p.first_name, p.last_name].filter(Boolean).join(' '), [p.nickname, p.last_name].filter(Boolean).join(' ')].some(form => plain(form) === wanted))
+  return hits.length === 1 ? hits[0] : undefined
+}
+/** Who told a story, as a person when they are in the tree. */
+export const teller = (story: Pick<Story, 'by' | 'by_id'>, persons: Person[]) => persons.find(p => p.id === story.by_id) ?? named(story.by, persons)
+/** The byline: the teller's name as it is now, or the name typed at the time when they aren't in the tree. */
+export const toldBy = (story: Pick<Story, 'by' | 'by_id'>, persons: Person[]) => { const who = teller(story, persons); return who ? name(who) : story.by ?? '' }
 
 export const heading = (story: Pick<Story, 'title'>) => 'The story of ' + story.title
 export const cleanTitle = (text: string) => text.trim().replace(/\s+/g, ' ').replace(/^the story of\s+/i, '')

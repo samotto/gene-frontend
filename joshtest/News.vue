@@ -9,7 +9,7 @@ import { emojiOf, iconOf } from './eventTypes'
 import { canAsk } from './asks'
 import { canText } from './links'
 import { name, tell } from './names'
-import { cover, heading, markRead, storiesOn, type Told } from './stories'
+import { cover, heading, markRead, storiesOn, teller, toldBy, type Told } from './stories'
 
 const props = defineProps<{ library: Told[], unread: Told[], fresh: Group[], earlier: Group[], me?: string, start?: Person, canEdit: boolean, closing?: boolean }>()
 const emit = defineEmits<{ read: [told: Told], see: [group: Group, person?: Person], write: [person: Person], ask: [person?: Person, first?: string], close: [] }>()
@@ -39,7 +39,7 @@ function when(date?: string) {
   if (ago < 7) return then.toLocaleDateString('en-US', { weekday: 'long' })
   return then.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(then.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
 }
-const told = (t: Told) => [t.story.by && 'Told by ' + t.story.by, when(t.story.date).replace(' ', '\u00a0')].filter(Boolean).join(' · ')
+const told = (t: Told) => [toldBy(t.story, data.persons) && 'Told by ' + toldBy(t.story, data.persons), when(t.story.date).replace(' ', '\u00a0')].filter(Boolean).join(' · ')
 const list = (all: string[]) => all.length < 2 ? all.join('') : all.slice(0, -1).join(', ') + ' and ' + all.at(-1)
 
 const call = (p: Person) => p.first_name || p.nickname || name(p)
@@ -66,8 +66,8 @@ const last = computed(() => [open.value[0]?.story.date, props.earlier[0]?.at].fi
 // Someone living who is in the reader's close family and hasn't told a story yet.
 const quietOne = computed(() => {
   const me = data.persons.find(p => name(p) === props.me)
-  const told = new Set(props.library.map(t => t.story.by))
-  return [me?.dadId, me?.momId].map(id => data.persons.find(p => p.id === id)).find(p => p && !p.dod && !told.has(name(p)) && !storiesOn(p).length)
+  const told = new Set(props.library.map(t => teller(t.story, data.persons)?.id))
+  return [me?.dadId, me?.momId].map(id => data.persons.find(p => p.id === id)).find(p => p && !p.dod && !told.has(p.id) && !storiesOn(p).length)
 })
 // With no stories at all, the page is an invitation to write the first one.
 const invite = computed(() => props.unread.length ? undefined : quietOne.value ?? (props.library.length ? undefined : props.start))

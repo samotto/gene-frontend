@@ -61,7 +61,7 @@ async function tidy(work: Work) {
   work.stale = []
 }
 
-export async function saveStory(work: Work, owner: string, story: { title: string, by: string, with: string[] }, note: () => void): Promise<DataResponse> {
+export async function saveStory(work: Work, owner: string, story: { title: string, by: string, by_id?: string, with: string[] }, note: () => void): Promise<DataResponse> {
   const id = work.sid ??= crypto.randomUUID()
   note()
   const photo = work.img ? await sendPicture(work, owner, story.title.slice(0, 80) + '.jpg', '') : undefined
@@ -70,7 +70,7 @@ export async function saveStory(work: Work, owner: string, story: { title: strin
   const existing = data.persons.find(p => p.id === owner)
   if (!existing) throw new Error('That person is gone')
   const old = storiesOn(existing).find(s => s.id === id)
-  await writeStory(owner, id, { ...old, id, title: story.title, by: story.by, text: (work.text ?? '').trim(), with: story.with, photos: photo ? [photo] : [] }, !old, data.versions.persons)
+  await writeStory(owner, id, { ...old, id, title: story.title, by: story.by, by_id: story.by_id, text: (work.text ?? '').trim(), with: story.with, photos: photo ? [photo] : [] }, !old, data.versions.persons)
   // The story moved to someone else, so take it off the first person, now that it is safe on the second.
   const from = work.kept?.owner
   work.kept = { owner }

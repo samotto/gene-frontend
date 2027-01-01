@@ -15,7 +15,7 @@ import { name } from '../names'
 import { installTestFamily } from '../demo/api'
 import { setLimited } from './save'
 import { claimLink, whoseLink } from '../links'
-import { allStories, heading, toldAbout, type Told } from '../stories'
+import { allStories, heading, teller, toldAbout, toldBy, type Told } from '../stories'
 import { around, questions, search, short, type Someone } from './family'
 import { canListen, listen } from './listen'
 import { branches, branchName, branchQuestion, relation, relations, sharedParents } from './relations'
@@ -85,7 +85,7 @@ const titled = (d: Draft) => d.title || (mine(d.who?.[0]) ? myName() : someone(d
 
 interface Readable { id: string, title: string, by: string, text: string, about?: string, photo?: { owner: string, id: string } }
 const shelf = (from?: string): Readable[] => [
-  ...(from ? toldAbout(from, people) : told).map(({ story, owner }) => ({ id: story.id, title: heading(story), by: me && story.by === name(me) ? 'You' : story.by ?? '', text: story.text, about: owner.id, photo: story.photos?.[0] ? { owner: owner.id, id: story.photos[0] } : undefined })),
+  ...(from ? toldAbout(from, people) : told).map(({ story, owner }) => ({ id: story.id, title: heading(story), by: me && teller(story, people)?.id === me.id ? 'You' : toldBy(story, people), text: story.text, about: owner.id, photo: story.photos?.[0] ? { owner: owner.id, id: story.photos[0] } : undefined })),
 ]
 
 // Moving around. Every screen has its own #name, so the device's own back button works too.
@@ -117,7 +117,7 @@ async function finish() {
     if (d.kind === 'story') {
       const title = titled(d)
       // A story that names its teller belongs on their page too.
-      take(await saveStory(d, owner, { title, by, with: owner !== me!.id && title.includes(myName()) ? [me!.id] : [] }, save))
+      take(await saveStory(d, owner, { title, by, by_id: me!.id, with: owner !== me!.id && title.includes(myName()) ? [me!.id] : [] }, save))
     } else if (d.kind === 'person') {
       if (!relation(d) || ask(d) !== 'person-check' || relation(d)?.path && !branches(d, people, events).some(p => p.id === d.via)) {
         busy = false
