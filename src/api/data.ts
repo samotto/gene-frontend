@@ -7,7 +7,7 @@ export async function writeStory(owner: string, id: string, story: Story | null,
   const url = '/family/person/' + owner + '/stories' + (creating ? '' : '/' + id)
   const { data } = await http.request<{ version: number, story: Story | null }>({
     url, method: creating ? 'POST' : story ? 'PUT' : 'DELETE', params: { version },
-    data: story ? { ...story, event: story.event ?? null, by: story.by ?? '', quiet: !!story.quiet, photos: story.photos ?? [], with: story.with ?? [] } : undefined
+    data: story ? { ...story, event: story.event ?? null, by: story.by ?? '', by_id: story.by_id ?? null, quiet: !!story.quiet, photos: story.photos ?? [], with: story.with ?? [] } : undefined
   })
   return data
 }
