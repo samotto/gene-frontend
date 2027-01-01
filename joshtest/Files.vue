@@ -36,10 +36,19 @@ const sorted = computed(() => {
   else list.reverse()
   return list
 })
+// A big picture used as the profile photo gets a small copy, "name (profile).jpg". While the picture it came from is
+// still here, that copy is not a second attachment: it is left out, and the original stands for the profile photo.
+const original = computed(() => {
+  const copy = items.value.find(f => f.id === props.photoId)
+  const from = copy?.filename.replace(/ \(profile\)(?=\.[^.]*$)/, '')
+  return copy && from !== copy.filename ? items.value.find(f => f.id !== copy.id && isImage(f) && f.filename.replace(/\.[^.]*$/, '') === from!.replace(/\.[^.]*$/, '')) : undefined
+})
+const isProfile = (f: FileItem) => f.id === props.photoId || f.id === original.value?.id
+const shown = computed(() => sorted.value.filter(f => !(original.value && f.id === props.photoId)))
 // The API has no folders, so files are shelved by kind.
 const shelves = computed(() => [
-  { key: 'photos', title: 'Photos', icon: 'mdi-image-multiple-outline', files: sorted.value.filter(f => isImage(f) && (props.editing || f.id !== props.photoId || !sorted.value.some(other => other.id !== f.id && other.filename === f.filename.replace(/ \(profile\)(?=\.)/, '')))) },
-  { key: 'documents', title: 'Documents', icon: 'mdi-file-document-multiple-outline', files: sorted.value.filter(f => !isImage(f)) },
+  { key: 'photos', title: 'Photos', icon: 'mdi-image-multiple-outline', files: shown.value.filter(isImage) },
+  { key: 'documents', title: 'Documents', icon: 'mdi-file-document-multiple-outline', files: shown.value.filter(f => !isImage(f)) },
 ].filter(s => s.files.length))
 const shut = reactive<Record<string, boolean>>({})
 
@@ -115,7 +124,7 @@ function canLeave() {
 function closeFile() { if (canLeave()) openId.value = '' }
 function step(by: number) {
   if (!canLeave()) return
-  const list = sorted.value, i = list.findIndex(f => f.id === openId.value)
+  const list = shown.value, i = list.findIndex(f => f.id === openId.value)
   if (i >= 0 && list.length > 1) openId.value = list[(i + by + list.length) % list.length].id
 }
 function keys(event: KeyboardEvent) {
@@ -174,15 +183,15 @@ async function useAsPhoto() {
     emit('photo', id)
   } catch (err) { note.value = failure(err, 'Couldn’t set the profile photo.') } finally { busy.value = false }
 }
-defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => { if (items.value.some(f => f.id === id)) openId.value = id }, added: (item: FileItem) => { items.value = [...items.value, item] } })
+defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => { if (items.value.some(f => f.id === id)) openId.value = original.value && id === props.photoId ? original.value.id : id }, added: (item: FileItem) => { items.value = [...items.value, item] } })
 </script>
 
 <template>
   <section class="files" :class="{ over, gallery: !editing }" @dragover.prevent="over = canEdit && !!editing" @dragleave="over = false" @drop.prevent="drop">
     <header class="files-bar">
-      <h3>Attachments <span v-if="items.length">{{ items.length }}</span></h3>
-      <template v-if="items.length && editing">
-        <select v-if="items.length > 1" v-model="sort" aria-label="Sort attachments"><option value="new">Newest</option><option value="name">Name</option><option value="date">Date</option></select>
+      <h3>Attachments <span v-if="shown.length">{{ shown.length }}</span></h3>
+      <template v-if="shown.length && editing">
+        <select v-if="shown.length > 1" v-model="sort" aria-label="Sort attachments"><option value="new">Newest</option><option value="name">Name</option><option value="date">Date</option></select>
         <div class="files-view" role="group" aria-label="Attachment layout">
           <button type="button" :aria-pressed="view === 'grid'" aria-label="Grid" title="Grid" @click="layout = 'grid'"><i class="mdi mdi-view-grid-outline" /></button>
           <button type="button" :aria-pressed="view === 'list'" aria-label="List" title="List" @click="layout = 'list'"><i class="mdi mdi-format-list-bulleted" /></button>
@@ -201,10 +210,10 @@ defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => {
     </ul>
 
     <p v-if="loading" class="files-empty">Loading…</p>
-    <button v-else-if="!items.length && canEdit && editing" type="button" class="files-drop" @click="picker?.click()">
+    <button v-else-if="!shown.length && canEdit && editing" type="button" class="files-drop" @click="picker?.click()">
       <i class="mdi mdi-tray-arrow-up" /><span>Drop photos or PDFs here, or click to choose</span>
     </button>
-    <p v-else-if="!items.length" class="files-empty">No attachments yet.</p>
+    <p v-else-if="!shown.length" class="files-empty">No attachments yet.</p>
 
     <div v-for="shelf in shelves" :key="shelf.key" class="shelf">
       <button type="button" class="shelf-head" :aria-expanded="!shut[shelf.key]" @click="shut[shelf.key] = !shut[shelf.key]">
@@ -220,7 +229,7 @@ defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => {
             <span class="thumb" :ref="isImage(item) ? watchThumb : undefined" :data-id="item.id">
               <img v-if="thumbs[item.id]" :src="thumbs[item.id]" alt="" />
               <i v-else class="mdi" :class="isImage(item) ? 'mdi-image-outline' : 'mdi-file-pdf-box'" />
-              <b v-if="item.id === photoId" class="badge">Profile</b>
+              <b v-if="isProfile(item)" class="badge">Profile</b>
             </span>
             <span class="file-name">{{ item.filename }}</span>
             <small>{{ [item.date, size(item.size)].filter(Boolean).join(' · ') }}</small>
@@ -257,8 +266,8 @@ defineExpose({ items, pick: () => picker.value?.click(), open: (id: string) => {
           <div class="viewer-actions">
             <a v-if="big" class="pill" :href="big" :download="current.filename"><i class="mdi mdi-download" /> Download</a>
             <template v-if="canEdit">
-              <button v-if="isImage(current) && current.id !== photoId" type="button" class="pill" :disabled="busy || !big" @click="useAsPhoto"><i class="mdi mdi-account-circle-outline" /> Use as profile photo</button>
-              <span v-else-if="current.id === photoId" class="viewer-is"><i class="mdi mdi-check" /> Profile photo</span>
+              <button v-if="isImage(current) && !isProfile(current)" type="button" class="pill" :disabled="busy || !big" @click="useAsPhoto"><i class="mdi mdi-account-circle-outline" /> Use as profile photo</button>
+              <span v-else-if="isProfile(current)" class="viewer-is"><i class="mdi mdi-check" /> Profile photo</span>
               <button type="button" class="pill danger" :disabled="busy" @click="remove(current)"><i class="mdi mdi-delete-outline" /> Delete attachment</button>
             </template>
           </div>
