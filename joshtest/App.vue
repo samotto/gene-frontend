@@ -17,7 +17,7 @@ import QuickAdd, { type Quick } from './QuickAdd.vue'
 import PersonPanel from './PersonPanel.vue'
 import News from './News.vue'
 import { adder, stamp, useAdded, type Group } from './added'
-import { allStories, isNew, linkedStory, markRead, type Told } from './stories'
+import { account as storyAccount, allStories, isNew, linkedStory, markRead, type Told } from './stories'
 import LinkEditor, { type Relink } from './LinkEditor.vue'
 import { useEdits, type Link, type LinkForm } from './edits'
 import { name, initials, tell, birthName } from './names'
@@ -121,6 +121,7 @@ async function load() {
     account.value = profile.data
     enableLinks(!!profile.data.links_live, profile.data.role)
     adder.value = profile.data.name || ''
+    Object.assign(storyAccount, { name: profile.data.name || '', person: profile.data.person_id ?? '' })
     loadedAt = Date.now()
     const saved = sessionStorage.getItem(storageKey())
     const initial = data.persons.find(p => p.id === saved)

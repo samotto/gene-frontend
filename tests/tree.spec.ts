@@ -120,3 +120,18 @@ test('a new person is added to the tree as someone’s child', async ({ page }) 
   expect(child!.dob).toBe('2020')
   expect((await family(page))!.persons.length).toBe(123)
 })
+
+test('on a folded-out phone the buttons stay off the name and the page scrolls to its end', async ({ page }, info) => {
+  test.skip(info.project.name !== 'computer', 'one screen size of its own')
+  await page.setViewportSize({ width: 951, height: 669 })
+  await openPerson(page, 'Dorothy Ashgrove')
+  const box = async (at: string) => (await page.locator(at).first().boundingBox())!
+  const name = await box('.pf-who h2'), edit = await box('.pf-bar button')
+  expect(edit.y + edit.height, 'the buttons end above the name').toBeLessThanOrEqual(name.y)
+  const gap = await page.locator('.pf-page').evaluate(el => {
+    el.scrollTop = el.scrollHeight
+    const last = Math.max(...[...el.querySelectorAll('*')].filter(e => (e as HTMLElement).offsetParent).map(e => e.getBoundingClientRect().bottom))
+    return el.getBoundingClientRect().bottom - last
+  })
+  expect(gap, 'room under the last thing on the page').toBeGreaterThanOrEqual(16)
+})

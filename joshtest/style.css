@@ -1137,18 +1137,25 @@ p.pf-ask { justify-content: flex-start; }
 .pf.dense .kin-main:not(.open) strong { flex: none; max-width: 72%; font-size: 14px; white-space: nowrap; }
 .pf.dense .kin-main:not(.open) small { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-@container (max-width: 600px) {
-  /* The name would be squeezed beside the buttons here, so it starts below them. */
-  .pf-page { padding-top: 62px; }
-  .pf .pf-page { overflow-y: auto; }
-  .pf .pf-side, .pf .timeline { overflow: visible; }
+@container (max-width: 700px) {
+  /* A narrow page beside the family, as on a folded-out phone: it works like the phone's page. The name would be
+     squeezed beside the buttons, so they get a bar of their own, and the whole page scrolls as one. */
+  .pf .drawer .pf-page { display: block; overflow-y: auto; overscroll-behavior: contain; padding: 14px 0 26px; }
+  .pf-bar { position: static; flex: none; padding: 9px 10px 9px var(--pad); border-bottom: 1px solid #2426241a; }
+  .pf-bar > p { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+  .pf.editing .pf-bar, .pf.editing.scrolled .pf-bar { padding: 9px 10px 9px var(--pad); }
+  .pf.editing .pf-bar > p { padding-left: 0; }
+  .pf.editing .drawer .pf-page { padding: 24px 0 40px; }
   .pf .hero { padding-right: var(--pad); }
-  .pf-two { flex: none; grid-template: auto auto / minmax(0, 1fr); gap: 28px; }
-  .pf-two { padding-right: var(--pad); }
-  .pf-timeline { padding: 0; }
+  .pf-two { display: flex; flex-direction: column; gap: 28px; margin-top: 28px; padding: 0 var(--pad); }
+  .pf.editing .pf-two { gap: 44px; margin-top: 44px; }
+  .pf-timeline, .pf-side { padding: 0; }
+  .pf .timeline { padding-bottom: 0; }
+  .pf .pf-side, .pf .timeline { overflow: visible; }
   /* One column: the blocks beside the timeline follow it in the same list. */
   .pf .pf-side { display: contents; }
   .pf-side > .pf-delete { order: 1; justify-self: start; align-self: flex-start; }
+  .pf:not(.editing) .files-bar { position: static; padding-bottom: 0; margin-bottom: 14px; }
 }
 @media (max-width: 940px) {
   .pf { --rail: 250px; }

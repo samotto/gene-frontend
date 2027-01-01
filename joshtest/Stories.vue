@@ -11,7 +11,7 @@ import PersonPick from './PersonPick.vue'
 import StoryPhoto from './StoryPhoto.vue'
 import { ACCEPT, contentUrl, failure, isImage, listFiles, shrink, uploadFile, type FileItem } from './files'
 import { name } from './names'
-import { cleanTitle, cover, heading, markRead, missing, storiesOn, storyLink, toldAbout, type Story, type Told } from './stories'
+import { cleanTitle, cover, heading, markRead, missing, named, storiesOn, storyLink, toldAbout, toldBy, type Story, type Told } from './stories'
 
 const props = defineProps<{ person: Person, canEdit: boolean, contributor?: boolean, me?: string, shown: boolean, moments: [key: string, label: string][], queue?: Told }>()
 const emit = defineEmits<{ open: [person: Person], back: [], home: [], turn: [told: Told], added: [item: FileItem] }>()
@@ -22,6 +22,7 @@ const data = useDataStore()
 const first = (p: Person) => p.first_name || p.nickname || name(p)
 const find = (id: string) => data.persons.find(p => p.id === id)
 const told = computed(() => toldAbout(props.person.id, data.persons))
+const by = (story: Story) => toldBy(story, data.persons)
 
 /** The story being written, if any: a copy, saved only on Save. */
 type Draft = Omit<Story, 'photos' | 'with' | 'by'> & { photos: string[], with: string[], by: string }
@@ -120,13 +121,13 @@ function begin(story: Draft) {
 }
 function start() {
   const title = cleanTitle(fresh.value)
-  begin({ id: crypto.randomUUID(), title, by: props.me ?? '', date: new Date().toISOString(), with: [], text: '', photos: [] })
+  begin({ id: crypto.randomUUID(), title, by: by({ by: props.me } as Story), date: new Date().toISOString(), with: [], text: '', photos: [] })
   if (title) dirty.value = true
   nextTick(() => sheet.value?.querySelector<HTMLElement>(`[data-name="${title ? 'story-text' : 'story-title'}"]`)?.focus())
 }
 function edit() {
   const s = current.value?.story
-  if (s) begin({ ...s, by: s.by ?? '', with: [...(s.with ?? [])], photos: [...(s.photos ?? [])] })
+  if (s) begin({ ...s, by: by(s), with: [...(s.with ?? [])], photos: [...(s.photos ?? [])] })
 }
 async function keep(id: string, story: Story | null, creating = false) {
   saving.value = true
@@ -145,7 +146,7 @@ async function save() {
   if (!text && !d.photos.length) return void (problem.value = 'Write what happened first. A sentence is enough.')
   // A new story is dated when it's saved, not when it was started, so nobody misses one that took a week to write.
   const known = storiesOn(owner.value).some(s => s.id === d.id)
-  const story: Story = { id: d.id, title, date: known ? d.date : new Date().toISOString(), text, ...(d.asked ? { asked: d.asked } : {}), ...(d.by.trim() ? { by: d.by.trim() } : {}), ...(d.with.length ? { with: d.with } : {}), ...(d.photos.length ? { photos: d.photos } : {}), ...(d.quiet ? { quiet: true } : {}), ...(d.event ? { event: d.event } : {}) }
+  const story: Story = { id: d.id, title, date: known ? d.date : new Date().toISOString(), text, ...(d.asked ? { asked: d.asked } : {}), ...(d.by.trim() ? { by: d.by.trim() } : {}), by_id: named(d.by, data.persons)?.id, ...(d.with.length ? { with: d.with } : {}), ...(d.photos.length ? { photos: d.photos } : {}), ...(d.quiet ? { quiet: true } : {}), ...(d.event ? { event: d.event } : {}) }
   if (!await keep(d.id, story, !known)) return
   if (answering) await dropAsk(answering).catch(() => {})
   answering = ''
@@ -255,7 +256,7 @@ defineExpose({ open, escape, ask })
       <li v-for="{ story, owner: o } in told" :key="story.id">
         <button type="button" class="st-cover" :class="{ pictured: cover(story) }" @click="open(story.id)">
           <StoryPhoto v-if="cover(story)" :id="cover(story)!" :owner="o.id" />
-          <span><strong>{{ story.title }}</strong><span v-if="story.text" class="story-excerpt">{{ story.text }}</span><small v-if="story.by">Told by {{ story.by }}</small></span>
+          <span><strong>{{ story.title }}</strong><span v-if="story.text" class="story-excerpt">{{ story.text }}</span><small v-if="by(story)">Told by {{ by(story) }}</small></span>
         </button>
       </li>
     </ul>
@@ -280,7 +281,7 @@ defineExpose({ open, escape, ask })
         <p v-if="view.asked" class="st-asked">{{ view.asked.by === me ? 'You' : view.asked.by }} asked: {{ view.asked.question }}</p>
         <h2>The story of <Inline v-if="draft" v-model="draft.title" name="story-title" placeholder="the time…" label="Story title" /><template v-else>{{ view.title }}</template></h2>
         <p v-if="draft" class="st-by">Told by <Inline v-model="draft.by" name="story-by" placeholder="who?" label="Told by" /></p>
-        <p v-else-if="view.by || moment" class="st-by">{{ [view.by && 'Told by ' + view.by, moment].filter(Boolean).join(' · ') }}</p>
+        <p v-else-if="by(view) || moment" class="st-by">{{ [by(view) && 'Told by ' + by(view), moment].filter(Boolean).join(' · ') }}</p>
         <div class="st-text" :class="{ brief }"><Inline v-if="draft" v-model="draft.text" name="story-text" multiline placeholder="Write what happened. A sentence is enough." label="The story" /><template v-else>{{ view.text }}</template></div>
       </div>
 
