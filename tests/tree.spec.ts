@@ -135,3 +135,36 @@ test('on a folded-out phone the buttons stay off the name and the page scrolls t
   })
   expect(gap, 'room under the last thing on the page').toBeGreaterThanOrEqual(16)
 })
+
+test('a big picture used as the profile photo stays one attachment', async ({ page }) => {
+  // A PNG of noise, big enough that Gene makes a small "(profile)" copy of it.
+  const { deflateSync, crc32 } = await import('node:zlib'), { randomBytes } = await import('node:crypto')
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8)
+    out.writeUInt32BE(data.length); body.copy(out, 4); out.writeUInt32BE(crc32(body), body.length + 4)
+    return out
+  }
+  const side = 420, head = Buffer.alloc(13)
+  head.writeUInt32BE(side, 0); head.writeUInt32BE(side, 4); head.set([8, 2, 0, 0, 0], 8)
+  const rows = Buffer.concat(Array.from({ length: side }, () => Buffer.concat([Buffer.from([0]), randomBytes(side * 3)])))
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
+  expect(png.length).toBeGreaterThan(400 * 1024)
+
+  await openPerson(page, 'Peter Lindqvist')
+  await bar(page, 'Edit').click()
+  await page.locator('.files input[type=file]').setInputFiles({ name: 'Portrait.png', mimeType: 'image/png', buffer: png })
+  await page.locator('.file-list .file', { hasText: 'Portrait.png' }).first().click()
+  await page.getByRole('button', { name: /Use as profile photo/ }).click()
+  await expect(page.locator('.viewer-is')).toContainText('Profile photo')
+  await page.keyboard.press('Escape')
+  await bar(page, 'Save').click()
+
+  const saved = (await person(page, 'Peter', 'Lindqvist'))!
+  expect(saved.photo_id, 'the profile photo is set').toBeTruthy()
+  await bar(page, 'Edit').click()
+  await expect(page.locator('.files-bar h3 span')).toHaveText('1')
+  await expect(page.locator('.file-list li')).toHaveCount(1)
+  await expect(page.locator('.file-list li')).toContainText('Portrait.png')
+  await expect(page.locator('.file-list .badge')).toHaveText('Profile')
+  await expect(page.locator('.file-list li', { hasText: '(profile)' })).toHaveCount(0)
+})
